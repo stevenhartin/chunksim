@@ -12,7 +12,7 @@ requires-python = ">=3.14"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "nanobind"]
 # The DPS calculator that `dps_bridge.py` prices kills with. Optional because
 # `chunksim estimate` falls back to the scraped wiki rates without it, and
 # because nothing else in the project may assume it is installed. It used to be

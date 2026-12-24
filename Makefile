@@ -22,7 +22,7 @@
 VENV := .venv/bin
 PYTHON := python3
 
-.PHONY: all compile test oracles slow check clean interpreted help
+.PHONY: all compile engine test oracles slow check clean interpreted help
 
 ## check: the commit gate - compile, typecheck, run the suite
 check: compile
@@ -40,9 +40,17 @@ check: compile
 #   `find` rather than a `$(wildcard)`: make expands a whole recipe before
 #   running any of it, so a wildcard here would be evaluated before the build
 #   and come back empty on the first compile after `make clean`.
-compile:
+compile: engine
 	CHUNKSIM_COMPILE=1 $(PYTHON) setup.py build_ext --inplace
 	@find src -name '*.cpython-*.so' -exec touch {} +
+
+## engine: build the C++ engine and its Python binding (incremental)
+#   Needs CMake, Ninja, a C++23 compiler and the `dev` extra's nanobind.
+#   Nothing in the package calls it yet; `tests/test_engine_*.py` and
+#   `tools/shadow*.py` hold it to Python's answers while the port is under way.
+engine:
+	@cmake -S . -B build/engine -G Ninja -DPython_EXECUTABLE=$(CURDIR)/$(VENV)/python > /dev/null
+	cmake --build build/engine
 
 ## test: the ordinary suite, against compiled modules
 test: compile
@@ -69,7 +77,7 @@ interpreted: clean
 #   The `__mypyc` shim in src/ is hash-named after the source group, so a
 #   changed module list leaves the old one behind; this is what removes it.
 clean:
-	rm -f src/*.so src/chunksim/*/*.so
+	rm -f src/*.so src/chunksim/*.so src/chunksim/*/*.so
 	rm -rf build/
 
 ## help: list these targets

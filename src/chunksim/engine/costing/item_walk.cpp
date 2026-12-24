@@ -1,0 +1,846 @@
+#include "costing/item_walk.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <cstdio>
+#include <deque>
+#include <limits>
+#include <tuple>
+
+#include "model/pycompat.hpp"
+#include "model/rates.hpp"
+
+namespace chunksim::costing {
+namespace {
+
+constexpr double kInf = std::numeric_limits<double>::infinity();
+constexpr double kShopTripSeconds = 30.0, kShopTripItems = 27.0, kWorldHopSeconds = 10.0;
+constexpr double kSpawnPickupSeconds = 0.6, kSpawnHopsPerHour = 3600.0 / kWorldHopSeconds;
+constexpr double kShopRestockCutoff = 3600.0, kDefaultActionSeconds = 4 * 0.6;
+constexpr double kDominantShare = 0.99, kPackUnits = 100.0;
+constexpr std::size_t kMaxActive = 64;
+constexpr int kMaxRounds = 8;
+// `gathering.PROFILES`: skills whose unguided, non-primary outputs are refused.
+constexpr const char* kGathering[] = {"Woodcutting", "Mining", "Fishing", "Hunter", "Thieving"};
+
+std::string whole(double value) { return py::fixed(value, 0, true); }
+std::string general(double value) {
+  char buffer[32];
+  std::snprintf(buffer, sizeof buffer, "%g", value);
+  return buffer;
+}
+
+}  // namespace
+
+std::optional<double> parse_quantity(std::string_view raw) {
+  std::string cleaned;
+  for (std::size_t i = 0; i < raw.size(); ++i) {
+    if (raw[i] == '(')
+      if (const std::size_t close = raw.find(')', i); close != std::string_view::npos) {
+        i = close;
+        continue;
+      }
+    if (raw[i] != ',') cleaned.push_back(raw[i]);
+  }
+  std::vector<double> numbers;
+  std::string_view rest = py::strip(cleaned);
+  if (rest.empty()) return std::nullopt;
+  for (;;) {
+    const std::size_t dash = rest.find('-');
+    if (const std::string_view part = py::strip(rest.substr(0, dash)); !part.empty()) {
+      const auto number = py::parse_float(part);
+      if (!number || *number < 0) return std::nullopt;
+      numbers.push_back(*number);
+    }
+    if (dash == std::string_view::npos) break;
+    rest.remove_prefix(dash + 1);
+  }
+  if (numbers.empty()) return std::nullopt;
+  return py::sum(numbers) / static_cast<double>(numbers.size());
+}
+
+// --- answers ----------------------------------------------------------------
+
+std::string Priced::text() const {
+  using Kind = Detail::Kind;
+  const Detail& d = detail;
+  const auto on_task = [&](std::string text) {
+    return d.task == kNoSym ? text : text + " on " + str(d.task) + " task";
+  };
+  const auto many = [](double quantity) { return quantity > 1 ? ", " + whole(quantity) + "x" : std::string(); };
+  switch (d.kind) {
+    case Kind::Text: return str(d.a);
+    case Kind::Earn: return "earn " + whole(d.x) + " " + str(d.a);
+    case Kind::Raid: return (d.b == kNoSym ? "raid" : py::lower(str(d.b))) + ": " + whole(d.x) + " " + str(d.a);
+    case Kind::Herbs: return "herb supply: " + whole(d.x) + " " + str(d.a);
+    case Kind::Yield: return "yield: " + whole(d.x) + " " + str(d.a);
+    case Kind::Spawn:
+      return "spawn: " + str(d.a) + many(d.x) + " (" + general(d.y) + " per hop, " + whole(d.z) + "/hr)";
+    case Kind::Shop:
+      return "shop: " + str(d.a) + many(d.x) + " (" + whole(d.y) + "s earning + " + whole(d.z) + "s travel" +
+             (d.w > 0 ? " + " + whole(d.w) + "s hops" : "") + ")";
+    case Kind::Kill: return on_task(str(d.a) + " at 1/" + whole(d.x) + ", " + general(d.y) + "/hr");
+    case Kind::KillStack:
+      return on_task(str(d.a) + ": " + py::fixed(d.z, 1, true) + "/drop at 1/" + whole(d.x) + ", " + general(d.y) + "/hr");
+    case Kind::KillMany: return on_task(str(d.a) + " x" + whole(d.x) + " kills, " + general(d.y) + "/hr");
+    case Kind::Superior:
+      return str(d.a) + " (superior) <- " + str(d.b) + " at 1/" + whole(d.x) + ", drop 1/" + whole(d.y);
+    case Kind::SuperiorTable:
+      return "superior table under " + str(d.a) + ", " + py::fixed(d.x, 1, true) + " rolls at 1 table roll per " +
+             whole(d.y) + "h";
+    case Kind::Recipe: return "make " + str(d.a) + " from " + str(d.b);
+    case Kind::Dose: return whole(d.x) + " of " + whole(d.y) + " doses: " + d.child->text();
+  }
+  return {};
+}
+
+namespace {
+void collect_knobs(const Priced& priced, std::vector<Sym>& out) {
+  for (const Sym knob : priced.own_knobs)
+    if (std::ranges::find(out, knob) == out.end()) out.push_back(knob);
+  if (priced.detail.child != nullptr) collect_knobs(*priced.detail.child, out);
+  for (const auto& [input, _] : priced.inputs) collect_knobs(*input, out);
+}
+bool same_detail(const Detail& a, const Detail& b) {
+  return a.kind == b.kind && a.a == b.a && a.b == b.b && a.task == b.task && a.x == b.x && a.y == b.y &&
+         a.z == b.z && a.w == b.w && a.child == b.child;
+}
+}  // namespace
+
+std::vector<Sym> Priced::knobs() const {
+  std::vector<Sym> out;
+  collect_knobs(*this, out);
+  return out;
+}
+
+const std::vector<std::pair<Sym, double>>& Priced::experience() const {
+  if (experience_) return *experience_;
+  std::vector<std::pair<Sym, double>> out;
+  const auto own = [&] { out.insert(out.end(), own_experience.begin(), own_experience.end()); };
+  if (!experience_last) own();
+  if (detail.child != nullptr) {
+    const auto& paid = detail.child->experience();
+    out.insert(out.end(), paid.begin(), paid.end());
+  }
+  for (const auto& [input, _] : inputs) {
+    const auto& paid = input->experience();
+    out.insert(out.end(), paid.begin(), paid.end());
+  }
+  if (experience_last) own();
+  experience_ = std::move(out);
+  return *experience_;
+}
+
+bool same(const Priced* a, const Priced* b) {
+  if (a == b) return true;
+  if (a == nullptr || b == nullptr) return false;
+  if (a->hours != b->hours || a->source != b->source) return false;
+  if (!same_detail(a->detail, b->detail) && a->text() != b->text()) return false;
+  const bool a_children = a->traced && !a->inputs.empty(), b_children = b->traced && !b->inputs.empty();
+  if (a_children != b_children) return false;
+  if (a_children) {
+    if (a->inputs.size() != b->inputs.size()) return false;
+    for (std::size_t i = 0; i < a->inputs.size(); ++i)
+      if (a->inputs[i].second != b->inputs[i].second || !same(a->inputs[i].first, b->inputs[i].first)) return false;
+  }
+  return a->knobs() == b->knobs() && a->experience() == b->experience();
+}
+
+std::shared_ptr<Memo> make_memo() { return std::make_shared<Memo>(); }
+
+// --- the walk -----------------------------------------------------------------
+
+struct ItemWalk::Impl {
+  std::shared_ptr<const WalkInputs> in_;
+  std::shared_ptr<Memo> memo_;
+  const WalkInputs& in;
+  Memo& memo;
+  const ChunkInfo& info;
+
+  struct Rates { double chance, per_kill; };
+  struct DropRow {
+    Sym name;
+    const Dict* table;
+    std::vector<std::pair<double, double>> rolls;  // chance, stack
+  };
+  struct KillFact {
+    std::int64_t at;
+    Sym provider;
+    double chance, per_kill, kph;
+    const std::vector<Assignment>* masters;
+  };
+  struct Live { std::int64_t at; const Route* route; };
+  struct Task {
+    std::int64_t at;
+    Sym provider;
+    bool refused, other_output;
+    Sym made;
+    double units, action, conversion, yield;
+    bool has_output, has_action;
+    std::vector<Sym> items;
+    const std::pair<Sym, double>* paid;
+    Sym knob, make;
+  };
+  struct Dose { Sym item; double doses; };
+  // Everything about an item that does not depend on how many are wanted.
+  struct Item {
+    bool ready = false;
+    std::vector<Sym> family;
+    const double* currency = nullptr;
+    const RaidItem* raid = nullptr;
+    double herbs = 0, yield = 0, superior_share = 0;
+    bool reachable = false;
+    std::vector<KillFact> facts;
+    std::vector<Live> live;
+    std::vector<Task> tasks;
+    double dose = 0;
+    std::vector<Dose> doses;
+    const std::vector<RecipeRow>* recipes = nullptr;
+  };
+
+  std::unordered_map<Sym, Item> items;
+  std::unordered_map<Sym, Sym> resolved;
+  std::unordered_map<std::uint64_t, std::optional<Rates>> drop_rates;
+  std::unordered_map<Sym, std::vector<DropRow>> drop_rows;
+  std::unordered_map<std::uint64_t, std::optional<double>> currency_rates;
+  std::unordered_map<Sym, bool> open_locations, open_shops;
+  std::vector<const Dict*> drop_tables_by_source;
+  const Dict& tables;
+  const Dict& families;
+
+  Impl(std::shared_ptr<const WalkInputs> inputs, std::shared_ptr<Memo> shared)
+      : in_(std::move(inputs)), memo_(std::move(shared)), in(*in_), memo(*memo_), info(*in.world->info),
+        tables(mapping(info.code_items(), "dropTables")), families(mapping(info.code_items(), "itemsPlus")) {
+    drop_tables_by_source.push_back(&mapping(info.data(), "drops"));
+    for (const auto& [skill, _] : info.skill_items())
+      drop_tables_by_source.push_back(&mapping(info.skill_items(), skill));
+  }
+
+  static std::uint64_t pair_key(Sym a, Sym b) { return std::uint64_t{a} << 32 | b; }
+
+  Sym resolve(Sym item) {
+    const auto it = resolved.find(item);
+    if (it != resolved.end()) return it->second;
+    const Sym lowered = find_sym(py::lower(py::strip(str(item))));
+    const Sym* found = lowered == kNoSym ? nullptr : in.by_lower.find(lowered);
+    return resolved.emplace(item, found == nullptr ? item : *found).first->second;
+  }
+
+  // --- rates ---
+
+  std::optional<double> probability(const Value& raw) const {
+    const std::string text = rates::py_str(raw);
+    const double ratio = rates::parse_ratio(std::string_view(text).substr(0, text.find('@')));
+    if (!std::isnan(ratio)) return 0 < ratio && ratio <= 1 ? std::optional(ratio) : std::nullopt;
+    const Sym word = find_sym(py::lower(py::strip(text)));
+    const double* known = word == kNoSym ? nullptr : in.rarities.find(word);
+    return known == nullptr ? std::nullopt : std::optional(*known);
+  }
+
+  const std::vector<DropRow>& rows(Sym monster) {
+    const auto it = drop_rows.find(monster);
+    if (it != drop_rows.end()) return it->second;
+    std::vector<DropRow> out;
+    for (const Dict* source : drop_tables_by_source)
+      for (const auto& [name, quantities] : mapping(*source, monster)) {
+        if (quantities.as_dict() == nullptr) continue;
+        DropRow row{name, nullptr, {}};
+        if (const Value* table = tables.find(name)) row.table = table->as_dict();
+        for (const auto& [count, raw] : *quantities.dict)
+          if (const auto chance = probability(raw)) {
+            const double stack = parse_quantity(str(count)).value_or(0.0);
+            row.rolls.emplace_back(*chance, stack != 0 ? stack : 1.0);
+          }
+        out.push_back(std::move(row));
+      }
+    return drop_rows.emplace(monster, std::move(out)).first->second;
+  }
+
+  std::optional<Rates> rates_for(Sym monster, Sym item) {
+    const std::uint64_t key = pair_key(monster, item);
+    if (const auto it = drop_rates.find(key); it != drop_rates.end()) return it->second;
+    std::optional<Rates> best;
+    for (const DropRow& row : rows(monster)) {
+      std::optional<double> within;
+      if (row.name != item) {
+        const Value* raw = row.table == nullptr ? nullptr : row.table->find(item);
+        if (raw != nullptr && raw->type != Value::Type::Null) within = probability(*raw);
+        if (!within) continue;
+      }
+      for (const auto& [roll, stack] : row.rolls) {
+        const double chance = within ? roll * *within : roll;
+        const Rates found{chance, chance * stack};
+        best = best ? Rates{std::max(best->chance, found.chance), std::max(best->per_kill, found.per_kill)} : found;
+      }
+    }
+    return drop_rates.emplace(key, best).first->second;
+  }
+
+  KillRate base_kills(Sym monster) const {
+    if (const KillRate* found = in.monsters.find(monster)) return *found;
+    if (in.boss_monsters.contains(monster)) return {20.0, true};
+    return {in.slayer_monsters.contains(monster) ? 60.0 : 150.0, true};
+  }
+  double kills_per_hour(Sym provider) const {
+    const KillRate rate = base_kills(provider);
+    const double* run = rate.defaulted ? in.run_seconds.find(provider) : nullptr;
+    return run != nullptr && *run != 0 ? 3600.0 / *run : rate.value;
+  }
+
+  std::optional<double> currency_rate(Sym currency, Sym shop) {
+    const std::uint64_t key = pair_key(currency, shop);
+    if (const auto it = currency_rates.find(key); it != currency_rates.end()) return it->second;
+    std::optional<double> out;
+    const std::string qualified = shop == kNoSym ? std::string() : str(shop) + ":" + str(currency);
+    if (const Sym sym = qualified.empty() ? kNoSym : find_sym(qualified); sym != kNoSym)
+      if (const double* rate = in.currency_per_hour.find(sym)) out = *rate;
+    if (!out)
+      if (const double* rate = in.currency_per_hour.find(currency)) out = *rate;
+    if (!out) {
+      const std::string first = py::lower(qualified), second = py::lower(str(currency));
+      for (const auto& [name, rate] : in.currency_per_hour)
+        if (const std::string lowered = py::lower(str(name)); lowered == first || lowered == second) {
+          out = rate;
+          break;
+        }
+    }
+    return currency_rates.emplace(key, out).first->second;
+  }
+
+  bool location_open(Sym location) {
+    if (const auto it = open_locations.find(location); it != open_locations.end()) return it->second;
+    const std::string& text = str(location);
+    const std::size_t dash = text.find('-');
+    const Sym chunk = find_sym(std::string_view(text).substr(0, dash));
+    bool open = chunk != kNoSym && in.unlocked_chunks.contains(chunk);
+    if (open && dash != std::string::npos) {
+      const std::string_view section = std::string_view(text).substr(dash + 1);
+      if (!section.empty() && section != "0") {
+        const OMap<bool>* sections = in.reachable_sections.find(chunk);
+        const Sym sym = find_sym(section);
+        const bool* reached = sections == nullptr || sym == kNoSym ? nullptr : sections->find(sym);
+        open = reached != nullptr && *reached;
+      }
+    }
+    open_locations.emplace(location, open);
+    return open;
+  }
+  bool shop_open(Sym shop) {
+    if (const auto it = open_shops.find(shop); it != open_shops.end()) return it->second;
+    const std::vector<Sym>* locations = in.world->shop_locations.find(shop);
+    const bool open = locations == nullptr || locations->empty() ||
+                      std::ranges::any_of(*locations, [&](Sym at) { return location_open(at); });
+    open_shops.emplace(shop, open);
+    return open;
+  }
+
+  // --- once per item ---
+
+  const Item& item_of(Sym item) {
+    Item& out = items[item];
+    if (out.ready) return out;
+    out.ready = true;
+    const std::string& name = str(item);
+    if (const Value* family = families.find(item); family != nullptr && family->as_list() != nullptr)
+      for (const Value& member : *family->list)
+        if (member.is_str()) out.family.push_back(member.s);
+    if (const Value* family = families.find(item);
+        family != nullptr && family->as_list() != nullptr && !family->list->empty())
+      return out;
+    out.currency = in.currency_per_hour.find(item);
+    const Sym lowered = intern(py::lower(name));
+    out.raid = in.raids.find(lowered);
+    if (const double* v = in.herb_seconds.find(item)) out.herbs = *v;
+    if (const double* v = in.yield_seconds.find(item)) out.yield = *v;
+    if (const double* v = in.superior_table.find(item)) out.superior_share = *v;
+    out.reachable = in.reachable_lower.contains(lowered);
+    out.recipes = in.recipes.find(lowered);
+    if (name.size() >= 4 && name.back() == ')' && name[name.size() - 3] == '(' && name[name.size() - 2] >= '1' &&
+        name[name.size() - 2] <= '4') {
+      out.dose = name[name.size() - 2] - '0';
+      for (int other = 1; other <= 4; ++other)
+        if (other != out.dose)
+          out.doses.push_back({intern(name.substr(0, name.size() - 3) + "(" + std::to_string(other) + ")"),
+                               static_cast<double>(other)});
+    }
+    if (const std::vector<Route>* sources = in.world->item_sources.find(item))
+      for (std::size_t i = 0; i < sources->size(); ++i) add_source(out, item, (*sources)[i], static_cast<std::int64_t>(i));
+    return out;
+  }
+
+  void add_source(Item& out, Sym item, const Route& route, std::int64_t at) {
+    if (route.kind == Route::Kind::Task) {
+      const ChalId id = info.find(route.category, route.provider);
+      if (id != kNoChal && info.at(id).defined) out.tasks.push_back(task_of(item, route, info.at(id), at));
+      return;
+    }
+    if (route.kind != Route::Kind::Drop) {
+      out.live.push_back({at, &route});
+      return;
+    }
+    if (!in.available.contains(route.provider)) {
+      if (in.superiors.contains(route.provider)) out.live.push_back({at, &route});
+      return;
+    }
+    const auto rates = rates_for(route.provider, item);
+    if (!rates || rates->chance <= 0 || rates->per_kill <= 0) return;
+    const double kph = kills_per_hour(route.provider);
+    if (kph <= 0) return;
+    const std::vector<Assignment>* masters = in.task_gates.find(route.provider);
+    if (masters != nullptr && masters->empty()) return;
+    out.facts.push_back({at, route.provider, rates->chance, rates->per_kill, kph, masters});
+  }
+
+  Task task_of(Sym item, const Route& route, const Challenge& c, std::int64_t at) {
+    Task out{};
+    out.at = at;
+    out.provider = route.provider;
+    out.made = c.output;
+    out.has_output = c.output != kNoSym;
+    const double* action = in.action_seconds.find(route.provider);
+    out.has_action = action != nullptr;
+    out.action = action != nullptr ? *action : kDefaultActionSeconds;
+    bool consumed = false, pack = false;
+    if (const Value* refs = get(*c.raw, "Items"); refs != nullptr && refs->as_list() != nullptr)
+      for (const Value& ref : *refs->list) {
+        if (!ref.is_str()) continue;
+        const std::string& text = str(ref.s);
+        consumed = consumed || text.find('*') != std::string::npos;
+        const std::string bare = py::replace_all(text, "*", "");
+        out.items.push_back(intern(bare));
+        pack = pack || py::lower(py::strip(bare)).ends_with(" pack");
+      }
+    out.units = pack && out.has_output && !str(c.output).ends_with(" loot") ? kPackUnits : 1.0;
+    const bool makes_it = out.has_output && c.output == item;
+    if (makes_it && !out.has_action) {
+      const Value* monsters = get(*c.raw, "Monsters");
+      const List* named = monsters == nullptr ? nullptr : monsters->as_list();
+      const bool fights = named != nullptr && !named->empty() &&
+                          std::ranges::none_of(*named, [&](const Value& m) { return m.is_str() && m.s == item; });
+      const bool gathers = std::ranges::find(kGathering, str(route.category)) != std::end(kGathering);
+      out.refused = (fights && !consumed) || (gathers && !c.primary);
+    }
+    out.other_output = out.has_output && c.output != item;
+    if (out.other_output && !out.has_action) out.refused = true;
+    if (out.has_output)
+      if (const ShopPrice* fee = in.conversion_fees.find(c.output)) {
+        const auto rate = currency_rate(fee->currency, kNoSym);
+        out.conversion = !rate || *rate <= 0 ? kInf : fee->price * 3600.0 / *rate;
+      }
+    const double* yield = in.harvest_yield.find(route.provider);
+    out.yield = yield == nullptr ? 1.0 : *yield;
+    out.paid = in.made_experience.find(route.provider);
+    out.knob = intern("actions/" + str(route.provider));
+    out.make = intern("make:" + str(route.provider));
+    return out;
+  }
+
+  // --- the fixpoint ---
+
+  const Priced* item_hours(Sym item, double quantity, bool amortise, bool trace) {
+    const KeyId id = memo.id({resolve(item), quantity, amortise, trace});
+    if (memo.active != 0) return settle(id);
+    const Priced* found = nullptr;
+    for (int round = 0; round < kMaxRounds; ++round) {
+      for (const KeyId read : memo.reads) memo.states[read].was_read = false;
+      memo.reads.clear();
+      found = settle(id);
+      std::vector<KeyId> stale;
+      for (const KeyId read : memo.reads) {
+        Memo::State& state = memo.states[read];
+        if (!same(state.is_settled ? state.settled : state.belief, state.read)) {
+          state.stale = true;
+          stale.push_back(read);
+        }
+      }
+      if (stale.empty()) break;
+      std::vector<KeyId> kept;
+      for (const KeyId held : memo.dependents) {
+        Memo::State& state = memo.states[held];
+        if (state.is_settled &&
+            std::ranges::any_of(state.readset, [&](KeyId read) { return memo.states[read].stale; })) {
+          state.belief = state.settled;
+          state.settled = nullptr;
+          state.is_settled = false;
+          state.readset.clear();
+        } else {
+          kept.push_back(held);
+        }
+      }
+      memo.dependents = std::move(kept);
+      for (const KeyId read : stale) memo.states[read].stale = false;
+    }
+    return found;
+  }
+
+  static void merge(std::vector<KeyId>& into, const std::vector<KeyId>& from) {
+    const auto middle = static_cast<std::ptrdiff_t>(into.size());
+    into.insert(into.end(), from.begin(), from.end());
+    std::inplace_merge(into.begin(), into.begin() + middle, into.end());
+    into.erase(std::ranges::unique(into).begin(), into.end());
+  }
+
+  const Priced* settle(KeyId id) {
+    Memo::State& state = memo.states[id];
+    if (state.is_settled) return state.settled;
+    if (state.active || memo.active >= kMaxActive) {
+      if (!state.was_read) {
+        state.was_read = true;
+        state.read = state.belief;
+        memo.reads.push_back(id);
+      }
+      if (!memo.pending.empty()) {
+        std::vector<KeyId>& top = memo.pending.back();
+        const auto at = std::ranges::lower_bound(top, id);
+        if (at == top.end() || *at != id) top.insert(at, id);
+      }
+      return state.belief;
+    }
+    state.active = true;
+    ++memo.active;
+    memo.pending.emplace_back();
+    const Priced* found = best_route(state.key);
+    state.active = false;
+    --memo.active;
+    std::vector<KeyId> read = std::move(memo.pending.back());
+    memo.pending.pop_back();
+    if (!read.empty()) {
+      if (!memo.pending.empty()) merge(memo.pending.back(), read);
+      if (state.readset.empty()) memo.dependents.push_back(id);
+      state.readset = std::move(read);
+    }
+    state.settled = found;
+    state.is_settled = true;
+    return found;
+  }
+
+  // --- routes ---
+
+  Priced& leaf(double hours, Detail detail, Sym source, std::initializer_list<Sym> knobs) {
+    Priced& out = memo.make();
+    out.hours = hours;
+    out.detail = detail;
+    out.source = source;
+    out.own_knobs = knobs;
+    return out;
+  }
+
+  const Priced* best_route(const Key& key) {
+    const Sym item = key.item;
+    const double quantity = key.quantity;
+    const bool amortise = key.amortise;
+    const Item& it = item_of(item);
+    if (!it.family.empty()) {
+      const Priced* cheapest = nullptr;
+      for (const Sym member : it.family) {
+        const Priced* priced = item_hours(member, quantity, amortise, key.trace);
+        if (priced != nullptr && (cheapest == nullptr || priced->hours < cheapest->hours)) cheapest = priced;
+      }
+      return cheapest;
+    }
+    if (it.currency != nullptr) {
+      if (*it.currency <= 0) return nullptr;
+      return &leaf(quantity / *it.currency, {.kind = Detail::Kind::Earn, .a = item, .x = quantity},
+                   intern("currency:" + str(item)), {intern("currencies/" + str(item))});
+    }
+    if (it.raid != nullptr && it.raid->seconds != 0) {
+      const RaidItem& raid = *it.raid;
+      Priced& out = leaf(quantity * raid.seconds / 3600.0,
+                         {.kind = Detail::Kind::Raid, .a = item, .b = raid.activity, .x = quantity},
+                         raid.activity == kNoSym ? intern("raids") : raid.activity, {});
+      if (raid.knob != kNoSym) out.own_knobs.push_back(raid.knob);
+      return &out;
+    }
+    if (it.herbs != 0)
+      return &leaf(quantity * it.herbs / 3600.0, {.kind = Detail::Kind::Herbs, .a = item, .x = quantity},
+                   intern("herbs"), {intern("actions/herbs")});
+    if (it.superior_share != 0)
+      if (const Priced* shared = superior_table(it.superior_share, quantity)) return shared;
+
+    const Memo::Leaf held = leaf_route(it, item, quantity, amortise);
+    const Priced* best = held.priced;
+    std::int64_t best_at = held.at;
+    for (const Task& task : it.tasks) {
+      const Priced* priced = task_hours(item, task, quantity, amortise, key.trace);
+      if (priced != nullptr &&
+          (best == nullptr || priced->hours < best->hours || (priced->hours == best->hours && task.at < best_at))) {
+        best = priced;
+        best_at = task.at;
+      }
+    }
+    if (const Priced* decanted = dose_hours(it, quantity, amortise);
+        decanted != nullptr && (best == nullptr || decanted->hours < best->hours))
+      best = decanted;
+    if (best == nullptr) best = recipe_hours(it, item, quantity, amortise, key.trace);
+    if (best == nullptr && it.yield != 0)
+      best = &leaf(quantity * it.yield / 3600.0, {.kind = Detail::Kind::Yield, .a = item, .x = quantity},
+                   intern("yield"), {intern("actions/yields")});
+    return best;
+  }
+
+  const Priced* superior_table(double share, double quantity) {
+    double best = 0;
+    Sym master = kNoSym;
+    const double wanted = std::max(1.0, quantity);
+    for (const auto& [name, rolls] : in.superior_rolls) {
+      if (rolls <= 0) continue;
+      const double hours = wanted / share / rolls;
+      if (master == kNoSym || hours < best) {
+        best = hours;
+        master = name;
+      }
+    }
+    if (master == kNoSym) return nullptr;
+    return &leaf(best,
+                 {.kind = Detail::Kind::SuperiorTable, .a = master, .x = wanted / share,
+                  .y = 1 / *in.superior_rolls.find(master)},
+                 intern("superiors:" + str(master)), {intern("slayer/" + str(master))});
+  }
+
+  // Every route that does not go back through the walk, so it is settled for
+  // good the first time an amount is asked about.
+  Memo::Leaf leaf_route(const Item& it, Sym item, double quantity, bool amortise) {
+    const Key key{item, quantity, amortise, false};
+    if (const auto found = memo.leaves.find(key); found != memo.leaves.end()) return found->second;
+    Memo::Leaf held;
+    double best = kInf;
+    std::int64_t best_at = -1;
+    const KillFact* won = nullptr;
+    const Assignment* assignment = nullptr;
+    for (const KillFact& fact : it.facts) {
+      const auto [hours, sent] = fact_hours(fact, quantity, amortise);
+      if (hours < best) {
+        best = hours;
+        best_at = fact.at;
+        won = &fact;
+        assignment = sent;
+      }
+    }
+    for (const Live& live : it.live) {
+      const Priced* priced = live_hours(it, item, *live.route, quantity, amortise);
+      if (priced != nullptr && (priced->hours < best || (priced->hours == best && live.at < best_at))) {
+        best = priced->hours;
+        best_at = live.at;
+        won = nullptr;
+        held = {priced, live.at};
+      }
+    }
+    if (won != nullptr) held = {fact_priced(*won, quantity, amortise, assignment), best_at};
+    memo.leaves.emplace(key, held);
+    return held;
+  }
+
+  static double kills_for(double chance, double per_kill, double quantity, bool amortise) {
+    return amortise ? quantity / per_kill : std::max(1 / chance, quantity / per_kill);
+  }
+
+  static std::pair<double, const Assignment*> on_task(const std::vector<Assignment>& masters, double kills,
+                                                      double kph) {
+    double best = kInf;
+    const Assignment* won = nullptr;
+    for (const Assignment& master : masters) {
+      const double hours = std::max(1.0, kills / master.count) * (master.wait + master.count / kph);
+      if (hours < best) {
+        best = hours;
+        won = &master;
+      }
+    }
+    return {best, won};
+  }
+
+  static std::pair<double, const Assignment*> fact_hours(const KillFact& fact, double quantity, bool amortise) {
+    const double kills = kills_for(fact.chance, fact.per_kill, quantity, amortise);
+    if (fact.masters == nullptr) return {kills / fact.kph, nullptr};
+    return on_task(*fact.masters, kills, fact.kph);
+  }
+
+  Sym knob_of(Sym provider) const {
+    return intern((in.run_seconds.contains(provider) ? "runs/" : "monsters/") + str(provider));
+  }
+  static Sym wait_knob(const Assignment& sent) {
+    return intern("wait/" + str(sent.master) + "/" + str(sent.task));
+  }
+
+  const Priced* fact_priced(const KillFact& fact, double quantity, bool amortise, const Assignment* sent) {
+    const double kills = kills_for(fact.chance, fact.per_kill, quantity, amortise);
+    Detail detail{.kind = Detail::Kind::Kill, .a = fact.provider, .x = 1 / fact.chance, .y = fact.kph};
+    if (amortise && fact.per_kill > fact.chance) {
+      detail.kind = Detail::Kind::KillStack;
+      detail.z = fact.per_kill / fact.chance;
+    } else if (kills > 1 / fact.chance) {
+      detail.kind = Detail::Kind::KillMany;
+      detail.x = kills;
+    }
+    if (fact.masters == nullptr)
+      return &leaf(kills / fact.kph, detail, fact.provider, {knob_of(fact.provider)});
+    detail.task = sent->task;
+    return &leaf(on_task(*fact.masters, kills, fact.kph).first, detail, fact.provider,
+                 {knob_of(fact.provider), wait_knob(*sent)});
+  }
+
+  const Priced* live_hours(const Item& it, Sym item, const Route& route, double quantity, bool amortise) {
+    const Sym provider = route.provider;
+    if (route.kind == Route::Kind::Drop) return superior_hours(*in.superiors.find(provider), item, quantity, amortise);
+    if (!it.reachable) return nullptr;
+    if (route.kind == Route::Kind::Spawn) {
+      if (!location_open(provider)) return nullptr;
+      const double count = spawn_count(provider, item);
+      const double per_hour = std::min(3600.0 / kSpawnPickupSeconds, kSpawnHopsPerHour * std::max(1.0, count));
+      return &leaf(per_hour > 0 ? quantity / per_hour : 0.0,
+                   {.kind = Detail::Kind::Spawn, .a = provider, .x = quantity, .y = count, .z = per_hour},
+                   intern("spawn:" + str(provider)), {});
+    }
+    const OMap<ShopPrice>* stockist = in.shop_prices.find(provider);
+    const ShopPrice* entry = stockist == nullptr ? nullptr : stockist->find(item);
+    if (entry == nullptr) return nullptr;
+    const auto rate = currency_rate(entry->currency, provider);
+    if (!rate || *rate <= 0 || !shop_open(provider)) return nullptr;
+    if (entry->restock_seconds && *entry->restock_seconds > kShopRestockCutoff) return nullptr;
+    if (entry->stock && *entry->stock <= 0) return nullptr;
+    const double seconds = entry->price * 3600.0 / *rate;
+    double trips = quantity / kShopTripItems;
+    if (!amortise) trips = std::max(1.0, std::ceil(trips));
+    const double travel = trips * kShopTripSeconds;
+    double hops = 0;
+    if (entry->stock) {
+      double visits = quantity / *entry->stock;
+      if (!amortise) visits = std::max(0.0, std::ceil(visits) - 1.0);
+      hops = visits * kWorldHopSeconds;
+    }
+    return &leaf((seconds * quantity + travel + hops) / 3600.0,
+                 {.kind = Detail::Kind::Shop, .a = provider, .x = quantity, .y = seconds * quantity, .z = travel,
+                  .w = hops},
+                 intern("shop:" + str(provider)), {intern("shops/" + str(provider) + "/" + str(item))});
+  }
+
+  double spawn_count(Sym location, Sym item) const {
+    const std::string& text = str(location);
+    const std::size_t dash = text.find('-');
+    const Dict* entry = &mapping(info.chunks(), std::string_view(text).substr(0, dash));
+    if (dash != std::string::npos && dash + 1 < text.size())
+      entry = &mapping(mapping(*entry, "Sections"), std::string_view(text).substr(dash + 1));
+    const Value* count = mapping(*entry, "Spawn").find(item);
+    return count != nullptr && count->is_num() ? count->num() : 1.0;
+  }
+
+  const Priced* superior_hours(const Superior& superior, Sym item, double quantity, bool amortise) {
+    if (superior.spawn_rate <= 0 || !in.available.contains(superior.base)) return nullptr;
+    const auto rates = rates_for(superior.name, item);
+    if (!rates || rates->chance <= 0 || rates->per_kill <= 0) return nullptr;
+    const double kph = base_kills(superior.base).value;
+    if (kph <= 0) return nullptr;
+    const double kills = 1 / superior.spawn_rate * kills_for(rates->chance, rates->per_kill, quantity, amortise);
+    double hours = kills / kph;
+    const Assignment* sent = nullptr;
+    if (const std::vector<Assignment>* masters = in.task_gates.find(superior.base)) {
+      std::tie(hours, sent) = on_task(*masters, kills, kph);
+      if (sent == nullptr) return nullptr;
+    }
+    Priced& out = leaf(hours,
+                       {.kind = Detail::Kind::Superior, .a = superior.name, .b = superior.base,
+                        .x = 1 / superior.spawn_rate, .y = 1 / rates->chance},
+                       superior.base,
+                       {intern("superiors/" + str(superior.name)), intern("monsters/" + str(superior.base))});
+    if (sent != nullptr) out.own_knobs.push_back(wait_knob(*sent));
+    return &out;
+  }
+
+  const Priced* task_hours(Sym item, const Task& task, double quantity, bool amortise, bool trace) {
+    if (task.refused) return nullptr;
+    if (task.other_output) {
+      const auto rates = rates_for(task.made, item);
+      if (!rates || rates->chance < 1.0) return nullptr;
+      const double share = amortise ? rates->per_kill : rates->chance;
+      if (share <= 0) return nullptr;
+      quantity = quantity / share;
+    }
+    if (task.units > 1) quantity = quantity / task.units;
+    double total = 0;
+    std::vector<std::pair<const Priced*, Sym>> inputs;
+    inputs.reserve(task.items.size());
+    for (const Sym wanted : task.items) {
+      const Priced* priced = item_hours(wanted, quantity, amortise, trace);
+      if (priced == nullptr) return nullptr;
+      total += priced->hours;
+      inputs.emplace_back(priced, wanted);
+    }
+    total += task.action * quantity / 3600.0;
+    if (task.has_output) {
+      const double fee = task.conversion * quantity / 3600.0;
+      if (!std::isfinite(fee)) return nullptr;
+      total += fee;
+    }
+    Sym source = task.make;
+    if (!inputs.empty() && total > 0) {
+      const Priced* heaviest = inputs.front().first;
+      for (const auto& [priced, _] : inputs)
+        if (priced->hours > heaviest->hours) heaviest = priced;
+      if (!str(heaviest->source).empty() && !str(heaviest->source).starts_with("make:") &&
+          heaviest->hours / total >= kDominantShare)
+        source = heaviest->source;
+    }
+    if (task.yield > 1.0) total /= task.yield;
+    Priced& out = leaf(total, {.a = task.provider}, source, {task.knob});
+    if (task.paid != nullptr)
+      out.own_experience.emplace_back(task.paid->first, task.paid->second * quantity / task.yield);
+    out.inputs = std::move(inputs);
+    out.traced = trace;
+    return &out;
+  }
+
+  const Priced* dose_hours(const Item& it, double quantity, bool amortise) {
+    const Priced* best = nullptr;
+    double from = 0;
+    for (const Dose& other : it.doses) {
+      const Priced* priced = item_hours(other.item, quantity * it.dose / other.doses, amortise, false);
+      if (priced != nullptr && (best == nullptr || priced->hours < best->hours)) {
+        best = priced;
+        from = other.doses;
+      }
+    }
+    if (best == nullptr) return nullptr;
+    return &leaf(best->hours, {.kind = Detail::Kind::Dose, .x = it.dose, .y = from, .child = best}, best->source, {});
+  }
+
+  const Priced* recipe_hours(const Item& it, Sym item, double quantity, bool amortise, bool trace) {
+    if (it.recipes == nullptr) return nullptr;
+    const Priced* best = nullptr;
+    for (const RecipeRow& recipe : *it.recipes) {
+      const double made = std::max(recipe.output_quantity, 1.0);
+      double total = 0;
+      std::vector<std::pair<const Priced*, Sym>> inputs;
+      bool failed = false;
+      for (const RecipeMaterial& material : recipe.materials) {
+        const Priced* priced = item_hours(material.name, quantity * material.quantity / made, amortise, trace);
+        if (priced == nullptr) {
+          failed = true;
+          break;
+        }
+        total += priced->hours;
+        inputs.emplace_back(priced, material.name);
+      }
+      if (failed) continue;
+      const double seconds = recipe.ticks ? 0.6 * *recipe.ticks : kDefaultActionSeconds;
+      total += seconds * quantity / made / 3600.0;
+      if (best != nullptr && !(total < best->hours)) continue;
+      Priced& out = leaf(total, {.kind = Detail::Kind::Recipe, .a = item, .b = recipe.page},
+                         intern("recipe:" + str(recipe.output)), {});
+      if (recipe.experience > 0) out.own_experience.emplace_back(recipe.skill, recipe.experience * quantity / made);
+      out.experience_last = true;
+      out.inputs = std::move(inputs);
+      out.traced = trace;
+      best = &out;
+    }
+    return best;
+  }
+};
+
+ItemWalk::ItemWalk(std::shared_ptr<const WalkInputs> inputs, std::shared_ptr<Memo> memo)
+    : impl_(std::make_unique<Impl>(std::move(inputs), std::move(memo))) {}
+ItemWalk::~ItemWalk() = default;
+const Priced* ItemWalk::hours(Sym item, double quantity, bool amortise, bool trace) {
+  return impl_->item_hours(item, quantity, amortise, trace);
+}
+
+}  // namespace chunksim::costing

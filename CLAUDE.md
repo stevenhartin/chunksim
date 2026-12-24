@@ -467,6 +467,17 @@ wiki gets `api.WIKI_USER_AGENT` and requires it**: an anonymous request there is
 403 (measured). One principle — send what the endpoint needs to serve the request and nothing more
 about who is asking. The header names the project and its repo, never the user.
 
+### The C++ engine, while the port is under way
+
+Everything but `gui/` is being ported to C++: `src/chunksim/engine/` (the library, module names as in
+the Python), `binding/` (nanobind, built as `chunksim._engine`) and, later, `cli2/`. **The Python is
+still what runs** - nothing in the package imports `_engine` yet - so a change to a ported module has
+to land in both, and `tests/test_engine_*.py` is what notices when it did not. The bar is identical
+answers, last bit and iteration order included: `tools/shadow.py` (sources and challenges) and
+`tools/shadow_walk.py` (the item walk) run both implementations over real and randomised maps.
+`make engine` builds it and `make compile` depends on that, so CMake, Ninja, a C++23 compiler and
+`pip install -e ".[dev]"`'s nanobind are needed to run `make check`.
+
 ### Installing, and the one rebuild loop left
 
 ```

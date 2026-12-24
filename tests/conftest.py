@@ -105,6 +105,14 @@ def _stale_extensions() -> list[str]:
         source = built.with_name(f"{built.name.split('.', 1)[0]}.py")
         if source.exists() and source.stat().st_mtime > built.stat().st_mtime:
             stale.append(str(source.relative_to(package.parent.parent)))
+    # The C++ engine is one extension built from many sources, none beside it.
+    for built in package.glob("_engine*.so"):
+        for directory in ("engine", "binding"):
+            stale += [
+                str(source.relative_to(package.parent.parent))
+                for source in (package / directory).rglob("*.[ch]pp")
+                if source.stat().st_mtime > built.stat().st_mtime
+            ]
     return sorted(stale)
 
 
