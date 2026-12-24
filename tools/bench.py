@@ -1,10 +1,11 @@
-"""Time the commands that matter on the C++ program and on the Python reference.
+"""Time the commands that matter, on the program just built and on another.
 
-    python tools/bench.py [--map fray] [--repeat 3] [--only TEXT]
+    python tools/bench.py [--against PROGRAM] [--map fray] [--repeat 3] [--only TEXT]
 
-Each runs alone, against a throwaway cache sharing the real reference data, and
-the best of `--repeat` is kept. Nothing is asserted: `shadow_cli.py` says
-whether the answers agree, and this says what they cost.
+`--against` is an earlier build to compare with, which is how a change shows it
+costs nothing: copy `build/engine/chunksim` aside before making it. Each command
+runs alone, against a throwaway cache sharing the real reference data, and the
+best of `--repeat` is kept. Nothing is asserted.
 """
 
 from __future__ import annotations
@@ -19,10 +20,10 @@ import tempfile
 import time
 from pathlib import Path
 
-from chunksim.store import cache
+from chunksim.gui import cache
 
 ROOT = Path(__file__).resolve().parent.parent
-ENGINES = {"Python": [sys.executable, "-m", "chunksim.cli"], "C++": [str(ROOT / "build/engine/chunksim")]}
+BUILT = ROOT / "build/engine/chunksim"
 COMMANDS = (
     "show --map {map}",
     "tasks --map {map} --recompute",
@@ -34,27 +35,29 @@ COMMANDS = (
 )
 
 
-def best(engine: list[str], line: str, root: Path, repeat: int) -> float:
+def best(program: Path, line: str, root: Path, repeat: int) -> float:
     environment = {**os.environ, "CHUNKSIM_CACHE": str(root), "CHUNKSIM_NO_WATERMARK": "1"}
     times = []
     for _ in range(repeat):
         started = time.perf_counter()
-        subprocess.run([*engine, *shlex.split(line)], env=environment, check=True, capture_output=True)
+        subprocess.run([str(program), *shlex.split(line)], env=environment, check=True, capture_output=True)
         times.append(time.perf_counter() - started)
     return min(times)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--against", type=Path, metavar="PROGRAM", help="an earlier build of it")
     parser.add_argument("--map", default="fray")
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--only", default="", help="commands containing this text")
     args = parser.parse_args()
     held = cache.cache_root()
-    print(f"{'':84}{'Python':>9}{'C++':>9}{'':>8}")
+    programs = [BUILT, *([args.against.resolve()] if args.against else [])]
+    print(f"{'':84}{'built':>9}" + (f"{'against':>9}" if args.against else ""))
     with tempfile.TemporaryDirectory(prefix="chunksim-bench-") as scratch:
-        for name in ENGINES:
-            root = Path(scratch) / name / "cache"
+        for at in range(len(programs)):
+            root = Path(scratch) / str(at) / "cache"
             (root / "maps" / "fetched").mkdir(parents=True)
             shutil.copytree(held / "reference", root / "reference")
             shutil.copy2(held / "maps" / "fetched" / f"{args.map}.json", root / "maps" / "fetched")
@@ -62,8 +65,8 @@ def main() -> int:
             line = template.format(map=args.map)
             if args.only not in line:
                 continue
-            python, native = (best(ENGINES[name], line, Path(scratch) / name, args.repeat) for name in ENGINES)
-            print(f"{line:84}{python:8.2f}s{native:8.2f}s{python / native:7.1f}x")
+            times = [best(program, line, Path(scratch) / str(at), args.repeat) for at, program in enumerate(programs)]
+            print(f"{line:84}" + "".join(f"{taken:8.2f}s" for taken in times))
     return 0
 
 

@@ -638,7 +638,7 @@ def test_a_run_prices_on_the_same_basis_as_the_estimate_tab(
     caught this and only an equality test can. It rolls for real, into a root of
     its own beside links to the real reference data.
     """
-    from engine.costing.estimate import Reference, estimate
+    from engine.costing.estimate import Reference, price
     from engine.costing.inputs import effective_levels, load_reference
     from engine.derive.pipeline import derive
     from engine.runs.batch import final_rates, open_pricer, open_world
@@ -660,9 +660,8 @@ def test_a_run_prices_on_the_same_basis_as_the_estimate_tab(
     rates = final_rates(world, pricer, state, ended, derived, tmp_path / "apart")
     blobs = load_reference(tmp_path, batch.name)
     reference = Reference(state.info, blobs, dps_bridge.AVAILABLE)
-    answer = estimate(reference=reference, state=state, derived=derived, heuristics=rates,
-                      level_overrides=effective_levels(state, blobs))
-    assert round(stored["totals"][-1], 2) == round(sum(hours for _, hours in answer.buckets), 2)
+    answer = price(reference, state, derived, rates, effective_levels(state, blobs))
+    assert round(stored["totals"][-1], 2) == round(sum(answer.buckets.values()), 2)
 
 
 def test_how_much_a_run_cached_never_changes_the_answer(root: Path) -> None:

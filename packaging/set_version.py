@@ -14,8 +14,10 @@ that either offers the same version forever or never offers anything.
 from; here the substitution is anchored, counted, and refuses rather than
 guesses.
 
-Refuses to go backwards, using `build_info.is_newer` - the same comparison the
-update check makes, so a version this accepts is one the updater can act on. A
+Refuses to go backwards, by the comparison the update check makes, so a version
+this accepts is one the updater can act on. It is written out again here because
+this runs before the engine `gui/build_info.py` imports is compiled;
+`tests/test_packaging.py` holds the two together. A
 release numbered below the last one is invisible to every install already out
 there, which is a mistake that only shows up as silence.
 """
@@ -27,10 +29,6 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-from chunksim.store.build_info import is_newer, parse_version  # noqa: E402
-
 PROJECT = Path(__file__).resolve().parent.parent
 
 #: Each file, the pattern that finds its version, and how to put one back.
@@ -40,6 +38,21 @@ TARGETS = (
     (PROJECT / "pyproject.toml", re.compile(r'^(version = ")([^"]+)(")$', re.MULTILINE)),
     (PROJECT / "packaging" / "chunksim.iss", re.compile(r'^(#define AppVersion ")([^"]+)(")$', re.MULTILINE)),
 )
+
+
+def parse_version(text: str) -> tuple[int, ...] | None:
+    """`"0.2.10"` as `(0, 2, 10)`, or `None` if it is not that shape."""
+    parts = text.strip().removeprefix("v").split(".")
+    return tuple(int(part) for part in parts) if all(part.isdigit() for part in parts) else None
+
+
+def is_newer(candidate: str, installed: str) -> bool:
+    """Whether `candidate` is the later version. `0.2` and `0.2.0` are one release."""
+    left, right = parse_version(candidate), parse_version(installed)
+    if left is None or right is None:
+        return False
+    width = max(len(left), len(right))
+    return left + (0,) * (width - len(left)) > right + (0,) * (width - len(right))
 
 
 def current() -> str:
@@ -83,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     wanted = args.version.strip().removeprefix("v")
     if parse_version(wanted) is None:
         print(f"error: {wanted!r} is not a version this project can compare.", file=sys.stderr)
-        print("       Use digits and dots only, like 0.2.0 - see build_info.parse_version.", file=sys.stderr)
+        print("       Use digits and dots only, like 0.2.0 - see parse_version above.", file=sys.stderr)
         return 2
     if wanted == now:
         if not args.allow_same:

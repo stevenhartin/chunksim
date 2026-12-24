@@ -20,7 +20,7 @@ from engine.derive.sources import SourceIndex
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
-    reason="osrs-dps is an optional extra; install it with `pip install -e ../osrs-dps`",
+    reason="the engine was built without osrs-dps; put a checkout of it beside this one",
 )
 
 

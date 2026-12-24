@@ -77,9 +77,8 @@ def test_every_source_directory_is_an_importable_package() -> None:
 
 
 def test_what_ships_imports_nothing_that_does_not() -> None:
-    """**The rule that makes leaving the Python reference out safe.** The GUI
-    runs on the engine; a stray `from chunksim.costing import ...` works in
-    every checkout and is an `ImportError` in every install."""
+    """The GUI's Python and the engine's binding are all the Python there is to
+    import: `engine/`, `cli2/` and `binding/` are C++, and stay out of the wheel."""
     shipped = [path for path in PACKAGE.rglob("*.py") if not _left_out(path)]
     assert PACKAGE / "gui" / "server.py" in shipped
 
@@ -89,9 +88,7 @@ def test_what_ships_imports_nothing_that_does_not() -> None:
             names += [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
             for name in names:
                 if name.startswith("chunksim."):
-                    parts = name.split(".")[1:]
-                    target = PACKAGE.joinpath(*parts)
-                    assert not _left_out(target / "__init__.py"), f"{path.name} imports {name}"
+                    assert name.split(".")[1] in ("gui", "_engine", "__main__"), f"{path.name} imports {name}"
 
 
 def test_the_data_ships_with_the_package() -> None:
@@ -176,6 +173,23 @@ def test_the_installer_version_matches_the_project() -> None:
     match = re.search(r'#define AppVersion "([^"]+)"', _installer_script())
 
     assert match is not None and match.group(1) == version
+
+
+def test_a_release_is_numbered_by_the_updaters_own_comparison() -> None:
+    """`set_version.py` runs before there is an engine for `build_info` to
+    import, so it compares versions itself - and one it accepts that the updater
+    does not call newer is a release no install is ever offered."""
+    from chunksim.gui import build_info
+
+    spec = importlib.util.spec_from_file_location("_sv", PROJECT / "packaging" / "set_version.py")
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    versions = ["0.2", "0.2.0", "v0.2.1", "0.10.0", "0.9.9", "1", "1.0.0", "", "1.0rc1", "1..2", "-1"]
+
+    for left in versions:
+        for right in versions:
+            assert script.is_newer(left, right) == build_info.is_newer(left, right), (left, right)
 
 
 def test_the_installer_upgrades_rather_than_stacking() -> None:
