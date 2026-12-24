@@ -536,7 +536,7 @@ archive as a build failure — the licence half is checked like the code half. `
 `AppVersion` must match `pyproject.toml` or an update installs itself forever; and `AppId` is a fixed
 GUID, which is what makes a new version an upgrade rather than a second Add/Remove entry.
 
-**The wheel builds under MSVC (19.52) and its program answers; the installer over it has not been run yet.**
+**Built under MSVC 19.52, installer included, and first released as 1.1.0.**
 `long` is 32 bits there, so a value that needs more is `std::int64_t` or `long long`.
 
 ## Tests
