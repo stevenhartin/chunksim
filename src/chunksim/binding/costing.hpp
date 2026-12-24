@@ -246,7 +246,7 @@ inline void bind_costing(nb::module_& m) {
     return nb::make_tuple(best, methods, statuses);
   });
   m.def("activity_name", &costing::activity_name);
-  m.def("streak_factor", &costing::streak_factor);
+  m.def("streak_factor", [] { return costing::streak_factor(); });
 }
 
 }  // namespace chunksim::binding
