@@ -67,7 +67,7 @@ def fields(derived: pipeline.Derived) -> dict[str, Any]:
 
 
 def unlike(ours: Mapping[str, Any], theirs: Mapping[str, Any]) -> list[str]:
-    found = []
+    found: list[str] = []
     for name in ours:
         if name in ("reachable_sections", "skills", "injected"):
             # Merged over a Python set of keys, so the order is not an answer.
