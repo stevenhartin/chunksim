@@ -9,14 +9,14 @@
 // **The figure here is measured rather than inferred**, which is the stronger of
 // the two and worth saying so: it was timed in game at **4 ticks**, and the
 // statue's published 4 is then a check on that rather than its source. That is
-// the relationship `costing/barracuda.py` describes and the opposite of the
-// inference `costing/yewtree.py` had to settle for, where every sibling was
+// the relationship `costing/barracuda` describes and the opposite of the
+// inference `costing/yewtree` had to settle for, where every sibling was
 // published and the subject was not.
 //
 // **A single named output, not a rule over the family.** Matching "recipes whose
 // sibling states a duration" would need a definition of *sibling*, and 650 of the
-// corpus's 4,043 recipes state no ticks at all - the net `chisel.py` and
-// `yewtree.py` both declined to cast, for the reason `heuristics.
+// corpus's 4,043 recipes state no ticks at all - the net `chisel` and
+// `yewtree` both declined to cast, for the reason `heuristics.
 // SHORTCUT_ALIASES`' word-overlap scorer was refused.
 //
 // It also has to be Fletching's. `Greenman carving (Construction)` is a different

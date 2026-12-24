@@ -1,4 +1,4 @@
-"""`costing/production.py`: the join, and what it refuses.
+"""`costing/production`: the join, and what it refuses.
 
 The join is the whole module, so the tests are about which name reaches a
 calculator row - and in particular about the two shapes that had already cost
@@ -121,7 +121,7 @@ class TestCalculatorCosts:
         assert "Light a beacon" not in _costs()
 
     def test_a_gathering_skill_is_outside_the_bucket(self) -> None:
-        # Woodcutting consumes nothing and `costing/gathering.py` prices it;
+        # Woodcutting consumes nothing and `costing/gathering` prices it;
         # its row is present in the tables and must still not be charged.
         assert "Chop ~|willow logs|~" not in _costs()
 

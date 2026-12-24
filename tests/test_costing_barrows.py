@@ -1,4 +1,4 @@
-"""Barrows: six brothers, one chest - see `costing/barrows.py` for the
+"""Barrows: six brothers, one chest - see `costing/barrows` for the
 citations behind each figure."""
 
 from __future__ import annotations
@@ -103,7 +103,7 @@ class TestTheSequencer:
 
     def test_the_published_run_is_a_floor_at_an_ordinary_kill_speed(self) -> None:
         """A sanity check, not a proof against real map gear the way
-        `costing/theatre.py`'s own `@pytest.mark.real_cache` floor test is:
+        `costing/theatre`'s own `@pytest.mark.real_cache` floor test is:
         at a plausible, unremarkable 20-second-per-brother kill time (100
         hitpoints at a moderate ~5 damage per second), six brothers plus the
         crypt overhead should not read faster than the guide's published

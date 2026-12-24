@@ -1,4 +1,4 @@
-"""`costing/driftnet.py`: two skills, and a ceiling at 70."""
+"""`costing/driftnet`: two skills, and a ceiling at 70."""
 
 from __future__ import annotations
 

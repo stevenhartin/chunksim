@@ -1,4 +1,4 @@
-"""The Gauntlet and the Corrupted Gauntlet - see `costing/gauntlet.py` for
+"""The Gauntlet and the Corrupted Gauntlet - see `costing/gauntlet` for
 the citations behind each figure."""
 
 from __future__ import annotations
@@ -129,7 +129,7 @@ class TestTheItemWalk:
     def test_the_shared_uniques_carry_a_regular_completion_on_top(self) -> None:
         """The corrupted variant wins every shared item (see `TestTheChest`),
         so each one's seconds must include one regular completion's
-        published total on top of the corrupted one - `costing/tzhaar.py`'s
+        published total on top of the corrupted one - `costing/tzhaar`'s
         own Inferno-entry-fee shape."""
         priced = gauntlet.item_seconds()
         chance = gauntlet.UNIQUE_CHANCE[gauntlet.CORRUPTED]["Crystal weapon seed"]

@@ -272,7 +272,7 @@ def _uber_map(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     against. The export lists 2,234 chunks and only 1,172 have a sections
     entry; the rest are 747 unwalkable squares and **315 named areas** - the
     Abyss, Ape Atoll Dungeon, Pyramid Plunder, a player-owned house. A roll can
-    never land on any of them: `derive/neighbours.py` requires a sections entry
+    never land on any of them: `derive/neighbours` requires a sections entry
     before a chunk is even a candidate, and measured, no fetched map holds a
     single non-numeric id.
 
@@ -649,7 +649,7 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     """Roll N simulations, each until a chunk costs more than `hours`.
 
     `_simulate_job`'s sibling, through the same `run_batch` with a different
-    body - see `runs/grind.py` for what a grind is and why it is a second kind
+    body - see `runs/grind` for what a grind is and why it is a second kind
     of run rather than a flag on the first.
 
     **The progress counts simulations, not rolls**, which is the one place this
@@ -681,7 +681,7 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     workers = jobs if jobs > 0 else (os.process_cpu_count() or 1)
     seed_raw = payload.get("seed")
     seed = None if seed_raw in (None, "") else as_int({"s": seed_raw}, "s", 0) or None
-    # The ground-truth fraction for `runs/surrogate.py`, or off. Refused rather
+    # The ground-truth fraction for `runs/surrogate`, or off. Refused rather
     # than clamped outside (0, 1]: a fraction above one is a request that
     # cannot mean anything, and a silently corrected one would price a batch
     # differently from what was asked.

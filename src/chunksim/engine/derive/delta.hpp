@@ -1,6 +1,6 @@
 // Compare two derived map states, symmetrically.
 //
-// `unlock.py` diffs two derivations too, but only ever the one pair
+// `unlock` diffs two derivations too, but only ever the one pair
 // `derive(unlocked)` / `derive(unlocked ∪ {chunk})`: a single `MapState`, one
 // extra chunk, and additions only. That is sound there and stays there - read
 // its docstring for the monotonicity argument its attribution rule rests on.
@@ -15,7 +15,7 @@
 // **All six `Derived` branches, deliberately.** `UnlockDelta` covers four and
 // skips `source_index`, `task_classification` and `other_tasks` because those
 // are non-monotonic display state, and so are the wrong thing to *attribute* to
-// one unlock (`unlock.py`'s docstring, third paragraph). No attribution is
+// one unlock (`unlock`'s docstring, third paragraph). No attribution is
 // claimed here - a `StateDelta` is a snapshot comparison of two worlds, not a
 // ledger entry crediting one of them - so they are in scope, and are most of
 // what "what changed between these maps" actually means.
@@ -25,13 +25,13 @@
 // of it, but it inherits `SourceIndex`'s known understatement: an item
 // obtainable only by *making* it (`Granite ring (i)`, the output of an imbue
 // challenge) is absent from `SourceIndex.items` and present in
-// `available_items`. Read `challenges.py`'s note on the two before using this
-// branch for anything but display - `bis.py` and `boosts.py` both got that
+// `available_items`. Read `challenges`'s note on the two before using this
+// branch for anything but display - `bis` and `boosts` both got that
 // distinction wrong first.
 //
-// `unlock.py` keeps its own cheap, one-directional path over the three
+// `unlock` keeps its own cheap, one-directional path over the three
 // primitives below rather than projecting a `StateDelta` down to `UnlockDelta`:
-// `simulate.py` calls `unlock.delta_from` once per roll and `batch.py` counts
+// `simulate` calls `unlock.delta_from` once per roll and `batch` counts
 // it as free next to `derive`, so a six-branch comparison there - `sources`
 // included, which is the only expensive one - would put a new cost inside the
 // one loop `--jobs` exists to make finish. The two share the primitives, which

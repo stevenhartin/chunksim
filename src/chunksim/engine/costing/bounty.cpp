@@ -3,7 +3,7 @@
 // **Boat combat pays one Sailing experience for every point of damage dealt**,
 // which is the fact the whole model turns on: a kill is worth the monster's
 // hitpoints before the bounty pays anything, so `Boat combat`'s health table is
-// half the rate and `remote/bounty.py` scrapes it beside the task list.
+// half the rate and `remote/bounty` scrapes it beside the task list.
 //
 //     kills   = quantity / rarity            (both published, per task)
 //     damage  = kills x hitpoints            (and the experience that damage pays)
@@ -23,11 +23,11 @@
 //
 // - **A notice board**, because a bounty is taken at one. Upstream's own
 //   `Take ~|port tasks|~ from X` challenges are the gate, shared with
-//   `costing/courier.py`.
+//   `costing/courier`.
 // - **The monster**, which is `derived.source_index.monsters` - the derivation's
 //   own answer about what this map's chunks contain.
 // - **A sea route from a board to the monster's water**, over
-//   `costing/courier.py`'s graph and restricted to chunks the map holds. Upstream
+//   `costing/courier`'s graph and restricted to chunks the map holds. Upstream
 //   gates the challenge on one port location and a bounty monster and says
 //   nothing about the water; requiring the crossing is deliberately stricter, and
 //   it is also what prices the trip.
@@ -92,12 +92,12 @@ constexpr double kXpPerDamage = 1.0;
 // `Bounty tasks`' own table: three slots at 30, four at 56, five at 84.
 const std::vector<std::pair<int, int>> kTaskSlots = {{30, 3}, {56, 4}, {84, 5}};
 // Damage a second the crew's cannons add to the player's own. **Fitted, and
-// it fitted to zero** - see the module docstring, which is also why it is
+// it fitted to zero** - see the top of this file, which is also why it is
 // still here rather than deleted.
 constexpr double kCannonDps = 0.0;
 // The wiki's bounty table against upstream's export, in that direction. One
 // entry, because one monster is spelled differently in the two vocabularies -
-// `costing/recipe_rates.py`'s rule that an alias table runs one way and
+// `costing/recipe_rates`'s rule that an alias table runs one way and
 // conflating the directions searches the wrong dictionary.
 const Lut<const char*> kMonsterAliases = {{"Mogre (sea)", "Mogre (Sailing)"}};
 constexpr double kSecondsPerHour = 3600.0;

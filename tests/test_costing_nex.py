@@ -1,4 +1,4 @@
-"""Nex's phases, bodyguards, heal and duo pricing - see `costing/nex.py`
+"""Nex's phases, bodyguards, heal and duo pricing - see `costing/nex`
 for the citations behind each figure."""
 
 from __future__ import annotations
@@ -151,7 +151,7 @@ class TestAgainstTheGuide:
         ratio = duo_kph / guide.kph
         # Wide band: a two-weapon guide fixture against a five-target
         # script (Nex plus four bodyguards, each wanting its own best
-        # style) is exactly the multi-style gap `costing/zulrah.py` and
-        # `costing/moons.py` both name as unrepresentable by
+        # style) is exactly the multi-style gap `costing/zulrah` and
+        # `costing/moons` both name as unrepresentable by
         # `oracle.py`'s single-style builder.
         assert 0.05 < ratio < 5.0, f"ratio {ratio:.2f}"

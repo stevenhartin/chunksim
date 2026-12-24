@@ -13,7 +13,7 @@
 //
 // Failing does not consume the wire, so you can grab again immediately - except
 // that failing also stuns you, and the Thieving stun is the published **8 ticks**
-// `costing/pickpocket.py` already spends. Eight ticks of stun and eight ticks of
+// `costing/pickpocket` already spends. Eight ticks of stun and eight ticks of
 // respawn are the same wait, so a failed attempt costs one machine cycle just as
 // a successful one does. Both readings agree to within a tick, which is why this
 // is `13,200 x p` and not a two-term expression pretending to more precision.
@@ -43,7 +43,7 @@
 // `type` field: a `Pickpocket`'s is the stun timer, a `Stall`'s the restock, and a
 // `Chest`'s the cycle. Measured over the wiki - 256 pages carry the box, 139 also
 // carry a success chart, and **34 of those state a `time`** - almost all of the 34
-// are pickpockets (already `costing/pickpocket.py`'s) or stalls (already the
+// are pickpockets (already `costing/pickpocket`'s) or stalls (already the
 // stalls table's, and 100% success by the skill's own rules). What is left is two
 // `Chest` rows: this one, and the Aldarin Villas chest, whose `time` is the
 // picklock action rather than the cycle - failing there teleports you across town,
@@ -72,7 +72,7 @@ constexpr int kLevel = 44;
 constexpr double kExperience = 22.0;
 // Ticks one steal costs, successful or not. **Published**: "After 8 ticks, 5
 // seconds, the wire respawns and can be grabbed again (a total of 10 ticks per
-// wire stolen)". See the module docstring for why a failure costs the same.
+// wire stolen)". See the top of this file for why a failure costs the same.
 constexpr double kCycleTicks = 10.0;
 // The page's own `{{Skilling success chart}}`, `low1`/`high1`, fitted to
 // 23,848 logged attempts. There is only one series: no tool, diary or garment

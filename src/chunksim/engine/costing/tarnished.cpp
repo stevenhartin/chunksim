@@ -5,7 +5,7 @@
 // random weapon or piece of jewellery for Crafting experience. Upstream files all
 // nine as `Primary` Crafting challenges and states their output as `Tarnished X
 // loot`, a **loot-table name** the wiki has no page for, so `recipe_rates`'
-// `Output` join can never land: the same shape `costing/fishcutting.py` describes
+// `Output` join can never land: the same shape `costing/fishcutting` describes
 // for a knife on a marlin.
 //
 // The wiki does not use `{{Recipe}}` for them either - a polish is a roll on a
@@ -23,7 +23,7 @@
 // ### The two readings taken, and the third that is refused
 //
 // **The low end of the experience range.** Nothing states the distribution, so
-// 200 is the conservative reading of a hedged figure - `costing/pyramid.py`'s
+// 200 is the conservative reading of a hedged figure - `costing/pyramid`'s
 // rule. A uniform roll would average 225, which is 11% more; the difference is
 // invisible next to what the material costs.
 //
@@ -36,7 +36,7 @@
 // **And the headline is not the answer.** One tick for 200 experience is
 // 1,200,000 an hour, which would own the Crafting climb outright - so the drop is
 // declared through `Heuristics.material_seconds_per_xp` rather than hidden, the
-// arrangement `costing/salvage.py` uses for a family the recipe corpus cannot
+// arrangement `costing/salvage` uses for a family the recipe corpus cannot
 // reach. Priced end to end on the every-rollable-chunk map the cheapest of the
 // nine is the ring at **366/hr** and the dearest the 2h sword at **92**, because
 // one tarnished item is half an hour of killing. That is the whole content of
@@ -44,7 +44,7 @@
 //
 // Upstream marks each `Items` entry with a `*`, so the item really is consumed
 // and charging it is right rather than the quest-reward exemption
-// `costing/spells.py` describes.
+// `costing/spells` describes.
 //
 // Pure: the valid set and an item-walk callable come in.
 #include "costing/activities.hpp"
@@ -57,7 +57,7 @@ constexpr double kTickSeconds = 0.6;
 constexpr double kSecondsPerHour = 3600.0;
 // Ticks one polish takes, from the 15 July 2026 change note on all nine pages.
 constexpr double kPolishTicks = 1.0;
-// The low end of `skill1exp = 200-250`. See the module docstring.
+// The low end of `skill1exp = 200-250`. See the top of this file.
 constexpr double kExperience = 200.0;
 // The high end, recorded rather than spent.
 constexpr double kExperienceHigh = 250.0;
@@ -113,7 +113,7 @@ Methods methods(const Nested& valid) {
 // **Without this the method reads 1,200,000/hr**, which is what a one-tick
 // action paying 200 experience is on paper. There is no `{{Recipe}}` for a
 // polish, so nothing else in `inputs.recipe_priced` fills these in - the
-// same gap `costing/salvage.py` fills for Sailing.
+// same gap `costing/salvage` fills for Sailing.
 OMap<double> material_seconds_per_xp(const ChunkInfo& info, const Nested& valid, const Collect& collect) {
   OMap<double> found;
   for (const char* task : kTasks) {

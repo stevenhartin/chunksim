@@ -1,4 +1,4 @@
-"""Zalcano's flat rate override - see `costing/zalcano.py` for the
+"""Zalcano's flat rate override - see `costing/zalcano` for the
 citations behind each figure."""
 
 from __future__ import annotations

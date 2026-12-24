@@ -11,7 +11,7 @@
 // after a light orb - `Craft a ~|light orb|~`, the level 87 glassblowing that
 // *makes* one - and `Replace a ~|light orb|~ in Dorgesh-Kaan` came out with the
 // same 20,581/hr as the crafting step it consumes, at a level 35 below its own.
-// That is `costing/lectern.py`'s shape: a challenge whose real action the recipe
+// That is `costing/lectern`'s shape: a challenge whose real action the recipe
 // corpus does not describe, which has to be stated rather than joined.
 //
 // ### What is real and what is not
@@ -25,12 +25,12 @@
 // and the lamps are scattered across a city - the wiki publishes a map of every
 // location precisely because they are not in one place - so the walk between them
 // is unmodelled and unpublished. `ACTION_TICKS` charges the game's floor of one
-// tick, which makes this a **ceiling** in `costing/trawler.py`'s sense and the
+// tick, which makes this a **ceiling** in `costing/trawler`'s sense and the
 // same convention `recipe_rates.ZERO_TICK_TICKS` applies wherever the wiki states
 // no duration.
 //
 // **The orb is folded into the rate rather than declared through
-// `Heuristics.material_seconds_per_xp`**, for `costing/crane.py`'s reason:
+// `Heuristics.material_seconds_per_xp`**, for `costing/crane`'s reason:
 // upstream files one task name under both skills it pays, and that map is keyed
 // by task alone. Its sibling `material_xp_per_xp` is too, and there the shared
 // key is not merely imprecise but wrong - making an orb is glassblowing, so the
@@ -48,7 +48,7 @@
 // than the 90,950 here; the same credit on the Firemaking side is simply false.
 // With one key for two skills the choice is between a conservative number and a
 // wrong one, and this takes the conservative one - the direction
-// `costing/training.py` takes everywhere else it cannot tell the two halves
+// `costing/training` takes everywhere else it cannot tell the two halves
 // apart.
 //
 // **And this ceiling decides bands, which is worth saying plainly.** On a map
@@ -60,7 +60,7 @@
 // skill, as usual.
 //
 // **Both skills, one action, and the same rate in each** - which is honest here
-// where it would not be for `costing/swimming.py`: that module prices the slower
+// where it would not be for `costing/swimming`: that module prices the slower
 // of two exchanges because the hour buys different amounts of each, and this one
 // pays 500 and 500 for the same click.
 //
@@ -82,7 +82,7 @@ constexpr double kXpPerLamp = 500.0;
 // And the level both state, which upstream matches.
 constexpr int kLevel = 52;
 // Ticks the click costs. **The game's floor**, so the walk between lamps is
-// uncharged and the figure is a ceiling - see the module docstring.
+// uncharged and the figure is a ceiling - see the top of this file.
 constexpr double kActionTicks = 1.0;
 constexpr double kSecondsPerTick = 0.6;
 constexpr double kSecondsPerHour = 3600.0;
@@ -97,7 +97,7 @@ double rate_with(double orb_seconds) {
 
 // `{skill: (one band,)}` for whichever of the two the map can reach.
 //
-// **No route to an orb is no rate**, `costing/crane.py`'s refusal: 500
+// **No route to an orb is no rate**, `costing/crane`'s refusal: 500
 // experience over one tick is 3,000,000/hr on paper, and the orb is the
 // method.
 Methods methods(const Nested& valid, const Collect& collect) {

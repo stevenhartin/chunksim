@@ -42,7 +42,7 @@
 //   `reduced_seconds=0.0` there and nowhere else.
 // - **How long finding and using the vent actually takes is not published
 //   anywhere this project found**, and `VENT_SECONDS` below is this project's
-//   own figure for it - exactly the shape `costing/tzhaar.py`'s
+//   own figure for it - exactly the shape `costing/tzhaar`'s
 //   `PER_WAVE_SECONDS` is. Every phase's `kills_per_hour` this module produces
 //   is therefore a `GUESS`, by the rule that one invented factor makes the
 //   product invented, however published the rest of it is.
@@ -70,7 +70,7 @@
 namespace chunksim::costing::hydra {
 namespace {
 
-// Guessed - see the module docstring. How long finding and using a vent
+// Guessed - see the top of this file. How long finding and using a vent
 // costs, once per vented phase.
 constexpr double kVentSeconds = 5.0;
 // Published on the boss's own page: the reduction a correct vent removes.
@@ -85,7 +85,7 @@ constexpr double kVentDpsFraction = 0.25;
 // that gear.
 FightScript script() {
   return {"Alchemical Hydra", {
-      // Poison (Serpentine): First phase. Vented like phases 2-3 - see the module docstring on why
+      // Poison (Serpentine): First phase. Vented like phases 2-3 - see the top of this file on why
       // phase 1's own vent is inferred rather than stated.
       {.target = "Alchemical Hydra#Serpentine", .hp_share = 0.25, .reduced_seconds = kVentSeconds, .reduced_dps_fraction = kVentDpsFraction},
       // Lightning (Electric): Second phase, vented on entry.

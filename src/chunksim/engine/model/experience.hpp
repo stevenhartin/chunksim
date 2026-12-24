@@ -1,6 +1,6 @@
 // The OSRS experience curve: cumulative XP at a level, and XP between two.
 //
-// **Nothing here is a heuristic.** Everything in `heuristics.py` is a guess the
+// **Nothing here is a heuristic.** Everything in `heuristics` is a guess the
 // user may correct by hand; this is the game's own arithmetic and they must not.
 // Keeping the two apart is the whole reason this is its own module rather than
 // another section of the config - an override file that could redefine what

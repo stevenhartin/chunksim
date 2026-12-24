@@ -45,11 +45,11 @@
 // is ticks, like every other duration this project reads off the wiki; **it is
 // never coins-per-hour or any other rate**, so it converts with a flat `* 0.6`
 // and nothing else. A stock string Bucket does not hand back as a plain integer
-// ("inf", "∞", or missing) means the module cannot say - `costing/estimate.py`'s
+// ("inf", "∞", or missing) means the module cannot say - `costing/estimate`'s
 // `_route_hours` treats that as unconstrained, the same as a shop the scrape
 // never reached at all.
 //
-// Pure parsing; `remote/api.py` fetches.
+// Pure parsing; `remote/api` fetches.
 #include <algorithm>
 #include <cmath>
 
@@ -114,7 +114,7 @@ OMap<costing::ShopPrice> parse_conversion_fees(std::string_view text) {
 // `stock` and `restock_seconds` are `None` for every hand-curated entry
 // (`heuristics.DEFAULT_SHOP_PRICES`, `conversion_fees`) and for anything
 // `parse_storelines` could not read a plain figure for - meaning *unknown*,
-// not *unlimited*, but `costing/estimate.py` treats the two the same way:
+// not *unlimited*, but `costing/estimate` treats the two the same way:
 // with nothing to gate on, a route stays ungated rather than refused on a
 // guess.
 OMap<OMap<costing::ShopPrice>> parse_storelines(const BucketRows& rows) {

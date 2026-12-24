@@ -76,7 +76,7 @@
 // that prunes emptied branches (worker.js:1112-1138); nothing here writes an
 // entry those would move, but a future `skillItems` route might.
 //
-// (`Skilling Pets` is the odd one out and lives in `challenges.py` instead: it
+// (`Skilling Pets` is the odd one out and lives in `challenges` instead: it
 // builds no challenge at all, it seeds seven pet *items*. It belongs to this
 // family only in that the same kind of rule switch turns it on.)
 #pragma once

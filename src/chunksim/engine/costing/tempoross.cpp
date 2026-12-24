@@ -1,7 +1,7 @@
 // Tempoross, priced from the wiki's own table rather than from a tier guess.
 //
 // **This replaces three invented numbers with twenty published ones**, and the
-// shape of the error is what makes it worth a module. `costing/stated.py` used to
+// shape of the error is what makes it worth a module. `costing/stated` used to
 // carry Tempoross as one figure per harpoon tier - 100,000 for crystal or
 // infernal, 85,000 for dragon, 80,000 for a plain one - marked `guess` and flat
 // across the whole climb. Against the wiki's table that is wrong twice over: a
@@ -82,7 +82,7 @@
 // ### Tiny tempor, and why redemption is not the bottleneck
 //
 // `Tempoross` is absent from `chunk_info.drops` entirely, the same gap
-// `costing/wintertodt.py`'s own phoenix closes. `[[Reward pool]]`: "players
+// `costing/wintertodt`'s own phoenix closes. `[[Reward pool]]`: "players
 // need to earn at least 2,000 points during a successful encounter to
 // receive reward permits, starting at 1 and adding 1 per 700 point
 // threshold" - permits are earned by *fighting* Tempoross and spent later by
@@ -109,7 +109,7 @@ struct Harpoon {
 constexpr const char* kTask = "Catch fish at ~|Tempoross|~";
 constexpr int kOpensAt = 35;
 constexpr const char* kSkill = "Fishing";
-// The other challenge, and the skill it pays. See the module docstring for
+// The other challenge, and the skill it pays. See the top of this file for
 // why the two are choices rather than halves of one method.
 constexpr const char* kCookingTask = "Cook fish at ~|Tempoross|~";
 constexpr const char* kCookingSkill = "Cooking";
@@ -204,7 +204,7 @@ double harpoon_rate(Sym name, int level) {
 // The reachable harpoon paying most at `level`, and what it pays.
 //
 // By rate rather than by tier, because the tiers are not ordered - see the
-// module docstring. `("", 0.0)` where the map holds none, which the caller
+// opening comment. `("", 0.0)` where the map holds none, which the caller
 // must read as "cannot price" rather than as the worst one.
 std::pair<std::string, double> best_harpoon(int level, const SourceTable& available) {
   std::pair<std::string, double> best{"", 0.0};
@@ -275,7 +275,7 @@ Methods construction_methods(const Nested& valid) {
 }
 
 // `{"Tiny tempor": seconds}`, at the max-permits regime's own
-// `GAMES_PER_HOUR` - see the module docstring on why redemption itself is
+// `GAMES_PER_HOUR` - see the top of this file on why redemption itself is
 // never the bottleneck.
 OMap<double> item_seconds() {
   OMap<double> out;

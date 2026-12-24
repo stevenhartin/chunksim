@@ -10,7 +10,7 @@
 // **So this reproduces the scrape exactly, and that is the point rather than a
 // disappointment.** Eight of the nine agree to the experience point and the ninth
 // is a disagreement between two wiki pages, resolved below. An identity is
-// worthless as evidence - `costing/gathering_overhead.py`'s docstring says so
+// worthless as evidence - `costing/gathering_overhead`'s docstring says so
 // about Thieving's stalls - but it is worth a great deal as a *check*:
 // `tests/test_costing_barracuda.py` asserts every computed rate against the
 // scraped row, so the day Jagex moves a trial's experience and the wiki follows,
@@ -71,7 +71,7 @@ namespace {
 
 // Seconds between one run ending and the next beginning. **The `Sailing
 // training` table's own `+10`**, and the only figure in this module that does
-// not come off a trial's page - see the module docstring.
+// not come off a trial's page - see the top of this file.
 constexpr double kRestartSeconds = 10.0;
 
 struct Rank {

@@ -17,7 +17,7 @@ run found it - opens sections *only* a valid `ConnectsSections` challenge
 names, and "valid" needs `calc_challenges`, which needs an account. A
 `Connect`-only check was blind to every one of those, and over-reported: on
 the same export, the first version's answer was 209; this one's is 79. See
-`pipeline.py`'s own module docstring for the mechanism itself.
+`pipeline`'s own module docstring for the mechanism itself.
 
 **Why a blank account, not a real map's**: reproducibility. `fray`'s own
 real progress resolves this ceiling far further - 13, not 79, confirmed by
@@ -27,7 +27,7 @@ with nothing completed and nothing trained is the same answer every time,
 so **this pins the pessimistic bound**: every section here is unreachable
 *regardless* of account state, which is the strongest claim worth pinning.
 A section that resolves only for a real, progressed account (`11317-2` among
-them - see `pipeline.py`) is correctly absent from this list and is not a
+them - see `pipeline`) is correctly absent from this list and is not a
 regression; it is the fix working as intended.
 
 **What this actually found, the first time the fixed pipeline ran

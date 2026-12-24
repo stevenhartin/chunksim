@@ -176,7 +176,7 @@ class TestNothingIsOfferedBelowTwenty:
     def test_no_band_opens_before_it_whichever_challenge_asked(self) -> None:
         """Upstream's `Access the low-level obstacles` is level 1. All three
         take the same bands, which is what stops it claiming a rate for a
-        regime nothing describes - `costing/pyramid.py`'s arrangement."""
+        regime nothing describes - `costing/pyramid`'s arrangement."""
         bands = arena.methods({"Agility": {t: {} for t in arena.TASKS}})["Agility"]
         assert min(b.level for b in bands if b.level is not None) == arena.OPENS_AT
 

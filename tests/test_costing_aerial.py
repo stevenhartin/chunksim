@@ -1,4 +1,4 @@
-"""`costing/aerial.py`: one action, two skills, no failure.
+"""`costing/aerial`: one action, two skills, no failure.
 
 The formula and both anchors are the wiki's, so the tests are about the shape -
 which fish a level buys, and that a task belonging to two skills keeps both

@@ -1,4 +1,4 @@
-"""`costing/herbiboar.py`: a puzzle priced as a table times a constant."""
+"""`costing/herbiboar`: a puzzle priced as a table times a constant."""
 
 from __future__ import annotations
 

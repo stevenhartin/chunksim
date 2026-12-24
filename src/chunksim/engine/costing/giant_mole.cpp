@@ -24,7 +24,7 @@
 // the map's real one.
 //
 // **`CHASE_SECONDS_PER_BURROW`** is this project's own figure for how long
-// relocating her costs, in the same shape `costing/tzhaar.py`'s
+// relocating her costs, in the same shape `costing/tzhaar`'s
 // `PER_WAVE_SECONDS` is: nothing publishes it, and one constant across every
 // burrow stands in for however many unknowns a chase actually has (which
 // direction, how far, whether a dirt-throw extinguishes a light source and
@@ -69,10 +69,10 @@ constexpr double kBurrowChancePerAttack = 0.25;
 // Published: burrow-eligible between 50% and 5% of her health - 45% of it,
 // not the last 5% and not above 50%.
 constexpr double kWindowHpShare = 0.45;
-// Guessed - see the module docstring. A four-tick weapon's attack speed,
+// Guessed - see the top of this file. A four-tick weapon's attack speed,
 // standing in for the real one this correction cannot read.
 constexpr double kAssumedAttackSpeedSeconds = 2.4;
-// Guessed - see the module docstring. Seconds lost re-locating her, once
+// Guessed - see the top of this file. Seconds lost re-locating her, once
 // per burrow.
 constexpr double kChaseSecondsPerBurrow = 8.0;
 

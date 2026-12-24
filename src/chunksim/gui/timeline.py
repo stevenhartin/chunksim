@@ -1,6 +1,6 @@
 """Replay a simulated run one roll at a time.
 
-`simulate.py` rolls and `batch.py` saves the world it ended in; the sequence
+`simulate` rolls and `batch` saves the world it ended in; the sequence
 that got there is written to `rolls.json` and, until this module, nothing read
 it back. So a simulation could answer "where would I end up" and not "what did
 each roll actually buy me", which is the question that decides whether a
@@ -13,7 +13,7 @@ derivation, no export. A run whose base map has since been deleted still
 replays exactly (`tests/test_timeline.py` asserts that by deleting it), and
 stepping through one costs a JSON read rather than the ~0.9s a `derive` costs.
 
-That holds because **a roll never revisits a chunk**: `neighbours.py` offers
+That holds because **a roll never revisits a chunk**: `neighbours` offers
 only chunks that are not unlocked yet, so the rolled ids are distinct and
 disjoint from the starting set. `replay` states that as a precondition and
 `starting_set` is where it would show up if it ever stopped being true - the
@@ -105,7 +105,7 @@ def starting_set(final_unlocked: Iterable[str], rolls: Sequence[str]) -> frozens
 
     See the module docstring: this is what makes a run replayable without its
     base map. It relies on the rolled chunks being distinct and absent from
-    the starting set, which `neighbours.py` guarantees - `count_check` is how
+    the starting set, which `neighbours` guarantees - `count_check` is how
     a future violation would surface rather than quietly shifting every step
     along by one.
     """
@@ -157,7 +157,7 @@ def _tasks_of(entry: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
     """A record's `new_tasks`, as names per skill.
 
     The ledger stores each skill's tasks as a *dict* keyed by name, whose
-    values carry the level and the flags - which is a shape `unlock.py` needs
+    values carry the level and the flags - which is a shape `unlock` needs
     and a timeline does not.
     """
     return {
@@ -202,7 +202,7 @@ PRICING_MODEL = 3
 #: Two series computed the two ways read the same inputs and disagree about
 #: what the number *means*, so a stamp that recorded only inputs would let a
 #: reprice silently overwrite one with the other - the "two loops, one cache
-#: key, last writer wins" shape `costing/inputs.py` was extracted to prevent.
+#: key, last writer wins" shape `costing/inputs` was extracted to prevent.
 FINAL_BASIS = "final"
 
 PER_STEP_BASIS = "per-step"
@@ -220,7 +220,7 @@ def stamp(
     """What a stored hours series was computed against.
 
     Both writers build it here rather than each rolling their own, because a
-    reader compares them field by field: `batch.py` writes one inside a worker
+    reader compares them field by field: `batch` writes one inside a worker
     as a run finishes, and `gui/server.py` writes one when somebody presses
     the button. Two spellings of the same idea would make every stored
     timeline look stale to the other.
@@ -313,7 +313,7 @@ def series(
     `hours` is exact and `total_hours` may be a little stale
     (`grind._StepPricer.price`). A step in `provisional_added` had its *cost*
     read from the batch's surrogate table rather than priced
-    (`runs/surrogate.py`), so `hours` is a median of what that chunk cost
+    (`runs/surrogate`), so `hours` is a median of what that chunk cost
     elsewhere. Both ride out per row so the page can mark them rather than
     drawing a guess as though it were a walk.
     """

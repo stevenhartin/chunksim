@@ -1,6 +1,6 @@
 // Larran's small and big chests: what a key really costs.
 //
-// Same shape of gap `costing/keyed_chests.py` already closed for Bryophyta's
+// Same shape of gap `costing/keyed_chests` already closed for Bryophyta's
 // and Obor's lairs - both chests are `skillItems.Nonskill` activities
 // (`Larran's small chest`/`Larran's big chest`) the item walk reaches directly
 // whenever something inside wants pricing, reading the chest as an ordinary
@@ -42,7 +42,7 @@
 // "category - place" naming for the opposite reason (the monster is the same
 // wherever it stands). Modelling this would mean guessing which location a
 // player chooses, which is exactly the shape of invented factor
-// `costing/__init__.py`'s ordering warns against. Its omission makes this an
+// `costing/__init__`'s ordering warns against. Its omission makes this an
 // **underestimate** of the true rate, stated here rather than hidden.
 //
 // **Which monster's combat level, per task.** A task can cover several
@@ -65,7 +65,7 @@
 // pipeline stage happens to hold. Krystilia's own economy
 // (`slayer.master_rates`) needs no such thing - `slayer.task_kills_per_hour`
 // already falls back to the spreadsheet's own figure with no simulation at
-// all - so this is wired directly in `estimate.py`'s own builder instead,
+// all - so this is wired directly in `estimate`'s own builder instead,
 // where a `MasterRate` for Krystilia is already in hand, and prices a chest
 // whether or not `osrs-dps` is installed.
 //
@@ -144,7 +144,7 @@ std::optional<double> monster_key_chance(const ChunkInfo& info, const Heuristics
 // average over every assignable task, divided by the master's own average
 // assignment length so a long task's kills count for longer than a short
 // one's. The guaranteed key off a superior spawn is a flat addition on top
-// - see the module docstring on why it is not folded into the per-kill
+// - see the top of this file on why it is not folded into the per-kill
 // average instead.
 double keys_per_hour(const slayer::MasterRate& master, const ChunkInfo& info, const Heuristics& heuristics,
                      const SourceTable& reachable_monsters, const KeyChance& chance_at) {

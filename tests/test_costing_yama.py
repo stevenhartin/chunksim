@@ -1,4 +1,4 @@
-"""Yama's three-target encounter - see `costing/yama.py` for the citations
+"""Yama's three-target encounter - see `costing/yama` for the citations
 behind each figure."""
 
 from __future__ import annotations

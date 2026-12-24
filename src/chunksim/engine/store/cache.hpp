@@ -48,12 +48,12 @@
 // fifteen hundred files pulled one at a time.
 //
 // A third kind of thing lives here: `cache/derived/<key>` holds cached *results*
-// of `pipeline.derive` (see `derived_cache.py` for the key and the codec). Those
+// of `pipeline.derive` (see `derived_cache` for the key and the codec). Those
 // are pure derived data - deleting the lot only costs recomputation - which is
 // why `chunksim derived clean` needs no guard while `chunksim maps rm` does.
 //
 // Everything here is written so a batch can be produced by several processes at
-// once (see `batch.py`): `claim_sim_batch` uses `mkdir(exist_ok=False)` as an
+// once (see `batch`): `claim_sim_batch` uses `mkdir(exist_ok=False)` as an
 // atomic claim rather than a check-then-create, and every write lands through a
 // temp file in the destination directory followed by `os.replace`, so an
 // interrupted run leaves either the old file or the new one and never a
@@ -333,7 +333,7 @@ fs::path gathering_source(const Root& root = {});
 //
 // **Absent is a supported state, not an error.** A clone that has never run
 // `chunksim gather-tables` still prices every skill the older sources cover;
-// what it loses is the computed layer, which `costing/gathering.py` reports as
+// what it loses is the computed layer, which `costing/gathering` reports as
 // no rate rather than as a wrong one. A *malformed* file does raise, on the
 // same reasoning as `read_overrides`: it was written deliberately.
 //
@@ -503,7 +503,7 @@ std::optional<Document> read_base_payload(std::string_view map_id, const Root& r
 // `batch_id` from the first run that has one, which is what keeps the runs
 // of an interrupted batch recognisable as one job.
 Document read_batch(std::string_view name, const Root& root = {}, std::string_view kind = kSimulated);
-// One run's per-roll ledger, in the order `simulate.py` wrote it.
+// One run's per-roll ledger, in the order `simulate` wrote it.
 //
 // Every computed map has one and no fetched map does, which is exactly the
 // test for "can this be stepped through" - so `CacheMissError` here means
@@ -582,7 +582,7 @@ std::uintmax_t map_size(std::string_view map_id, const Root& root = {});
 fs::path derived_root(const Root& root = {});
 // The file a derived-cache key names.
 //
-// `key` is a hex digest plus its codec's suffix (`derived_cache.py` builds
+// `key` is a hex digest plus its codec's suffix (`derived_cache` builds
 // it); anything else is rejected before it reaches the filesystem, on the
 // same principle as `split_map_id`.
 fs::path derived_path(std::string_view key, const Root& root = {});

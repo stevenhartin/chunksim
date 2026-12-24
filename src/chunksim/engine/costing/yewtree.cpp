@@ -10,7 +10,7 @@
 // else.
 //
 // **A single hand entry, not a rule over the family**, for the same reason
-// `chisel.py` names one output rather than a verb: matching "recipes whose
+// `chisel` names one output rather than a verb: matching "recipes whose
 // sibling states a duration" as a general pattern would need to define what a
 // sibling *is*, and 650 of the corpus's 4,043 recipes carry no stated ticks -
 // far too broad a net to trust without checking each one, which is exactly
@@ -24,7 +24,7 @@ namespace chunksim::costing::yewtree {
 namespace {
 
 // Ticks a yew tree costs, read off every sibling recipe on the same page.
-// See the module docstring - `Magic_tree_(Construction)` is the one checked.
+// See the top of this file - `Magic_tree_(Construction)` is the one checked.
 constexpr int kYewTreeTicks = 5;
 // The one output this applies to, spelled as the wiki spells it.
 constexpr const char* kYewTreeOutput = "Yew tree (Construction)";

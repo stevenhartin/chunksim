@@ -55,7 +55,7 @@ def test_a_fishing_level_below_the_requirement_is_floored() -> None:
 
 
 def test_the_bands_are_cookings_and_the_fishing_level_is_handed_in() -> None:
-    """**The opposite assignment to `barbarian.py`**, and the same question
+    """**The opposite assignment to `barbarian`**, and the same question
     from the other side: which fish you catch there depends on Fishing, so the
     rate is flat in Strength. Here the *scales* depend on Cooking, so that is
     the axis, and Fishing enters only as a scale factor."""

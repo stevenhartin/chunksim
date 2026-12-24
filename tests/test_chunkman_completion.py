@@ -9,7 +9,7 @@ is already done - does *this* quest's own step chain still get stuck?" It
 is blind to a failure shape that only shows up when the *order* chunks
 unlock in matters - a stall caused by which chunk the random walk happened
 to reach first, not by any single quest's own gates. `run_chunkman`
-(`runs/completion.py`) walks the real `neighbours.py` eligibility mechanism
+(`runs/completion`) walks the real `neighbours` eligibility mechanism
 end to end, so it can see that shape where the scanner structurally cannot.
 
 **The starting section is seeded, not derived - and this was found the hard
@@ -29,7 +29,7 @@ connection into `12850-1`.
 
 **It finishes.** An earlier version of this file pinned a run that stuck at 298
 of the export's chunks, with no Sailing challenge ever valid. The quest jumps
-and object links (`derive/quest_jumps.py`, `derive/object_links.py`) are what
+and object links (`derive/quest_jumps`, `derive/object_links`) are what
 came of that, and the run now unlocks every rollable chunk and reaches every
 boss. What it leaves undone is pinned below, and has not been investigated.
 

@@ -119,7 +119,7 @@ class TestTheAnswer:
 
     def test_experience_is_declined_rather_than_guessed(self) -> None:
         """A raid's combat experience is its bosses' hitpoints against a
-        party's damage share, which is `costing/combat_xp.py`'s question."""
+        party's damage share, which is `costing/combat_xp`'s question."""
         assert theatre.answer(
             theatre.NORMAL, _seconds, encounter.Objective(kind=encounter.EXPERIENCE)
         ) is None

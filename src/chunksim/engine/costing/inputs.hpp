@@ -22,7 +22,7 @@
 //
 // Composition, not logic: every function here is the two apps' existing bodies
 // moved verbatim. It touches disk through `cache.py` and reads the optional DPS
-// extra through `dps_bridge.py`, which is why it sits beside them rather than in
+// extra through `dps_bridge`, which is why it sits beside them rather than in
 // the pure layer - `cli.py` and `gui/server.py` are its only callers.
 #pragma once
 #include "costing/dps_bridge.hpp"
@@ -133,7 +133,7 @@ struct Gathered {
   Methods banded;
   gathering::Coverage coverage;
 };
-// `heuristics` with `costing/gathering.py`'s answers laid on.
+// `heuristics` with `costing/gathering`'s answers laid on.
 //
 // Three things go on, and they land in three different places because they
 // answer three different questions:

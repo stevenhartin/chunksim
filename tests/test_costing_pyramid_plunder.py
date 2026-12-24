@@ -188,7 +188,7 @@ class TestItIsWiredIn:
 
     `fray` and `verf` both have the Pyramid Plunder area locked, which means
     every other check here exercises `methods` directly and nothing exercises
-    the call in `costing/inputs.py`. This asserts the seam: that the module is
+    the call in `costing/inputs`. This asserts the seam: that the module is
     reached, and that it is handed the **Strength** level rather than the
     Thieving one, which is the mistake the sarcophagus chart invites.
     """

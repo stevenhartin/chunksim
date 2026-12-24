@@ -1,5 +1,5 @@
 // The drop-rate vocabulary: how upstream's JavaScript reads and writes one.
-// Port of `model/rates.py`, whose `Infinity`/`NaN` behaviour is deliberate.
+// Port of `model/rates`, whose `Infinity`/`NaN` behaviour is deliberate.
 #pragma once
 #include <string>
 #include <string_view>

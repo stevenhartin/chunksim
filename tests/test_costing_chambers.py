@@ -1,4 +1,4 @@
-"""`costing/chambers.py`: the best bat two levels allow."""
+"""`costing/chambers`: the best bat two levels allow."""
 
 from __future__ import annotations
 

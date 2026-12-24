@@ -1,4 +1,4 @@
-"""Tests for `cli/listing.py`: `sections`, `sources` and the four-way `tasks` branch.
+"""Tests for `cli/listing`: `sections`, `sources` and the four-way `tasks` branch.
 
 `project`, `cached_map`, `simulatable` and `derived_entries` come from
 `conftest.py`, so the cache under test is a temporary one rather than the

@@ -21,7 +21,7 @@ pytestmark = pytest.mark.skipif(
 
 
 class TestTheScript:
-    """The published counts, pinned - see `costing/nightmare.py` for the
+    """The published counts, pinned - see `costing/nightmare` for the
     citations behind each figure."""
 
     def test_one_phase_against_the_full_boss(self) -> None:

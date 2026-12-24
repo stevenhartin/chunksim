@@ -1,4 +1,4 @@
-"""`costing/lootsack.py`: the export's share is per roll, an open is several."""
+"""`costing/lootsack`: the export's share is per roll, an open is several."""
 
 from __future__ import annotations
 

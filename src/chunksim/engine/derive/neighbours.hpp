@@ -1,7 +1,7 @@
 // Which chunks are eligible to be unlocked next, and the number each carries.
 //
 // Port of `selectAllNeighborsCanvas` (index.js:3033-3079) plus
-// `sortSelectedChunks` (index.js:3086-3090), on top of `graph.py`. Upstream
+// `sortSelectedChunks` (index.js:3086-3090), on top of `graph`. Upstream
 // reaches it two ways: automatically after a roll when
 // `chunkNeighboursOptions.autoWalkableRollable` is on, and from the clipboard
 // menu's "assign" action (index.js:4652) - the "assign numbers to neighbouring
@@ -16,7 +16,7 @@
 // connection to something already reachable**, subject to that connection's
 // `sectionsLimits` gate - or qualifies through one of the two fallbacks this
 // project adds on top, tried only where that ordinary test fails:
-// `quest_jumps.py`'s narrative shortcuts and `object_links.py`'s portal-object
+// `quest_jumps`'s narrative shortcuts and `object_links`'s portal-object
 // pairs.
 //
 // **Numbering is by descending numeric chunk id, 1-based: number 1 is the
@@ -35,7 +35,7 @@
 // blocked anything. That wrong location is recorded here rather than quietly
 // deleted because it is the tempting one: `codeItems` is where most of the
 // export's odds and ends live. `ChunkInfo.sections_limits` has exposed the right
-// branch all along, and `graph.py` now binds it to the edge, so the lookup cannot
+// branch all along, and `graph` now binds it to the edge, so the lookup cannot
 // be got wrong again. The fix changes no answer for *this* map, and the reason is
 // worth recording because it is not "the gate is harmless": the export's only two
 // entries gate the crossing between `14646-1` (Port Phasmatys) and `14902` (the
@@ -66,7 +66,7 @@
 // section 0". The two are equivalent on today's export - zero refs end in `-0` -
 // but they diverge the moment a `"4139-0"` ref appears: upstream would probe
 // `unlockedSections['4139']['0']`, which `findConnectedSections` never sets
-// because it skips section `0` outright (`sections.py`), so it would read false,
+// because it skips section `0` outright (`sections`), so it would read false,
 // whereas a section-based branch would fall through to the unlocked-membership
 // test and could read true.
 //
@@ -94,12 +94,12 @@
 // (plus the sticker branches), and `settings.chunkNeighboursOptions` is all-false,
 // so upstream never writes the others for this map. Manual chunk selection and
 // blacklisting, and the `roll2`/`roll5` bonus rerolls, stay out for the same
-// reason `simulate.py` leaves them out - they are user-interaction features, not
+// reason `simulate` leaves them out - they are user-interaction features, not
 // part of eligibility.
 //
 // Region filters (`rollingChunksOptions`) do **not** apply here -
 // `selectAllNeighborsCanvas` never references them. They only ever gate the
-// bootstrap "Random Start" pool, which stays in `simulate.py`.
+// bootstrap "Random Start" pool, which stays in `simulate`.
 #pragma once
 #include "derive/graph.hpp"
 #include "derive/pipeline.hpp"

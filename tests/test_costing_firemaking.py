@@ -29,7 +29,7 @@ def test_the_success_curve_is_the_skills_own() -> None:
 
 def test_a_failed_light_costs_the_whole_cycle() -> None:
     """Four ticks an attempt, so a quarter chance is four times the time - the
-    same shape `costing/shortcuts.py` gives an Agility shortcut."""
+    same shape `costing/shortcuts` gives an Agility shortcut."""
     assert firemaking.line_seconds(43) == pytest.approx(4 * 0.6)
     assert firemaking.line_seconds(1) == pytest.approx(4 * 0.6 * 256 / 65)
 

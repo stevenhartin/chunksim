@@ -1,6 +1,6 @@
 """What a preference *means*, as opposed to where it is stored.
 
-`store/cache.py` reads and writes `cache/gui/settings.json` and knows nothing
+`store/cache` reads and writes `cache/gui/settings.json` and knows nothing
 about what is in it; this module owns the whole vocabulary and nothing else
 does. That split is the point: the page will grow more preferences, and the
 alternative shape - validation inside the POST handler, defaults inside the

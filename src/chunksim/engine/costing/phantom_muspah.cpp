@@ -13,7 +13,7 @@
 // below), which is `723 x (100/180) = 401.67` in ranged form and
 // `723 x (80/180) = 321.33` in melee form - `hp_share=0.4725` and `0.3780`
 // respectively, both read straight off that division rather than assumed
-// equal the way `costing/hydra.py`'s quarters are.
+// equal the way `costing/hydra`'s quarters are.
 //
 // **Which style each favours is published and matched by `osrs_dps`
 // exactly**: "in its range form... is weakest to ranged... In this form
@@ -35,8 +35,8 @@
 // does not reduce his own health at all**, exactly the shape the user asked
 // this module to make explicit: "he has a shield phase where we hit a shield
 // which won't appear as actual damage on the boss." That is
-// `costing/fightscripts.py`'s third `Phase` shape, "one small target," the
-// same one `costing/sire.py`'s lung phase is - `hp_share=1.0` against the
+// `costing/fightscripts`'s third `Phase` shape, "one small target," the
+// same one `costing/sire`'s lung phase is - `hp_share=1.0` against the
 // shield's own 75-hitpoint pool, contributing pure overhead to the fight
 // rather than a slice of the 850.
 //
@@ -99,7 +99,7 @@ FightScript script() {
       // Published damage chunk: 80.
       {.target = "Phantom Muspah#Melee", .hp_share = kMeleeBeforeShare},
       // Shield: A separate 75-hitpoint pool - damage here does not reduce his own health at all.
-      // See the module docstring.
+      // See the top of this file.
       {.target = "Phantom Muspah#Shielded", .hp_share = 1.0},
       // Ranged (after shield): 'Return to its ranged form' - same stat block as #Ranged, finishing
       // the remaining 127 hitpoints.

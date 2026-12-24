@@ -30,7 +30,7 @@ class TestEveryTermIsPublishedAndNoneIsCraftings:
         assert st.VALUABLES_PER_HOUR == (1_600.0, 2_300.0)
 
     def test_the_low_end_is_what_is_carried(self) -> None:
-        """`costing/pyramid.py`'s rule for a range the page hedges."""
+        """`costing/pyramid`'s rule for a range the page hedges."""
         assert st.xp_per_hour() == st.xp_per_hour(st.VALUABLES_PER_HOUR[0])
         assert st.xp_per_hour() < st.xp_per_hour(st.VALUABLES_PER_HOUR[1])
 
@@ -46,7 +46,7 @@ class TestWhatItDeliberatelyDoesNot:
     def test_it_declares_no_material_cost(self) -> None:
         """The statuettes-an-hour figure already *is* an hour of the minigame,
         so charging the thieving again would bill the same hour twice - the
-        trap `costing/gotr.py` fell into."""
+        trap `costing/gotr` fell into."""
         assert not hasattr(st, "material_seconds_per_xp")
 
     def test_it_is_gated_on_the_thieving_challenge(self) -> None:

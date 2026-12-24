@@ -1,6 +1,6 @@
 """Tests for the symmetric two-map delta.
 
-The last two tests are the load-bearing ones: `unlock.py` projects the same
+The last two tests are the load-bearing ones: `unlock` projects the same
 primitives down to its one-directional view, so if these two ever disagree
 the project has two answers to "what changed" and no way to tell which.
 """

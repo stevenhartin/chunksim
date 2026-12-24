@@ -16,7 +16,7 @@ otherwise progresses.
 
 **Why pinned rather than fixed.** Every entry below was confirmed against
 `chunk-picker-v2/worker.js` to be a real export typo upstream's own live
-tool has too, not a chunksim porting gap - the same standard `quest_jumps.py`
+tool has too, not a chunksim porting gap - the same standard `quest_jumps`
 `entries` were held to before being modelled, and the same call CLAUDE.md's
 Dragon Slayer I discussion makes for the same reason: correcting it here
 would silently diverge from what a real player's own source-chunk session

@@ -156,7 +156,7 @@ class TestTheItemWalk:
                 assert not families[a] & families[b], (a, b, families[a] & families[b])
 
     def test_the_activity_is_named_for_the_run_that_earns_it(self) -> None:
-        """`raid: 1 Jal-nib-rek` sent a reader to `costing/raids.py`, which
+        """`raid: 1 Jal-nib-rek` sent a reader to `costing/raids`, which
         has never heard of it."""
         assert tzhaar.activity_for("Jal-nib-rek") == tzhaar.INFERNO
         assert tzhaar.activity_for("jal-nib-rek") == tzhaar.INFERNO
@@ -198,7 +198,7 @@ class TestTheSequencer:
         assert got.entry_seconds == pytest.approx(caves.seconds)
 
     def test_experience_is_refused_rather_than_guessed(self) -> None:
-        """`costing/combat_xp.py`'s question, not this module's."""
+        """`costing/combat_xp`'s question, not this module's."""
         objective = encounter.Objective(kind=encounter.EXPERIENCE)
         assert tzhaar.answer(tzhaar.INFERNO, _seconds, objective) is None
 
@@ -221,7 +221,7 @@ class TestTheBandsAgree:
     `TestTzhaarKillSeconds` exercises `tzhaar_kill_seconds` against real
     monster data, and `tests/test_costing_inputs.py`'s
     `TestTzhaarRunSeconds` exercises the wiring
-    (`costing/inputs.py`'s `_tzhaar_run_seconds`) that feeds `run`'s answer
+    (`costing/inputs`'s `_tzhaar_run_seconds`) that feeds `run`'s answer
     into `Heuristics.run_seconds`. This class's own docstring used to
     promise that comparison without making it - see this module's own
     docstring on the claim that stood unchecked until now.
@@ -252,7 +252,7 @@ class TestTheBandsAgree:
 
 class TestAKillThatIsARun:
     """**A task wanting a kill is not cheaper than one wanting the drop.**
-    `costing/estimate.py` prices a kill goal at `1 / kills_per_hour`, which is
+    `costing/estimate` prices a kill goal at `1 / kills_per_hour`, which is
     right for something you can walk up to and wrong by three orders of
     magnitude for something sixty-eight waves in.
     """

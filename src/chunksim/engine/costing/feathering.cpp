@@ -66,7 +66,7 @@ namespace {
 
 constexpr const char* kSkill = "Fletching";
 // Ticks one feathering action costs. **Read off the four feathered recipes
-// the wiki does time**, which agree exactly - see the module docstring.
+// the wiki does time**, which agree exactly - see the top of this file.
 constexpr int kFeatherTicks = 2;
 // Every feather the corpus pairs with ammunition. The plain one and seven
 // coloured or creature variants, all of which the wiki writes as separate

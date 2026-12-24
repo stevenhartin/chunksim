@@ -108,7 +108,7 @@ class TestThePublishedColumnIsTheOracle:
 
 
 class TestItBeatsTheAwakeMethodEverywhere:
-    """Which is the whole point: `costing/pickpocket.py` prices the awake
+    """Which is the whole point: `costing/pickpocket` prices the awake
     pickpocket and nobody does that to these three."""
 
     def test_the_thug_is_worth_more_than_twice_its_awake_rate(self) -> None:

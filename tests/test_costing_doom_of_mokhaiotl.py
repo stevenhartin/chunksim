@@ -1,5 +1,5 @@
 """Doom of Mokhaiotl's eight-level climb - see
-`costing/doom_of_mokhaiotl.py` for the citations behind each figure."""
+`costing/doom_of_mokhaiotl` for the citations behind each figure."""
 
 from __future__ import annotations
 

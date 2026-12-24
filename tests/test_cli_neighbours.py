@@ -1,4 +1,4 @@
-"""Tests for `cli/neighbours.py`: eligibility and the canvas numbering.
+"""Tests for `cli/neighbours`: eligibility and the canvas numbering.
 
 `project`, `cached_map`, `simulatable` and `derived_entries` come from
 `conftest.py`, so the cache under test is a temporary one rather than the

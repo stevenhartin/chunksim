@@ -85,7 +85,7 @@ double rune_mix(const OMap<Rune>& runes, int level) {
 //
 // Each band states an experience rate at a level; dividing by the mix at that
 // level recovers the essence behind it. Read at the highest band the level
-// reaches, and **held flat below the lowest** - see the module docstring on
+// reaches, and **held flat below the lowest** - see the top of this file on
 // why the medium pouch makes that narrow rather than convenient.
 double essence_per_hour(const std::vector<std::pair<int, double>>& bands, const OMap<Rune>& runes, int level) {
   std::vector<std::pair<int, double>> recovered;

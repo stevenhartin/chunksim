@@ -56,7 +56,7 @@ class TestTheFishIsTheWholeCost:
         fishing and cutting a full inventory", so a player doing both loses
         part of a catch rather than all of one - and nothing states how the
         two interleave. Billing the whole catch is the conservative reading,
-        the same call `costing/stated.py` makes for the moss lizard's cook."""
+        the same call `costing/stated` makes for the moss lizard's cook."""
         whole = leechfin.material_seconds_per_xp(_valid(), lambda i, q: 100.0)
         assert whole[leechfin.TASK] == pytest.approx(100.0 / leechfin.EXPERIENCE)
 
@@ -88,7 +88,7 @@ class TestItIsWiredIn:
         self, real_export: ChunkInfo
     ) -> None:
         """Why no recipe joins: `Leechfin loot` is a bundle the wiki has no
-        page for - `costing/fishcutting.py`'s shape without its fallback."""
+        page for - `costing/fishcutting`'s shape without its fallback."""
         entry = real_export.challenges["Cooking"].get(leechfin.TASK)
 
         assert isinstance(entry, dict)

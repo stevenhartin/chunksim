@@ -37,7 +37,7 @@
 //
 // **Killing a bodyguard needs no transition time of its own** - nothing on
 // the wiki states a delay between a bodyguard's death and Nex resuming, so
-// none is added, unlike `costing/kalphite_queen.py`'s published twelve
+// none is added, unlike `costing/kalphite_queen`'s published twelve
 // seconds.
 //
 // ### The Zaros-phase heal, published exactly
@@ -62,7 +62,7 @@
 // player, and three of them put a boss down in a third of the time" - here
 // two do it in half. Applied as a separate correction rather than through
 // `encounter.build` itself, because the phase/bodyguard/heal structure needs
-// `costing/fightscripts.py`'s per-target style search, which `encounter.build`
+// `costing/fightscripts`'s per-target style search, which `encounter.build`
 // does not provide.
 //
 // ### What stays unmodelled
@@ -90,7 +90,7 @@ constexpr const char *kFumus = "Fumus", *kUmbra = "Umbra", *kCruor = "Cruor", *k
 constexpr double kNexHitpoints = 3400.0;
 // Published: "healing her for 500 hitpoints" on entering the Zaros phase.
 constexpr double kZarosHealHitpoints = 500.0;
-// This project's own accepted party size - see the module docstring.
+// This project's own accepted party size - see the top of this file.
 // `Money making guide/Killing Nex (Duo)` is real, maintained, published
 // content, not an assumption invented here.
 constexpr int kPartySize = 2;
@@ -118,7 +118,7 @@ FightScript script() {
       {.target = kCruor, .hp_share = 1.0},
       // Glacies (Ice phase's mage): Attackable at 20% Nex health. Weakest to crush
       // (defence_crush=25) numerically, though the wiki recommends ranged for positioning reasons
-      // this project does not model - see the module docstring.
+      // this project does not model - see the top of this file.
       {.target = kGlacies, .hp_share = 1.0},
   }};
 }
@@ -126,8 +126,8 @@ FightScript script() {
 // `kill_seconds` (one player's own solo time against the whole
 // scripted fight) divided by `PARTY_SIZE` - `costing/encounter.build`'s
 // own `attackers` semantic, applied separately since Nex's phase
-// structure needs `costing/fightscripts.py` rather than
-// `costing/encounter.py`.
+// structure needs `costing/fightscripts` rather than
+// `costing/encounter`.
 double effective_seconds(double kill_seconds) { return kPartySize > 0 ? kill_seconds / kPartySize : kill_seconds; }
 
 }  // namespace chunksim::costing::nex

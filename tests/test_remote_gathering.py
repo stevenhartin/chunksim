@@ -1,4 +1,4 @@
-"""`remote/gathering.py` and `remote/skillcalc.py`: the wikitext the model reads.
+"""`remote/gathering` and `remote/skillcalc`: the wikitext the model reads.
 
 Fixtures are trimmed copies of the real pages, kept small enough to read but
 keeping every shape that has already cost something: the `colspan=2` item
@@ -520,7 +520,7 @@ class TestThievingInfoLoops:
         """**It means two different things in this template**, and its own
         `type` says which: a `Stall`'s `time` is the restock and a `Chest`'s
         the loot respawn, where a `Pickpocket`'s is the **stun timer** -
-        sixty of the box's ninety-four, and `costing/pickpocket.py`'s to
+        sixty of the box's ninety-four, and `costing/pickpocket`'s to
         spend. Reading the field ungated would price every NPC as a stall."""
         assert "Thieving info" in gathering.RESPAWN_INFO_TEMPLATES
         assert "Thieving info" in gathering.LOOP_INFO_TEMPLATES
@@ -601,7 +601,7 @@ class TestForestryEvents:
         )
 
     def test_the_power_is_expanded_rather_than_read_as_xor(self) -> None:
-        # `remote/wiki.py`'s evaluator allows four operations by design, so a
+        # `remote/wiki`'s evaluator allows four operations by design, so a
         # square is expanded here instead of widening it for the whole scrape.
         found = gathering.parse_forestry_events(FORESTRY_TABLE)
         assert found["Beehive (Forestry event)"]["Woodcutting"] > 60 * 0.575 * 50

@@ -9,7 +9,7 @@
 //     skill2name = Crafting    skill2lvl = 38   skill2exp = 8
 //     time = 9 ticks
 //
-// `costing/gathering.py` models the Mining side properly, with the runestone's
+// `costing/gathering` models the Mining side properly, with the runestone's
 // own persistence chart deciding how often the pillar survives a swing. The
 // Crafting side read `unpriced`: there is no `{{Recipe}}` for a mining action,
 // so `recipe_rates` was never going to reach it, and the gathering tables carry
@@ -20,12 +20,12 @@
 // **Nothing here recomputes the loop.** The two experiences come off the same
 // swing, so Crafting is exactly `8/12` of whatever Mining earns - and taking the
 // Mining bands and scaling them is what makes the two unable to drift, which is
-// `costing/barbarian.py`'s rule for an action that pays several skills.
+// `costing/barbarian`'s rule for an action that pays several skills.
 // Recomputing from the nine ticks would give 8,000/hr where the model says
 // 11,859, because the model knows about the pillar depleting and nine ticks
 // alone does not.
 //
-// **The level axis stays Mining's**, for `barbarian.py`'s reason: how fast the
+// **The level axis stays Mining's**, for `barbarian`'s reason: how fast the
 // blocks come is decided by the Mining level and the persistence chart, so the
 // Crafting rate is flat in Crafting. Upstream agrees - it gates its Crafting
 // copy at `Level: 38` with `Skills: {"Mining": 38}` beside it, which is the same
@@ -45,7 +45,7 @@ constexpr const char* kSkill = "Crafting";
 constexpr double kMiningExperience = 12.0;
 constexpr double kCraftingExperience = 8.0;
 // What the wiki states the swing costs. **Recorded and not spent** - see the
-// module docstring on why the Mining model's own figure is the one scaled.
+// opening comment on why the Mining model's own figure is the one scaled.
 constexpr int kStatedTicks = 9;
 // The level both sides open at, stated by the wiki and by upstream alike.
 constexpr int kLevel = 38;

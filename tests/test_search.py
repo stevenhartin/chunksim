@@ -447,7 +447,7 @@ def test_a_monster_is_not_also_offered_as_an_item(real_export: ChunkInfo) -> Non
 @pytest.mark.real_export
 def test_the_item_index_itself_is_untouched(real_export: ChunkInfo) -> None:
     """**Suppressed in the results, not pruned from the index.**
-    `costing/estimate.py` walks `item_sources` to price a task, so removing the
+    `costing/estimate` walks `item_sources` to price a task, so removing the
     entry would quietly move every estimate that involves killing something."""
     world = build_world_index(real_export)
 

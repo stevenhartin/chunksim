@@ -1,5 +1,5 @@
 """Vet'ion and Calvar'ion: two forms each, hellhounds mid-form - see
-`costing/vetion.py` for the citations behind each figure."""
+`costing/vetion` for the citations behind each figure."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ class TestTheScripts:
     def test_no_style_restriction(self) -> None:
         """Neither boss is *immune* to anything, only weak to crush - the
         numbers alone should steer the search there, per the module
-        docstring's comparison to `royal_titans.py`."""
+        docstring's comparison to `royal_titans`."""
         for script in vetion.SCRIPTS.values():
             assert all(p.styles is None for p in script.phases)
 
@@ -145,11 +145,11 @@ class _TestAgainstTheGuide:
         `1`, never `99`) prices a level-1 Ursine chainmace: zero accuracy,
         zero max hit, a ttk two orders of magnitude too long. That is the
         harness pricing conservatively, not this project's `FightScript`
-        being wrong - `costing/vetion.py`'s own hand check against a real
+        being wrong - `costing/vetion`'s own hand check against a real
         map's BiS loadout already lands close (36.4/hr and 46.8/hr against
         guides of 37 and 55). This substitutes maxed combat levels for the
         guide's unstated ones and checks the order of magnitude, matching
-        `costing/grotesque_guardians.py`'s and `costing/zulrah.py`'s own
+        `costing/grotesque_guardians`'s and `costing/zulrah`'s own
         precedent for a guide their harness can't fully represent.
         """
         guide = self._guide()

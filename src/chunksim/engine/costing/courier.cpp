@@ -2,7 +2,7 @@
 //
 // **The one Sailing method whose rate is a property of the map's shape rather
 // than of an action.** A courier task is a crate carried from one port's ledger
-// table to another's, and `remote/courier.py` scrapes all 432 of them with the
+// table to another's, and `remote/courier` scrapes all 432 of them with the
 // coordinates that place their thirty ports. What this module does with them is
 // decide which *circuit* of ports pays best, gate it on what the map holds, and
 // turn that into an hourly figure.
@@ -92,7 +92,7 @@
 // guide itself names. That second condition is a check on a *ranking* rather than
 // a number, which is the most this evidence supports.
 //
-// So **every band is a `GUESS`** - `costing/tempoross.py`'s rule, twice over -
+// So **every band is a `GUESS`** - `costing/tempoross`'s rule, twice over -
 // and the figure should be read as "how much worse is this map's port set than a
 // complete one", which the model answers well, rather than as a clock.
 //
@@ -216,7 +216,7 @@ std::vector<Leg> legs_for(const std::vector<Task>& tasks, const OMap<Port>& port
 
 // The leg paying the most experience a second, or nothing for no route.
 //
-// The whole optimisation - see the module docstring for why a circuit cannot
+// The whole optimisation - see the top of this file for why a circuit cannot
 // beat this and does not need to.
 std::optional<Leg> best_leg(const std::vector<Leg>& legs) {
   std::optional<Leg> chosen;
@@ -272,7 +272,7 @@ Hops Seas::hops_from(int source) const {
 //
 // **A board is upstream's gate and nothing else.** `Take ~|port tasks|~ from
 // X` carries the chunk, the Sailing level and any quest, so its validity is
-// the whole question and no level is compared here - `costing/wintertodt.py`'s
+// the whole question and no level is compared here - `costing/wintertodt`'s
 // reason. A ledger-only port has no such challenge and is reachable when its
 // chunk is unlocked, which is the most the export says about it.
 Reach reachable_ports(const OMap<Port>& ports, const Nested& valid, const Seas& seas) {

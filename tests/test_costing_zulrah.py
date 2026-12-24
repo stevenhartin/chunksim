@@ -1,8 +1,8 @@
 """Zulrah's `FightScript` and its wiring into `dps_bridge`.
 
-No `TestAgainstTheGuide` class here - see `costing/zulrah.py`'s own `note`
+No `TestAgainstTheGuide` class here - see `costing/zulrah`'s own `note`
 on why: her guide recommends a hybrid Magic/Ranged loadout switched per
-form, which `costing/oracle.py`'s one-style-per-guide gear builder cannot
+form, which `costing/oracle`'s one-style-per-guide gear builder cannot
 construct at all. What is tested instead is the tally the three `hp_share`s
 come from, pinned against the wiki's own phase-by-phase rotation text so a
 transcription slip is a test failure rather than a silent drift.
@@ -24,7 +24,7 @@ pytestmark = pytest.mark.skipif(
 #: Every published rotation's phases as `(form, attack_count)`, transcribed
 #: from `Zulrah/Strategies`' own "Rotation overview" section. `0` where a
 #: phase states no attack count at all (a pure venom-cloud or snakeling-orb
-#: phase) - see `costing/zulrah.py`'s "What is not modelled".
+#: phase) - see `costing/zulrah`'s "What is not modelled".
 #:
 #: This is the source data `zulrah.WAVE_TALLY` is derived from; kept here
 #: rather than only in the module so a future re-check against the wiki has

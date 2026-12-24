@@ -83,7 +83,7 @@ std::vector<Sym> herb_items(const SourceTable& items) {
 // both - `13141` is a whole chunk, `11321-2` is section 2 of chunk 11321 -
 // and comparing the second against the unlocked-chunk keys silently matches
 // nothing. That undercounted the every-rollable-chunk map at 5 patches of
-// 12, which is the shape of mistake `derive/sections.py` exists to prevent:
+// 12, which is the shape of mistake `derive/sections` exists to prevent:
 // unlocking a chunk only makes section `0` reachable.
 int patch_count(const std::vector<Sym>& locations, const Dict& unlocked, const Nested& sections) {
   int found = 0;

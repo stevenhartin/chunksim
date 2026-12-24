@@ -1,4 +1,4 @@
-"""Tests for `remote/skill_tables.py`: Agility and Thieving rates from wikitext.
+"""Tests for `remote/skill_tables`: Agility and Thieving rates from wikitext.
 
 Every fixture here is a trimmed copy of a real row, keeping the shapes that
 actually caused trouble: a cell naming two NPCs, a template containing `|`, a

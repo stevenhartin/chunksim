@@ -1,10 +1,10 @@
 // Pricing a kill with the DPS calculator instead of a money-making guide.
 //
-// `heuristics.py` gets its kills-per-hour from the OSRS wiki's money-making
+// `heuristics` gets its kills-per-hour from the OSRS wiki's money-making
 // guides, which cover **225 of the export's 2,657 training methods** - most ways
 // of killing a thing do not make money and so have no guide. Everything else
 // falls back to a flat `DEFAULT_KPH`. This module computes the number instead,
-// from the gear `bis.py` says the map can actually reach, using the `osrs-dps`
+// from the gear `bis` says the map can actually reach, using the `osrs-dps`
 // library.
 //
 // **The dependency is optional and must stay optional.** Not for a licence
@@ -33,7 +33,7 @@
 //   overhead. Walking any distance between spawns is not charged for.
 // - **Bosses land at 0.71.** The gap is the gear: the wiki assumes a maximum
 //   account with protection prayers and mid-fight style switching, and this map
-//   fights with what `bis.py` could reach.
+//   fights with what `bis` could reach.
 //
 // Neither tail is silently wrong. The numbers are honest about the fight they
 // describe, which is one without protection prayers and without walking time.
@@ -41,7 +41,7 @@
 // **Item stats come from this project's own export, not the library's.** The
 // library takes resolved stat blocks precisely so a caller with its own
 // equipment data does not need a second copy joined by name. That keeps the
-// numbers consistent with the gear `bis.py` picked - it would be incoherent to
+// numbers consistent with the gear `bis` picked - it would be incoherent to
 // choose a whip using one stat table and price the kill with another. The cost
 // is that where the export disagrees with the wiki, this follows the export:
 // measured examples are the Occult necklace's magic attack (10 here, 12
@@ -102,7 +102,7 @@
 // not a number worth having, and the wiki's rate for one describes a team rather
 // than a player. See `GROUP_BOSSES`.
 //
-// **Slayer's holes are the other thing this fills.** `slayer.py` folds a task it
+// **Slayer's holes are the other thing this fills.** `slayer` folds a task it
 // has no data for back in at a flat 7,000 XP an hour, deliberately poor so a
 // master full of gaps looks slow rather than quietly fast. `price_slayer_tasks`
 // computes those, **and now every other task too**: the sheet's rates are real
@@ -127,7 +127,7 @@
 //
 // The tasks that are not priced are the ones whose monsters this map cannot
 // reach, and they are now counted as *skips* rather than as unpriced work - a
-// task you are handed and must cancel, which is what `slayer.py` always meant by
+// task you are handed and must cancel, which is what `slayer` always meant by
 // the word. That fell out of `slayer.task_monsters` reading the export's own
 // task-to-monster list, which gives its reachability test something to test.
 #pragma once

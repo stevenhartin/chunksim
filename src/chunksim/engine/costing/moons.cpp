@@ -1,7 +1,7 @@
 // Perilous Moons: three solo bosses, each weak to a melee style the other
 // two resist, feeding one shared chest.
 //
-// **Why this needs `costing/dps_bridge.SCRIPTS`, not just `costing/encounter.py`.**
+// **Why this needs `costing/dps_bridge.SCRIPTS`, not just `costing/encounter`.**
 // `[[Perilous Moons]]`: "each Moon is weak to different melee styles... they
 // all have low Defence level (60)... very high ranged and magic defence." The
 // library's own stat blocks say exactly how much: Blue Moon carries
@@ -25,7 +25,7 @@
 // substyle that actually damages it}` - so `dps_bridge.best_kill` resolves it
 // through `_scripted_kill`, which filters `loadouts` down to that one style
 // before the ordinary search ever runs. **One phase is still a script, not a
-// plain kill**, for the same reason `costing/nightmare.py`'s single phase is:
+// plain kill**, for the same reason `costing/nightmare`'s single phase is:
 // the style restriction has nowhere else to live.
 //
 // Ranged and Magic are excluded from every Moon's `styles` outright rather
@@ -41,7 +41,7 @@
 // are absent from `drops` entirely - `chunksim chunkinfo`'s data has no table
 // for any of the three - and the twelve unique armour/weapon pieces are gated
 // behind `Lunar Chest`'s `Output`, itself equally absent. That is exactly the
-// shape `costing/raids.py`'s module docstring describes for Chambers, Theatre
+// shape `costing/raids`'s opening comment describes for Chambers, Theatre
 // and Tombs: a reward the export files under something with no table, priced
 // at whatever `Heuristics.kills_per_hour` falls back to unless a module says
 // otherwise.
@@ -53,10 +53,10 @@
 // per Moon (`Eclipse atlatl`/helm/chestplate/tassets, `Dual macuahuitl`/helm/
 // chestplate/tassets, `Blue moon spear`/helm/chestplate/tassets) - so
 // `UNIQUE_CHANCE` is quoted from the guide rather than derived, the same way
-// `costing/theatre.py`'s `TEAM_UNIQUE_CHANCE` is.
+// `costing/theatre`'s `TEAM_UNIQUE_CHANCE` is.
 //
 // **`kph = 10` at "kills all 3 bosses"** is the guide's own completion unit: one
-// run is one full clear, matching `costing/theatre.py`'s "twenty minutes for a
+// run is one full clear, matching `costing/theatre`'s "twenty minutes for a
 // raid" reading rather than a per-boss rate. No party division applies - this
 // is solo content, and the guide's own gear ("Bandos armour and a Zamorakian
 // hasta" for the baseline 10kph, "maxed... Scythe of Vitur" for 14) is a single
@@ -73,7 +73,7 @@
 //
 // Pure: `FightScript`/`Phase` construction only, no `osrs_dps` import - the
 // Moons are registered into `dps_bridge.SCRIPTS` by that module, exactly as
-// `hydra.py`/`nightmare.py`/`zulrah.py`/`sire.py`/`grotesque_guardians.py` are.
+// `hydra`/`nightmare`/`zulrah`/`sire`/`grotesque_guardians` are.
 #include "costing/activities.hpp"
 #include "costing/fightscripts.hpp"
 
@@ -94,7 +94,7 @@ constexpr const char* kLootTask = "Perilous Moons loot*";
 constexpr double kPublishedRunsPerHour = 10.0;
 constexpr double kPublishedSeconds = 3600.0 / kPublishedRunsPerHour;
 // The twelve uniques, split by which Moon awards them. Every one shares the
-// guide's own `1/224` - see the module docstring.
+// guide's own `1/224` - see the top of this file.
 constexpr double kUniqueChance = 1.0 / 224.0;
 const Lut<std::vector<const char*>> kUniqueTable{
     {kBlueMoon, {"Blue moon spear", "Blue moon helm", "Blue moon chestplate", "Blue moon tassets"}},

@@ -6,7 +6,7 @@
 // table**" - and `Vale Totems/Strategies` states how many offerings a totem
 // leaves, per log tier: 20 for oak up to 105 for redwood. So the cost of one
 // `Ent branch` is a chain of published numbers ending in something
-// `costing/valetotems.py` already computes: what a totem costs once its five
+// `costing/valetotems` already computes: what a totem costs once its five
 // logs are charged.
 //
 //     seconds per item = totem seconds  x  100 / offerings per totem  /  share
@@ -21,7 +21,7 @@
 // currency `DEFAULT_CURRENCY_PER_HOUR` deliberately refuses to invent a rate
 // for.
 //
-// So this is priced the way `costing/yields.py` and `costing/herbs.py` are - a
+// So this is priced the way `costing/yields` and `costing/herbs` are - a
 // flat `{item: seconds}` the walk reads before it tries any route - and for the
 // same reason those are: the pace behind it is real and computed, and routing a
 // fractional share is what put 2.5 million calls into the fixpoint.

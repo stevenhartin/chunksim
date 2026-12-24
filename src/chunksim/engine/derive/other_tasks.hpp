@@ -1,6 +1,6 @@
 // Group the non-skill task categories: Quest, Diary and Extra ("Other").
 //
-// These three work nothing like the skill categories `active_tasks.py` handles,
+// These three work nothing like the skill categories `active_tasks` handles,
 // which is why they get their own module. `calcCurrentChallenges2` **excludes**
 // `Extra`/`Quest`/`Diary`/`BiS` from its per-skill loop outright
 // (worker.js:8390), so there is no single highest-level winner to compute:
@@ -14,12 +14,12 @@
 //   set (index.js:6663). A terminal has no checkbox, so this module
 //   **deliberately diverges**: a ticked task is reported as *completed*, sorted
 //   to the front of its group and of the category, and marked
-//   `challenges.CURRENT_CHUNK_SUFFIX` - the same treatment `bis.py` gives its own
+//   `challenges.CURRENT_CHUNK_SUFFIX` - the same treatment `bis` gives its own
 //   current-chunk acquisitions. `CategoryTasks.current_chunk` names them, so the
 //   panel's own count is still recoverable as `active_total + len(current_chunk)`
 //   and the opt-in oracle test compares against that.
 // - Completions are reported whether or not the challenge is still valid, the
-//   same rule `active_tasks.py` follows: a requirement added by a later game
+//   same rule `active_tasks` follows: a requirement added by a later game
 //   update must not erase the fact that the task was done.
 //
 // `Quest` gets two extra passes, both about the same fact - a quest is a step
@@ -35,7 +35,7 @@
 //   value and the panel's `&& globalValids['Quest'][challenge]` guard hides it.
 //   Only the furthest reachable step of a quest shows. It is kept as a set here
 //   rather than written into `ChallengeResult.valid`, whose values mean
-//   "requirements met" everywhere else and which `unlock.py`/`simulate.py` diff.
+//   "requirements met" everywhere else and which `unlock`/`simulate` diff.
 //   `[+]` families expand to **every** member (worker.js:498/512): `~|Shield of
 //   Arrav|~ 3` needs `ShieldOfArrav2Final[+]`, the last step of either route,
 //   and reaching it means whichever route you took is done - upstream cannot

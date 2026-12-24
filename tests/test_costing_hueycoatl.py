@@ -1,4 +1,4 @@
-"""The Hueycoatl's four-target encounter - see `costing/hueycoatl.py` for
+"""The Hueycoatl's four-target encounter - see `costing/hueycoatl` for
 the citations behind each figure."""
 
 from __future__ import annotations

@@ -26,7 +26,7 @@
 // **A chance fitted to the guide's own figure would be the guide with extra
 // steps** - one parameter against one observation, where the observation *is* the
 // number being replaced, so the model could never disagree with it. That is the
-// shape `costing/gathering_overhead.py` warns about when it says to read a 1.00x
+// shape `costing/gathering_overhead` warns about when it says to read a 1.00x
 // as a claim about arithmetic. So this refuses.
 //
 // **And the report says so rather than saying nothing.** `DISCLAIMED` is keyed

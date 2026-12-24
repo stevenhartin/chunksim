@@ -3,7 +3,7 @@
 // **Why this is not "pick the easiest form and price the whole fight there".**
 // `osrs_dps` indexes Zulrah as three keys - `#Serpentine`, `#Magma`,
 // `#Tanzanite` - one per form, and every one of them carries the *full*
-// `hitpoints=500`, exactly the shape `costing/hydra.py`'s four phases take.
+// `hitpoints=500`, exactly the shape `costing/hydra`'s four phases take.
 // Before this module existed, `dps_bridge.best_kill`'s ordinary rule - take
 // whichever version dies quickest - picked Serpentine every time: her
 // `defence_magic=-45` there is a magic *bonus* rather than a resistance, so a
@@ -38,7 +38,7 @@
 //     Magma (crimson/red): 16/173 = 0.0925
 //     Tanzanite (blue):    62/173 = 0.3584
 //
-// **This reduces the same way `costing/tzhaar.py`'s wave tables do**: the
+// **This reduces the same way `costing/tzhaar`'s wave tables do**: the
 // published counts are read straight off the wiki, and this project's own
 // choice is only *how* to turn a per-phase table into a single split, not the
 // numbers going into it - `tests/test_costing_zulrah.py` pins the tally against
@@ -52,8 +52,8 @@
 // four rotations there are 10.75 such transitions in one full rotation's worth
 // of phases (`(10 + 10 + 11 + 12) / 4`, one fewer than each rotation's phase
 // count). `DIVE_SECONDS_PER_TRANSITION` is this project's own figure for how
-// long one dive-and-resurface costs, exactly the shape `costing/hydra.py`'s
-// `VENT_SECONDS` and `costing/nightmare.py`'s totem/sleepwalker constants are -
+// long one dive-and-resurface costs, exactly the shape `costing/hydra`'s
+// `VENT_SECONDS` and `costing/nightmare`'s totem/sleepwalker constants are -
 // and, as with both of those, it makes every rate this module produces a
 // `GUESS`, however published the form split and the health total are.
 //
@@ -100,14 +100,14 @@ double total_attacks() {
 }
 double share_of(const char* form) { return *kWaveTally.find(intern(form)) / total_attacks(); }
 
-// Guessed - see the module docstring. One dive-and-resurface between forms.
+// Guessed - see the top of this file. One dive-and-resurface between forms.
 constexpr double kDiveSecondsPerTransition = 1.8;
 // Transitions in one full rotation's worth of phases, averaged across all
 // four - `(11-1 + 11-1 + 12-1 + 13-1) / 4`, one fewer than each rotation's
 // own phase count.
 constexpr double kTransitionsPerRotation = 10.75;
 // The total dive overhead one kill carries, booked on the Serpentine phase -
-// see the module docstring on why one phase rather than a three-way split.
+// see the top of this file on why one phase rather than a three-way split.
 constexpr double kDiveSeconds = kDiveSecondsPerTransition * kTransitionsPerRotation;
 
 

@@ -100,7 +100,7 @@ class TestAgainstTheShippedCorpus:
 
     def test_the_rest_say_zero_rather_than_nothing_at_all(self) -> None:
         """**Which is the module's own argument arriving from the wiki.**
-        `feathering.py` says the training page files these under *zero time
+        `feathering` says the training page files these under *zero time
         methods* because the two clicks are done while running somewhere else;
         the corpus now agrees literally - `ticks = 0`, not a blank - since
         `Recipe.timed` stopped collapsing the two. The stated 2 still wins,

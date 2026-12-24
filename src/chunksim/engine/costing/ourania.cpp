@@ -8,7 +8,7 @@
 //     xp_per_ess * ess_per_lap * (seconds_in_hour - npc_contact_time_per_hour)
 //         / seconds_per_lap
 //
-// So this module is `costing/barracuda.py`'s relationship again: read the
+// So this module is `costing/barracuda`'s relationship again: read the
 // components, land on the published column exactly, and the scrape stops being
 // the source and becomes the **oracle**. `rate_at` with no material cost
 // reproduces all fourteen rows to the experience point, and
@@ -54,25 +54,25 @@
 // fewer trips and buys nothing at all against the pickaxe, so the pouch tiers -
 // which are what the published column's biggest steps are made of - are worth
 // much less here than to a player who buys essence. That is the same asymmetry
-// `costing/valetotems.py` found in Fletching and `costing/production.py`
+// `costing/valetotems` found in Fletching and `costing/production`
 // generalised: a guide's figure and a chunk map's differ by exactly the gathering
 // the guide assumes away.
 //
 // The essence is folded into each band's own lap rather than declared through
-// `Heuristics.material_seconds_per_xp`, for `costing/crane.py`'s reason: that map
+// `Heuristics.material_seconds_per_xp`, for `costing/crane`'s reason: that map
 // is one number per task and the cost per experience here moves with the band,
 // since `xp_per_essence` rises while the essence keeps costing the same. **No
-// route to a pure essence is no rate** - `crane.py`'s refusal, and
+// route to a pure essence is no rate** - `crane`'s refusal, and
 // `recipe_rates.rate_for`'s before it.
 //
 // ### A ceiling, and the assumptions are the page's own
 //
-// `costing/trawler.py`'s sense. The page states what its table assumes - "players
+// `costing/trawler`'s sense. The page states what its table assumes - "players
 // are using a rune pouch, have all of the essence pouches available at each
 // level, and the Ourania Teleport spell is being used" - and the teleport wants
 // 71 Magic and Lunar Diplomacy while the pouches come out of the Abyss. A map may
 // hold none of that. Those assumptions ride along unchanged rather than being
-// re-derived, which is `costing/coxchest.py`'s call: the components are only
+// re-derived, which is `costing/coxchest`'s call: the components are only
 // meaningful together, and a lap time recovered under one regime cannot be spent
 // under another.
 //
@@ -112,11 +112,11 @@ constexpr const char* kSkill = "Runecraft";
 constexpr const char* kTask = "Craft runes at the ~|Ourania Altar|~";
 // What a band calls the activity.
 constexpr const char* kMethod = "Ourania Altar";
-// The one essence upstream names. See the module docstring on daeyalt.
+// The one essence upstream names. See the top of this file on daeyalt.
 constexpr const char* kEssence = "Pure essence";
 // The page's own stated lap, "approximate ~48 seconds/lap". It notes that
 // tick-perfect play is about 5% faster, which is not spent -
-// `costing/sepulchre.py`'s "tick-perfect is not a rate".
+// `costing/sepulchre`'s "tick-perfect is not a rate".
 constexpr double kLapSeconds = 48.0;
 constexpr double kSecondsPerHour = 3600.0;
 // Transcribed from `Ourania Altar`'s `Experience rates` table, one entry per

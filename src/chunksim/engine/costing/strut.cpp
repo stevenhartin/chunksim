@@ -47,7 +47,7 @@
 // The table is the **rotation** - eighteen to twenty-two worlds in a loop - and
 // the page says plain hopping gets "about half to two-thirds of the experience",
 // which is below the table entirely. This prices the rotation for the reason
-// `costing/wintertodt.py` prices the world-hopped boss and `costing/sepulchre.py`
+// `costing/wintertodt` prices the world-hopped boss and `costing/sepulchre`
 // the unlooted floor: the faster published regime is what an hour of the skill
 // is worth. What it does not model is the ceiling on the whole activity -
 // "extensive training is limited by reaching the hop limiter within 90 to 120
@@ -69,7 +69,7 @@ constexpr const char* kTask = "Repair a broken ~|strut|~ in the Motherlode Mine"
 // `{{Skill info}}`'s `skill1exp = 1.5 x Smithing level`, and the prose again.
 constexpr double kExperiencePerLevel = 1.5;
 // Repairs an hour. **Read out of the published table** rather than fitted to
-// it - see the module docstring for the division and its 4.9% spread.
+// it - see the top of this file for the division and its 4.9% spread.
 constexpr double kRepairsPerHour = 362.4;
 // The `Strut repair chance` chart. **Carried as a check, never spent** - it
 // reproduces the page's own 12.11% and 27.73% exactly, and the hammering it
@@ -104,7 +104,7 @@ double xp_per_hour(int level) { return experience_per_repair(level) * kRepairsPe
 //
 // Bands rather than one rate because the *payout* climbs with level while
 // the repairs an hour do not - the third axis a level can move, and the same
-// shape `costing/tempoross.py`'s repairs and `costing/library.py`'s tomes
+// shape `costing/tempoross`'s repairs and `costing/library`'s tomes
 // have.
 Methods methods(const Nested& valid) {
   Offers out;

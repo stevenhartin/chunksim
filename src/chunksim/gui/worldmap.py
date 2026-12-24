@@ -118,7 +118,7 @@ GRID_ROWS = MAX_REGION_Y - MIN_REGION_Y + 1
 REGION_STRIDE = 256
 
 #: What separates a named area from a part of it: `Brimhaven Dungeon#Section
-#: 1`, `Karuulm Slayer Dungeon#Lobby`. **Not markup** - `challenges.py`'s
+#: 1`, `Karuulm Slayer Dungeon#Lobby`. **Not markup** - `challenges`'s
 #: `~|...|~` is markup and this is a real character in a real name, one of the
 #: several the Firebase codec escapes and restores. `build_view` uses it for
 #: one narrow fallback; see its docstring for why the separator alone is not

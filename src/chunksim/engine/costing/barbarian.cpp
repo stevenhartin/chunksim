@@ -34,7 +34,7 @@
 // so far below Fishing's that they never bind: 45 Strength for a sturgeon
 // against 70 Fishing.
 //
-// **All three challenges share one rate**, for the reason `aerial.py` gives for
+// **All three challenges share one rate**, for the reason `aerial` gives for
 // its four: they are the same action, and which fish a task names does not change
 // what an hour of it pays.
 //

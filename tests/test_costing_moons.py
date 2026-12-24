@@ -1,5 +1,5 @@
 """Perilous Moons: three scripted bosses and their shared chest - see
-`costing/moons.py` for the citations behind each figure."""
+`costing/moons` for the citations behind each figure."""
 
 from __future__ import annotations
 

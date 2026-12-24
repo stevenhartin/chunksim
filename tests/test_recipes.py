@@ -1,8 +1,8 @@
-"""Tests for `remote/recipes.py`: the wiki's per-action facts, parsed.
+"""Tests for `remote/recipes`: the wiki's per-action facts, parsed.
 
 The shapes here are all taken from real Bucket rows - the double-encoded JSON,
 the numbers-as-strings, the empty tick field, the two recipes on one page. No
-test touches the network; `fetch_bucket` is `api.py`'s and is tested there.
+test touches the network; `fetch_bucket` is `api`'s and is tested there.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""`costing/stated.py`: rates that are stated rather than computed."""
+"""`costing/stated`: rates that are stated rather than computed."""
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ class TestTheMossLizardCook:
         )
 
     def test_the_band_is_a_guess_although_the_recipe_is_not(self) -> None:
-        """`costing/tempoross.py`'s rule: the effective rate contains an
+        """`costing/tempoross`'s rule: the effective rate contains an
         invented pace, so the product is invented."""
         found = stated.methods(INFO, self._BOTH)["Cooking"]
 
@@ -190,7 +190,7 @@ class TestTheRiftsCraftingHalf:
 
     def test_the_bands_are_a_guess_because_the_count_is(self) -> None:
         """The payout is published exactly; "six games an hour" and "mining
-        constantly" are not - `costing/tempoross.py`'s rule."""
+        constantly" are not - `costing/tempoross`'s rule."""
         found = stated.methods(INFO, self._VALID)["Crafting"]
 
         assert {m.match for m in found} == {GUESS}
@@ -201,7 +201,7 @@ class TestTheRiftsCraftingHalf:
         assert "Crafting" not in stated.methods(INFO, {"Crafting": {}})
 
     def test_gotrs_recovered_essence_count_is_not_what_this_spends(self) -> None:
-        """**Recorded because it is the tempting number.** `costing/gotr.py`
+        """**Recorded because it is the tempting number.** `costing/gotr`
         recovers throughput by dividing published Runecraft bands by its own
         modelled mix - exact for reproducing those bands, never checked as a
         count, and six times the fragments the Mining ceiling here assumes,
@@ -242,7 +242,7 @@ class TestTroubleBrewing:
         """**Seven of the eight challenges say `for <skill> xp` and Cooking's
         does not**, because brewing the rum is the minigame and the rest are
         side-effects of running about doing it. That one is counted rather
-        than guessed - see `costing/troublebrewing.py` - and a guess left here
+        than guessed - see `costing/troublebrewing` - and a guess left here
         beside it would win wherever the count happened to be lower."""
         found = stated.methods(INFO, self._VALID)
 

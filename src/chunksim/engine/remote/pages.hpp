@@ -80,7 +80,7 @@ struct MmgRates {
   // `{skill: level}` from the guide's own `|Skill = * {{SCP|Ranged|75+}}
   // recommended` bullets - both `required` and `recommended` rows, since a
   // guide's `kph` describes the gear the whole list implies, not only the
-  // hard floor. Read by `costing/oracle.py`'s gear harness, which prices
+  // hard floor. Read by `costing/oracle`'s gear harness, which prices
   // this guide's own `kph` claim at the levels it states rather than at a
   // map's.
   OMap<int> skill_levels;
@@ -186,7 +186,7 @@ struct SpellCost {
   // What kind of spell the infobox calls it: `Combat`, `Utility` or
   // `Teleport`. **Upstream's own classification of what a cast is aimed
   // at**, and the thing that decides whether the speed below is the whole
-  // cost of a cast or only the visible part of it - see `costing/spells.py`.
+  // cost of a cast or only the visible part of it - see `costing/spells`.
   std::string kind;
   std::optional<double> ticks;
 };
@@ -311,7 +311,7 @@ inline constexpr std::string_view kTitheCategory = "Tithe Farm";
 //
 // `xp_per_hour` is set only where the table publishes one - courses and
 // stalls do, shortcuts and pickpockets do not, and inventing a cycle time
-// here would put a modelling decision in a parser. `costing/heuristics.py`
+// here would put a modelling decision in a parser. `costing/heuristics`
 // turns `experience` into a rate for those two.
 struct SkillRow {
   // The name to join on: an object for a shortcut or stall, an NPC for a
@@ -329,7 +329,7 @@ struct SkillRow {
 // chance the list does not carry. Each shortcut's own page does: an
 // `{{Agility info}}` box with `xp` and `failxp`, and, where failure is
 // possible at all, a `{{Skilling success chart}}` - the same template
-// `remote/gathering.py` reads for fishing and woodcutting.
+// `remote/gathering` reads for fishing and woodcutting.
 //
 // `low`/`high` are that chart's curve, or `None` where the page publishes
 // none. **`None` means the shortcut cannot fail**, which is the reading the
@@ -361,7 +361,7 @@ std::optional<double> parse_mark_rate(std::string_view text);
 }  // namespace skill_tables
 
 // Told what step is starting, so a command can print it and the GUI can put
-// it in a progress bar. Never told a *rate* - that is `heuristics.py`'s.
+// it in a progress bar. Never told a *rate* - that is `heuristics`'s.
 using Progress = std::function<void(const std::string&)>;
 using Tally = std::vector<std::pair<std::string, std::pair<std::size_t, std::size_t>>>;  // found, asked
 using Counts = std::vector<std::pair<std::string, std::size_t>>;
@@ -376,7 +376,7 @@ namespace gathering_pages {
 //
 // `requirement` is the level the series is drawn from and is *not* the
 // action's level requirement - the two agree on most rows and the chart is
-// not the authority on either, so `costing/gathering.py` takes the level from
+// not the authority on either, so `costing/gathering` takes the level from
 // `Module:Skill calc` and uses this only to order the tiers.
 struct SuccessCurve {
   std::string label;
@@ -395,12 +395,12 @@ std::vector<std::pair<std::string, Chart>> parse_labelled_success_charts(std::st
 struct GatheringTables {
   const Dict* data = &kEmptyDict;  // what is written, owned by the arena it was built in
   // `source -> (came back, asked for)`, so a 404 is visible rather than a
-  // quietly shorter table. The same accounting `remote/scrape.py` keeps, and
+  // quietly shorter table. The same accounting `remote/scrape` keeps, and
   // **only for the two stages that have a denominator**: a page either
   // answers or it does not, where "how many pickaxes were on the pickaxe
   // page" is a row count with nothing to be out of.
   Tally sources;
-  // Row counts that have no denominator - `remote/scrape.py`'s `counts`.
+  // Row counts that have no denominator - `remote/scrape`'s `counts`.
   Counts counts;
   // Page title -> its success curves. A page with several charts keeps only
   // the first, which is the one about the page's own subject; the others

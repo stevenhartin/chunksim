@@ -10,7 +10,7 @@ const Sym kConfirmed = intern("confirmed"), kInferred = intern("inferred"), kGue
 // **Membership is the gate**: a skill absent here is not modelled, which is the
 // refusal this project takes everywhere rather than approximating. Agility is
 // deliberately out - an obstacle is a fixed-time course lap rather than a node
-// with a respawn, and `remote/skill_tables.py` already reads a real per-course
+// with a respawn, and `remote/skill_tables` already reads a real per-course
 // hourly figure for it, which is the better answer and not a stopgap.
 // The five skills this model answers for, and what is unusual about each.
 //
@@ -19,10 +19,10 @@ const Sym kConfirmed = intern("confirmed"), kInferred = intern("inferred"), kGue
 // against something the wiki publishes; `strict_kinds` refuses the rest, which
 // is why Thieving appears with an empty table and prices nothing. Agility is
 // absent outright - an obstacle is a fixed-time course lap rather than a node
-// with a respawn, and `remote/skill_tables.py` already reads a real per-course
+// with a respawn, and `remote/skill_tables` already reads a real per-course
 // hourly figure for it, which is the better answer and not a stopgap.
 //
-// **Every fitted number is `costing/gathering_overhead.py`'s**, and that
+// **Every fitted number is `costing/gathering_overhead`'s**, and that
 // harness is the authority - re-run it rather than adjusting one by eye. What
 // each skill's evidence actually is, measured against the wiki's own training
 // guides over every method in the export:
@@ -862,11 +862,11 @@ const Lut<SkillProfile>& profiles() {
           // **Aerial fishing has no success roll at all** - "a catch
           // is guaranteed each time the bird is sent" - so there is
           // nothing here for a success curve to describe. It is priced
-          // as one activity paying two skills by `costing/aerial.py`,
+          // as one activity paying two skills by `costing/aerial`,
           // and refused from the node walk so it cannot be priced twice.
           //
           // **These four are priced, so the sentence is never printed.**
-          // `coverage.REFUSED` renames an *unpriced* row, and `aerial.py`
+          // `coverage.REFUSED` renames an *unpriced* row, and `aerial`
           // answers for all four - it is here because a refusal states its
           // reason whether or not anybody reads it.
           {"greater siren", "aerial fishing never misses - costing/aerial.py prices it"},
@@ -1181,7 +1181,7 @@ const Lut<SkillProfile>& profiles() {
         // where a chest you fail at stays shut in front of you and is retried
         // in place. The fallible ones therefore name their own interval in
         // `fixed_interval` rather than sharing this one.
-        // **A door is an obstacle and `costing/shortcuts.py` already prices
+        // **A door is an obstacle and `costing/shortcuts` already prices
         // one.** Eight ticks an attempt is that module's `SHORTCUT_TICKS`,
         // borrowed outright: an Agility shortcut and a picked lock are the
         // same shape - a thing in the way, an experience for getting past it,
@@ -1194,7 +1194,7 @@ const Lut<SkillProfile>& profiles() {
         // whole rate at `INFERRED` however well charted its chance is.
         //
         // **What the numbers say is that doors are bad methods**, which is
-        // `shortcuts.py`'s own finding about shortcuts: 2,250/hr for the
+        // `shortcuts`'s own finding about shortcuts: 2,250/hr for the
         // Underground Pass cage up to 37,500 for the Yanille Dungeon door,
         // against a Rogues' Castle chest at 271,626.
         p.roll_ticks_by_kind = {
@@ -1216,7 +1216,7 @@ const Lut<SkillProfile>& profiles() {
         // lockpick series that is 883 attempts an hour, so 4.08 seconds each.
         // The chance spent afterwards is still the plain one, because a
         // lockpick is an item this map may not hold - the same split
-        // `costing/pickpocket.py` makes between what a published figure is
+        // `costing/pickpocket` makes between what a published figure is
         // calibrated on and what an estimate here is allowed to assume.
         //
         // One parameter against one observation, like the 15.5 above, and the
@@ -1380,7 +1380,7 @@ const Lut<SkillProfile>& profiles() {
         //
         // **Doors were refused beside it and are not any more.** The argument
         // was that "you unlock a door once and it stays unlocked", which is
-        // not what disqualifies a method: `costing/shortcuts.py` prices an
+        // not what disqualifies a method: `costing/shortcuts` prices an
         // Agility shortcut, the same shape, at a stated eight ticks and
         // reports the honest low numbers. See `roll_ticks_by_kind`.
         p.refused_kinds = {{"Trap", "a hazard to avoid rather than an action that pays"}};
@@ -1392,7 +1392,7 @@ const Lut<SkillProfile>& profiles() {
           {"movario", "its own infobox states xp = 0, and the zero is the answer"},
           // **The only chart on their page is a knock-out chance, and the
           // node walk read it as a pickpocket one.** Both Pollnivneach
-          // bandits are blackjacked - see `costing/blackjack.py`, which
+          // bandits are blackjacked - see `costing/blackjack`, which
           // prices the method they are actually used for - and their *awake*
           // chance is one of the seven nothing charts. Left to this model
           // they came out at 202,488/hr apiece, three errors compounding:

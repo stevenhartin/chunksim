@@ -99,7 +99,7 @@ constexpr double kBossBankingFraction = 0.15;
 // to end.
 constexpr double kInventoryHealing = 300.0;
 // The export stores magic damage as a display percentage; the library wants
-// upstream's `magic_str`, in tenths of a percent. See the module docstring.
+// upstream's `magic_str`, in tenths of a percent. See the top of this file.
 constexpr double kMagicDamageScale = 10;
 // Specials assumed landed before the fight proper. Two is a realistic opener
 // on a full bar, not a maximum - a longer fight regenerates energy and lands
@@ -171,7 +171,7 @@ constexpr std::pair<int, const char*> kSpellTiers[] = {
 // The export carries charge state *in the name* - `Webweaver bow` and
 // `Webweaver bow (u)` are separate entries with **identical stats** - where
 // the library carries it as `Loadout.weapon_version`. Identical stats mean
-// `bis.py` picks between them on a tie, and it picked the uncharged one; the
+// `bis` picks between them on a tie, and it picked the uncharged one; the
 // library's special case then never fired, because its name list holds only
 // `Webweaver bow`. Translating the suffix into `weapon_version` is what makes
 // the two models agree, and it is only done when the charged form is
@@ -267,7 +267,7 @@ std::unordered_set<Sym> wilderness_monsters(const SourceIndex& index) {
 // The boosts, prayers, spell and defence draining this map can bring.
 //
 // `items` is `ChallengeResult.available_items` and `source_index` the
-// `SourceIndex` - the same pair `boosts.py` takes, and for the same reason:
+// `SourceIndex` - the same pair `boosts` takes, and for the same reason:
 // the narrower `SourceIndex.items` omits anything obtainable only by making
 // it, which silently loses boosts that are baked rather than dropped.
 Kit assemble_kit(const ChunkInfo& info, const SkillLevels& levels, const SourceTable& items, const SourceIndex& index) {
@@ -402,7 +402,7 @@ struct KillEstimate {
   }
   // How `monster` was reached from the requested name: `exact` when the
   // library indexed that name itself, `variant` when the name was ambiguous
-  // and the easiest version was chosen. Mirrors `heuristics.py`'s habit of
+  // and the easiest version was chosen. Mirrors `heuristics`'s habit of
   // recording how a join was made rather than only its result.
   Sym match() const { return intern(scripted ? "scripted" : exact ? "exact" : "variant"); }
 };
@@ -533,7 +533,7 @@ std::optional<Loadout> build_loadout(const ChunkInfo& info, const OMap<Sym>& pic
 // **Also builds `MELEE_SUBSTYLES`' three loadouts, when `picks` carries
 // them** - `Stab`/`Slash`/`Crush`, each ranked on its own attack bonus
 // rather than the best of the three. `derived.bis.picks` always has the
-// keys; every caller before `costing/moons.py` simply had nothing that
+// keys; every caller before `costing/moons` simply had nothing that
 // needed them, so this is silent for everyone else.
 Loadouts build_loadouts(const ChunkInfo& info, const OMap<Sym>& picks, const SkillLevels& levels, const Kit& kit = {}) {
   Loadouts found;
@@ -763,7 +763,7 @@ Kills kills_by_style(const Armoury& armoury, std::string_view name, const Candid
 // because `candidate_targets(index, "Alchemical Hydra", versions)` already
 // returns all four `#Serpentine`/`#Electric`/`#Fire`/`#Extinguished`
 // entries - every key a `Phase.target` could name, since every phase's
-// target shares the boss's own name prefix. **`costing/sire.py` is the
+// target shares the boss's own name prefix. **`costing/sire` is the
 // exception**: its lung phase is fought against `Respiratory system`, a
 // genuinely different monster with its own drop table, not an
 // `Abyssal Sire#...` key - `candidate_targets(index, "Abyssal Sire", ...)`
@@ -781,7 +781,7 @@ Kills kills_by_style(const Armoury& armoury, std::string_view name, const Candid
 //
 // **Calls `kills_by_style` directly, never `best_kill`.** A phase whose
 // `target` happens to equal the script's own `name` is not a hypothetical -
-// `costing/nightmare.py`'s one phase is priced against `"Phosani's
+// `costing/nightmare`'s one phase is priced against `"Phosani's
 // Nightmare"`, exactly the string `SCRIPTS` is keyed on - and `best_kill`
 // checks `SCRIPTS` before anything else. Calling back into it here would
 // recurse into this same function forever the day such a boss existed;
@@ -824,7 +824,7 @@ std::optional<KillEstimate> scripted_kill(const FightScript& script, const Armou
 // a style up front would price a fight nobody would choose to have.
 //
 // **A scripted boss is priced by its script first.** `SCRIPTS` names every
-// boss `costing/fightscripts.py` knows is not one damage race - the
+// boss `costing/fightscripts` knows is not one damage race - the
 // Alchemical Hydra swaps its whole stat block four times in a kill, and
 // "which version resolves fastest" is the wrong question to ask about it.
 // `_scripted_kill` reuses this same function per phase, on that phase's own
@@ -833,7 +833,7 @@ std::optional<KillEstimate> scripted_kill(const FightScript& script, const Armou
 // to be passed for a scripted boss: it is where each phase's own `Target` is
 // read from, and an empty or stale one is refused exactly as it is below.
 // **`index`, when given, is `_scripted_kill`'s fallback** for a phase whose
-// target is not merely a version of `name` - `costing/sire.py`'s lung
+// target is not merely a version of `name` - `costing/sire`'s lung
 // phase fights `Respiratory system`, a wholly different monster, so
 // `candidates` (scoped to `"Abyssal Sire"`'s own versions) never carries
 // it. Every real caller in this module already has a `MonsterIndex` in

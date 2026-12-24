@@ -1,5 +1,5 @@
 // Which items, objects, monsters, NPCs and shops the unlocked chunks make
-// available. Port of `derive/sources.py`, itself a port of upstream's
+// available. Port of `derive/sources`, itself a port of upstream's
 // `gatherChunksInfo` (worker.js).
 //
 // **Entity sources carry `kNoSym` where Python stores `True`.** A challenge

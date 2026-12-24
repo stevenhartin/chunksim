@@ -5,7 +5,7 @@
 // `Heuristics.kills_per_hour` fell back to `DEFAULT_KPH` and the item walk read
 // **twenty Zuk kills an hour** - the pet at 5.0 hours, when each kill is a
 // forty-to-sixty minute Inferno from wave 1 and a hundred of them is closer to
-// eighty hours. That is `costing/raids.py`'s defect exactly, one activity over,
+// eighty hours. That is `costing/raids`'s defect exactly, one activity over,
 // and it is fixed the same way: price the goal as the run it actually is.
 //
 // ### The two are the same schedule
@@ -75,7 +75,7 @@
 // ### Where the numbers come from, and which one is invented
 //
 // The schedule, the hitpoints, the split mechanics and the drop chances are all
-// published. The kill times are this project's own, from `costing/dps_bridge.py`
+// published. The kill times are this project's own, from `costing/dps_bridge`
 // against the map's own gear - which is the whole point, and why a poorly
 // equipped map should read hours where a well equipped one reads minutes.
 //
@@ -95,7 +95,7 @@
 // goals after the enrichment rather than fudge a multiplier here.
 //
 // **`run`/`answer` are the sequencer - a real per-map figure - and until
-// `costing/inputs.py`'s `_tzhaar_run_seconds` they had no caller at all.**
+// `costing/inputs`'s `_tzhaar_run_seconds` they had no caller at all.**
 // `instanced.kill_seconds` reached only the *function* `run_seconds` below,
 // whose own name this paragraph used to conflate with the sequencer's: it is
 // the flat band plus a hand override, nothing gear-sensitive, and every map
@@ -134,7 +134,7 @@ const Lut<double> kRunSeconds{{kInferno, kRunBand.find(intern(kInferno))->usual}
 const Lut<int> kWaves = {{kFightCaves, 63}, {kInferno, 69}};
 // What the **wave tables** give, as `osrs-dps` keys, with the two published
 // split mechanics folded in. Totals rather than a per-wave breakdown - see
-// the module docstring.
+// the top of this file.
 //
 // **Kept apart from `ZUK_ROOM` on purpose.** Folding Zuk's own spawns in here
 // put a 35th `Jal-Xil` among the wave counts and broke the one claim this
@@ -172,7 +172,7 @@ const Lut<Lut<int>> kWaveRoster = {
   }},
 };
 // Wave 69's own spawns, over and above the wave table. **A floor, not an
-// expectation** - see the module docstring: the `Jal-Xil`/`Jal-Zek` set
+// expectation** - see the top of this file: the `Jal-Xil`/`Jal-Zek` set
 // repeats on a 3:30 timer, so a slower map fights more of them, and how many
 // depends on the answer being computed.
 const Lut<int> kZukRoom = {
@@ -260,7 +260,7 @@ Sym variant_of_boss(std::string_view monster) {
 // **`RUN_SECONDS` is this project's own figure and nothing publishes a
 // better one**, which is precisely why it is overridable: `overrides` is
 // `Heuristics.run_seconds` - populated two ways now, not one.
-// `costing/inputs.py`'s `_tzhaar_run_seconds` writes a real per-map figure
+// `costing/inputs`'s `_tzhaar_run_seconds` writes a real per-map figure
 // from the sequencer (`run`) here first; the `runs` branch of
 // `heuristics/overrides.json` or a map's own file, a hand correction,
 // still wins over it (`priced_heuristics`' own merge order). A correction
@@ -275,7 +275,7 @@ double run_seconds(std::string_view variant, const OMap<double>& overrides) {
 // Seconds for **one** kill of a run's final boss, or `None`.
 //
 // **A task wanting a kill is not cheaper than a task wanting the drop.**
-// `costing/estimate.py` prices an ordinary kill goal at `1 / kills_per_hour`,
+// `costing/estimate` prices an ordinary kill goal at `1 / kills_per_hour`,
 // which is right for something you can walk up to and wrong by three orders
 // of magnitude for something guarded by sixty-eight waves: four Combat
 // Achievements naming `TzKal-Zuk` came out at **0.05 hours** between them.
@@ -287,7 +287,7 @@ double run_seconds(std::string_view variant, const OMap<double>& overrides) {
 // **Only the two final bosses are answered.** The rank-and-file are just as
 // unreachable without a run, but the cheapest way to reach one is to fight
 // up to its first wave - and the wave ordering is exactly what this module
-// does not carry (see the module docstring). Refusing them is
+// does not carry (see the top of this file). Refusing them is
 // `None`; they keep whatever the kill-rate layer left, and a map that
 // actually needs one should be the reason the ordering comes back.
 std::optional<double> kill_seconds(std::string_view monster, const OMap<double>& overrides) {

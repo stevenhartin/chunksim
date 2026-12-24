@@ -181,7 +181,7 @@ def test_both_apps_hand_the_pricer_the_same_pins(both_apps: Path) -> None:
 
 
 class TestRecipePricedFoldsWalkHeuristicsBack:
-    """**The bug this pins.** `_setup` (`costing/estimate.py`) derives
+    """**The bug this pins.** `_setup` (`costing/estimate`) derives
     Larran's and the brimstone chest's own opens-per-hour into a *local*
     `heuristics` its own `_Walk` closure captured directly - `recipe_priced`
     kept its own, pre-`_setup` copy for its return value, so a chest was
@@ -253,10 +253,10 @@ COLOSSEUM = {colosseum.FORTIS_COLOSSEUM}
 
 
 class TestRaidRunSeconds:
-    """`_raid_run_seconds` is what wires `costing/raids.py`'s own per-account
+    """`_raid_run_seconds` is what wires `costing/raids`'s own per-account
     models into `Heuristics.run_seconds` - see the function's own docstring
     on why a computed answer is a ceiling rather than a promise, and
-    `costing/theatre.py`'s on why the guide it floors against describes an
+    `costing/theatre`'s on why the guide it floors against describes an
     established raider rather than a chunk map."""
 
     def test_prices_all_three_raids(self) -> None:
@@ -338,7 +338,7 @@ class TestRaidRunSeconds:
 
 class TestTzhaarRunSeconds:
     """`_tzhaar_run_seconds` is `_raid_run_seconds`'s own twin for the wave
-    minigames - see `costing/tzhaar.py`'s corrected module docstring on the
+    minigames - see `costing/tzhaar`'s corrected module docstring on the
     claim about this wiring that stood unchecked until now."""
 
     def test_prices_what_bare_melee_can_clear(self) -> None:
@@ -378,9 +378,9 @@ class TestTzhaarRunSeconds:
 
 class TestColosseumRunSeconds:
     """`_colosseum_run_seconds` is `_tzhaar_run_seconds`'s own twin for the
-    Fortis Colosseum - see `costing/colosseum.py`'s docstring on the same
+    Fortis Colosseum - see `costing/colosseum`'s docstring on the same
     "150/hour default" shape this closes, one chest over from
-    `costing/brimstone.py`'s own fix."""
+    `costing/brimstone`'s own fix."""
 
     def test_prices_a_real_loadout(self) -> None:
         if not dps_bridge.AVAILABLE:

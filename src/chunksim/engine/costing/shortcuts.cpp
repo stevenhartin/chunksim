@@ -1,6 +1,6 @@
 // Agility shortcuts, priced from what one use pays and how often it works.
 //
-// **The sibling of `courses.py`, and the same argument.** A course is an
+// **The sibling of `courses`, and the same argument.** A course is an
 // obstacle count and a lap time; a shortcut is an experience and an attempt, and
 // in both cases the wiki publishes the parts rather than the rate. Nothing
 // anywhere states a shortcut's experience per hour, which is why this used to be
@@ -94,7 +94,7 @@ namespace {
 // `{task: why}` for a shortcut this project reads and then declines.
 //
 // **A hand table for the reason `remote/gathering.CHART_LABELS` is one**: the
-// fact behind each is measured (see the module docstring) but is decided in
+// fact behind each is measured (see the top of this file) but is decided in
 // `chunksim heuristics`, whose output cannot tell a zero-experience refusal
 // from a name that never joined. Two rows, both `Primary: true` upstream and
 // both awarding nothing on their own wiki page.

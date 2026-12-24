@@ -1,4 +1,4 @@
-"""Tests for `cli/app.py`: the parser, `main`'s exit codes and the provenance line.
+"""Tests for `cli/app`: the parser, `main`'s exit codes and the provenance line.
 
 `project`, `cached_map`, `simulatable` and `derived_entries` come from
 `conftest.py`, so the cache under test is a temporary one rather than the

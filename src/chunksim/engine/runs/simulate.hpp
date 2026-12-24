@@ -10,29 +10,29 @@
 //   (index.js:3345-3393). There is no neighbour concept yet, so region
 //   filtering only ever applies here - which is exactly why this pool lives in
 //   this module and the other one does not.
-// - **Neighbour roll**: the eligible-neighbour set, owned by `neighbours.py`.
+// - **Neighbour roll**: the eligible-neighbour set, owned by `neighbours`.
 //   Read its docstring for the port of `selectAllNeighborsCanvas`, the
 //   `sectionsLimits` gate and the canvas numbering. Region filters do *not*
 //   apply to it - `selectAllNeighborsCanvas` never references them.
 //
 // Both pools are picked from uniformly at random via a seeded `random.Random`,
 // over a *sorted* candidate list, so the same seed reproduces the same run
-// regardless of set/dict iteration order. The numbering `neighbours.py` computes
+// regardless of set/dict iteration order. The numbering `neighbours` computes
 // does not bias the pick: upstream picks uniformly over the selected key set
 // (index.js:3396-3398) and only reads the number back for the roll modal.
 //
 // Each roll's record is built via `unlock.delta_from` and never revisited by a
 // later roll - `bis_upgrades` included, so a later roll's improvement doesn't
-// get folded back into an earlier record. See `unlock.py` for why that is the
+// get folded back into an earlier record. See `unlock` for why that is the
 // agreed semantics rather than an approximation.
 //
-// Which of a run's derived states get cached is `derived_cache.py`'s call, not
+// Which of a run's derived states get cached is `derived_cache`'s call, not
 // this module's: `StateCache` is the seam, and this module only says whether a
 // state is the one it started from, passed through, or finished on.
 //
 // `simulated_payload` turns a finished ledger back into a *map payload*, so a
 // simulated future can be cached and read by every other subcommand (see
-// `cache.py`'s layout and `batch.py`'s driver). It is pure - it never mutates the
+// `cache.py`'s layout and `batch`'s driver). It is pure - it never mutates the
 // payload it is given - and it touches exactly four branches; its docstring says
 // why each one, including the two it deliberately deletes.
 //
@@ -54,8 +54,8 @@ struct CarryDiverged : std::runtime_error {
 };
 
 // One roll's result: the delta it produced, snapshotted at roll time
-// and never revisited by a later roll - see the module docstring's
-// attribution note (shared with `unlock.py`).
+// and never revisited by a later roll - see the top of this file's
+// attribution note (shared with `unlock`).
 struct UnlockRecord {
   int order = 0;
   UnlockDelta delta;
@@ -70,7 +70,7 @@ const Dict& simulated_payload(const Dict& base, const std::vector<UnlockRecord>&
 // The chunk ids eligible to be rolled next, sorted for determinism.
 //
 // Which pool applies is the roll's question, so the dispatch lives here;
-// the neighbour pool itself is `neighbours.py`'s. Pass `graph` to reuse one
+// the neighbour pool itself is `neighbours`'s. Pass `graph` to reuse one
 // across rolls.
 std::vector<Sym> roll_pool(const MapState& state, const Dict& unlocked, const Derived& current, const SectionGraph& graph);
 inline Sym choice(const std::vector<Sym>& pool, py::Random& random) {
@@ -137,7 +137,7 @@ struct SimulateOptions {
 //
 // `on_state` sees every state the run passes through, numbered from 0 for
 // the one it starts on. **It exists so a caller can measure a state without
-// this module learning how**: `batch.py` prices each one for the timeline,
+// this module learning how**: `batch` prices each one for the timeline,
 // which is free there because the derivation has already been paid for, and
 // would be a second a roll if the timeline were rebuilt afterwards. Nothing
 // here knows what an hour is, and nothing it does depends on the callback.
@@ -150,7 +150,7 @@ struct SimulateOptions {
 // resumed run would diverge from the unresumed one. Since `random.Random`
 // carries its own position and `getstate()` is picklable, the honest fix is
 // to let the caller own the generator: pass one in, snapshot it, hand the
-// snapshot to whoever continues. `runs/grind.py` is that caller.
+// snapshot to whoever continues. `runs/grind` is that caller.
 //
 // Owning it is the caller's whole responsibility, though: this advances the
 // generator it is given and never resets it, so passing one that has already

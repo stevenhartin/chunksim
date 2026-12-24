@@ -8,9 +8,9 @@
 //       materials = { { name = 'Fishing bait', quantity = 1 } },
 //       members = 'No', type = 'Bait' }
 //
-// `remote/farming.py` read that format first and this module is its parser lifted
+// `remote/farming` read that format first and this module is its parser lifted
 // out unchanged, because five more skills now want the same three lines. What
-// `farming.py` keeps is the part that is about *crops* - `plantXp`, the yield
+// `farming` keeps is the part that is about *crops* - `plantXp`, the yield
 // mechanic, which patch a thing goes in.
 //
 // **Brace matching rather than splitting on `name =`.** That is the measured part
@@ -21,12 +21,12 @@
 // came back empty.
 //
 // **`type` is the row's method family and is load-bearing here**, where
-// `farming.py` reads it as the patch. It is the wiki's own grouping - `Small net`,
+// `farming` reads it as the patch. It is the wiki's own grouping - `Small net`,
 // `Bait`, `Bird snare`, `Tracking`, `Pickpocket`, `Stalls`, `Regular` - and it is
-// what `costing/gathering.py` joins a roll interval to, so a fishing spot worked
+// what `costing/gathering` joins a roll interval to, so a fishing spot worked
 // with a net and one worked with a rod are not assumed to take the same time.
 //
-// Pure parsing; `remote/api.py` fetches, as it does for every other wiki page. The
+// Pure parsing; `remote/api` fetches, as it does for every other wiki page. The
 // module is fetched raw rather than rendered because it is a literal table with no
 // logic in it, and if that ever stops being true this returns nothing rather than
 // something plausible.
@@ -67,7 +67,7 @@ std::string page_of(std::string_view skill) { return "Module:Skill calc/" + std:
 
 // Each top-level `{...}` inside the returned table.
 //
-// See the module docstring on why this matches braces rather than splitting.
+// See the top of this file on why this matches braces rather than splitting.
 std::vector<std::string_view> entries(std::string_view text) {
   std::vector<std::string_view> out;
   int depth = 0;
@@ -154,7 +154,7 @@ Value CalcRow::as_dict(Arena& arena) const {
 //
 // `Module:Skill calc/Farming` is the table behind `Calculator:Farming`, and it is
 // plain Lua rather than a template, so it comes back whole from `action=raw`.
-// **`remote/skillcalc.py` reads that format** - it is one format across eleven
+// **`remote/skillcalc` reads that format** - it is one format across eleven
 // skills, and the brace matching it needs was measured here first:
 //
 //     { name = 'Ranarr weed', level = 32, xp = 30.5, plantXp = 27,
@@ -176,10 +176,10 @@ Value CalcRow::as_dict(Arena& arena) const {
 //   each pick has a chance to spare one. The wiki's `ChanceToSave` needs a
 //   per-crop `Chance1`/`Chance99` pair that **is not in this module and is not
 //   anywhere in the Module namespace** - it lives in the calculator's JavaScript.
-//   So `costing/farming.py` uses the calculator's own published assumed yields
+//   So `costing/farming` uses the calculator's own published assumed yields
 //   for those, and says so.
 //
-// Pure parsing; `remote/api.py` fetches. The Lua is read with a regex rather than
+// Pure parsing; `remote/api` fetches. The Lua is read with a regex rather than
 // an interpreter because the file is a literal table with no logic in it - and if
 // that ever stops being true the parse returns nothing rather than something
 // plausible, which `parse_crops` is written to make obvious.

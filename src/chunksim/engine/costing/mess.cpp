@@ -38,10 +38,10 @@
 //
 // ### Which figure is spent, and what that costs
 //
-// **The low end of the realistic band**, which is `costing/pyramid.py`'s rule
+// **The low end of the realistic band**, which is `costing/pyramid`'s rule
 // for a range the page itself hedges ("depending on Cooking level and
 // concentration levels"). The stated ceilings are recorded and not spent, for
-// `costing/sepulchre.py`'s reason: "with perfect clicks" is a claim about a
+// `costing/sepulchre`'s reason: "with perfect clicks" is a claim about a
 // human rather than a mechanic, and tick-perfect is not a rate.
 //
 // The cost is stated rather than hidden. The pizza reads **165,000/hr** where
@@ -62,7 +62,7 @@
 // `Heuristics.material_seconds_per_xp` is filled from the recipe corpus, and
 // these three fill nothing there because their inputs have no route - so a
 // `ComputedMethod` here carries no material charge, which is the right answer
-// rather than a lucky one. It is the same trap `costing/gotr.py` fell into from
+// rather than a lucky one. It is the same trap `costing/gotr` fell into from
 // the other direction: an activity that gathers what it consumes must carry no
 // material cost at all, and charging the essence twice cost Runecraft its whole
 // climb.
@@ -142,7 +142,7 @@ constexpr double kStewDropTrickPerHour = 94000.0;
 
 // `{"Cooking": (...)}` for whichever foods a map can reach.
 //
-// One band a food rather than a curve within one - see the module docstring
+// One band a food rather than a curve within one - see the top of this file
 // on why the page's own range cannot be located against level. The three
 // opening levels give the activity its curve, and `training_bands` takes the
 // running maximum over them.

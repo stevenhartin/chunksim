@@ -10,7 +10,7 @@
 //     modelled       this project computed it - a curve, a recipe, a counted mechanic
 //     pinned         a hand correction in `overrides.json`, which outranks all of it
 //     published      somebody's figure, joined by name
-//     guess          a number chosen so there is one (`costing/rumours.py`, `stated`)
+//     guess          a number chosen so there is one (`costing/rumours`, `stated`)
 //     unpriced       nothing reached it; the 1,000/hr floor is what estimate uses
 //     refused        nothing quoted it *on purpose*, and the row says whose call
 //     unreachable    *this map* cannot do it, which is ordinary
@@ -19,7 +19,7 @@
 // **`refused` is `unpriced` with a reason, and separating them is the point.**
 // Several models decline a method by name - Woodcutting's swaying tree is one
 // object worth one experience, an impling is a wandering spawn nothing publishes
-// a rate for, `costing/disclaimed.py` carries a page that disclaims itself. Each
+// a rate for, `costing/disclaimed` carries a page that disclaims itself. Each
 // of those refusals was made *so that* the method would not be quoted a number,
 // and every one of them then read as `unpriced` - the one word that means
 // "somebody should go and close this". The two are opposite claims and the
@@ -33,7 +33,7 @@
 // a refusal has no rate by construction, so it is checked last - and the day
 // somebody finds the missing mechanic, the model wins and the refusal goes quiet
 // without anything having to be edited. That is exactly what
-// `costing/disclaimed.py` promises about its own entry.
+// `costing/disclaimed` promises about its own entry.
 //
 // `guess` is separated from `modelled` because it is the one that should shrink
 // and the one a reader most needs warning about: it looks exactly like a rate
@@ -103,7 +103,7 @@ enum class Status : std::uint8_t { Uncompletable, Unreachable, OneOff, Refused, 
 //
 // `one-off` sits beside the two absent statuses rather than near `unpriced`
 // for the same reason they do: it is a statement about the *challenge*, not
-// about how well this project priced it. See `costing/oneoff.py`.
+// about how well this project priced it. See `costing/oneoff`.
 inline constexpr const char* kStatuses[] = {"uncompletable", "unreachable", "one-off", "refused", "unpriced",
                                             "guess",         "published",   "pinned",  "modelled"};
 // What `blocker_for` can say, and the order it tries them in - most specific
@@ -124,17 +124,17 @@ struct StatusOf {
 // **`reachable` is checked first and overrules everything**, including a
 // pin: no layer was asked about a challenge outside the derivation's `valid`
 // set, so whatever sits in `Heuristics.training` for it is a leftover rather
-// than a decision. See the module docstring for what reporting those as
+// than a decision. See the top of this file for what reporting those as
 // `published` was saying.
 //
 // **`one_off` is checked second**, ahead of every priced tier: a decoration
 // a map cannot reach is still first of all unreachable, but one it *can*
 // reach is exempt from being priced at all rather than priced badly. See
-// `costing/oneoff.py`.
+// `costing/oneoff`.
 //
 // **`refused` is checked last**, and only ever renames `unpriced`: a model
 // that declined to quote a number has not thereby claimed a number somebody
-// else computed is wrong. See the module docstring.
+// else computed is wrong. See the top of this file.
 Status status_of(std::string_view match, const StatusOf& in = {});
 
 // One primary training method and what priced it.

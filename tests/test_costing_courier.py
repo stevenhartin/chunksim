@@ -177,7 +177,7 @@ class TestTheBands:
         assert "Alpha to Gamma" in bands[1].method
 
     def test_every_band_is_a_guess(self) -> None:
-        """Two fitted constants, so `costing/tempoross.py`'s rule twice over."""
+        """Two fitted constants, so `costing/tempoross`'s rule twice over."""
         assert {b.match for b in _methods()["Sailing"]} == {GUESS}
 
     def test_every_band_lands_on_upstreams_own_challenge(self) -> None:

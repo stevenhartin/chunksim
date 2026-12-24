@@ -1,11 +1,11 @@
 // Run N simulations from one starting state and cache each as its own map.
 //
-// `simulate.py` rolls; `cache.py` writes; this module owns the bit in between -
+// `simulate` rolls; `cache.py` writes; this module owns the bit in between -
 // seed derivation, the process pool, and what each run leaves on disk. It is the
 // only module that spawns processes.
 //
 // **Why processes.** A roll costs one `pipeline.derive`, measured at ~0.76s on
-// the real export (2.7s before `challenges.py`'s gate hoists), and that is
+// the real export (2.7s before `challenges`'s gate hoists), and that is
 // essentially the whole cost of a run (the ~10MB chunkinfo parse is ~0.1s,
 // `unlock.delta_from` is free). The work is pure-Python and CPU-bound, so threads
 // would serialise on the GIL; a heatmap-sized batch (100 runs x 50 rolls) is well
@@ -301,7 +301,7 @@ struct SaveOptions {
 // since `maps list`, the picker and `read_batch` all read it. One writer is
 // how that is guaranteed rather than hoped for.
 //
-// Reuses `simulate.py`'s two pieces rather than growing its own: a one-entry
+// Reuses `simulate`'s two pieces rather than growing its own: a one-entry
 // ledger drives `simulated_payload` (which reads only `chunk_id` from a
 // record, plus whether there are any), and the run lands in the batch layout
 // so `--map`, `chunksim maps` and the clash suffix all work unchanged.

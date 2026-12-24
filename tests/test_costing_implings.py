@@ -1,4 +1,4 @@
-"""`costing/implings.py`: Puro-Puro as one method.
+"""`costing/implings`: Puro-Puro as one method.
 
 The arithmetic is a knapsack over an hour, so the tests are about the ordering
 and the two gates - the realm, and the level - rather than about the total,

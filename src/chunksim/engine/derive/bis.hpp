@@ -2,14 +2,14 @@
 //
 // Port of `calcBIS` (worker.js:5232-8381, ~3,150 lines) - upstream's runtime
 // synthesis of `BiS` challenges, which have no static definition anywhere in
-// `chunkinfo.json` (see `challenges.py`'s module docstring for why
+// `chunkinfo.json` (see `challenges`'s opening comment for why
 // `calc_challenges` never populates `valid['BiS']`).
 //
 // Per this project's semantics (agreed with the user, since BiS is inherently
 // non-monotonic - a later chunk can make a *better* item available for a slot
 // someone already filled): this module recomputes the best achievable item per
 // (style, slot) fresh from a given state, rather than accumulating task
-// history. `unlock.py`/`simulate.py` diff two `compute_bis` calls to report
+// history. `unlock`/`simulate` diff two `compute_bis` calls to report
 // which slots improved, kept separate from their monotonic `new_tasks` set.
 //
 // For each (style, slot) this maximizes a style-specific stat (the scoring
@@ -17,7 +17,7 @@
 // (present in the passed-in item index) and wearable - the "candidate gates"
 // section below: `_requirements_ok` for skill requirements, `_task_unlocks_ok`,
 // `_consumable_ok`, and `_source_reachable`, the same "don't require training a
-// skill just to wield its output" gate `challenges.py` applies to combat
+// skill just to wield its output" gate `challenges` applies to combat
 // `Items` requirements. Ties are first-seen-wins; it then resolves
 // 2H-vs-(1H+shield) and emits an "Obtain a/an X" task name/label per winner.
 //
@@ -42,13 +42,13 @@
 //   also splits *ammo* when the 1H and 2H launchers take different kinds. The
 //   weapon half of that rule is modelled (see `_finalize_slots`'s `dual`); the
 //   ammo half is not.
-// - Full `checkPrimaryMethod` (see `sources.py`'s
+// - Full `checkPrimaryMethod` (see `sources`'s
 //   `_slayer_skill_items_for` docstring). `slayerLocked` *is* honoured, as a cap
 //   on `max_skill['Slayer']` that `pipeline.slayer_capped_max_skill` applies
 //   before `_requirements_ok` ever sees the mapping - which is upstream's own
 //   `slayerLocked` clause at worker.js:5331. Skill-requirement gating here is
 //   `_has_any_valid` - "the skill has *a* valid challenge". Note this is
-//   **weaker than `challenges.py`'s own gate**, which stopped sharing it once
+//   **weaker than `challenges`'s own gate**, which stopped sharing it once
 //   `_check_primary_method` was ported: a skill that is untrainable but still
 //   holds valid `Level 1` challenges passes here and fails there, so an
 //   equipment candidate can be admitted whose `Items` requirement the same
@@ -75,7 +75,7 @@
 //   `SourceIndex.items`.** The narrow index omits anything obtainable only by
 //   *making* it - `Granite ring (i)` exists solely as an imbue challenge's
 //   `Output`. Feeding challenge outputs in moved 19 of 43 picks and took the
-//   oracle from 4/6 to 5/6. (`boosts.py` hit the identical trap.)
+//   oracle from 4/6 to 5/6. (`boosts` hit the identical trap.)
 // - **2H-vs-(1H+shield) scores both sides with the *weapon* formula**, the
 //   shield's offensive stats summed into the 1H side and the weapon's own
 //   `attack_speed` retained; ties go to 1H+shield. Scoring the shield with the
@@ -94,7 +94,7 @@
 // `chunkinfo.activeTasks.BiS` records upstream's own last-computed picks, and
 // `tests/test_bis.py`'s opt-in oracle test asserts **all six** of them
 // (including the Melee weapon `Abyssal whip`, reached via the
-// `skillItems.Slayer` route in `sources.py`). Every one of the six started out
+// `skillItems.Slayer` route in `sources`). Every one of the six started out
 // mismatched, and each mismatch turned out to be a distinct real bug - unported
 // area unlocks, challenge `Output` items not reaching BiS, unported
 // `skillItems`-via-`Output`, and unhonoured `backloggedSources`. Treat a

@@ -87,7 +87,7 @@ def test_the_subtraction_cannot_see_a_roll_of_a_chunk_already_held() -> None:
     Subtracting an already-held chunk leaves a set one smaller, so step 0 would
     quietly show one chunk too few. Catching it needs the base map, which is
     the very thing `replay` is built not to require - so the invariant lives in
-    `neighbours.py`, which never offers an unlocked chunk, and not here.
+    `neighbours`, which never offers an unlocked chunk, and not here.
     """
     assert starting_set({"100", "101"}, ["100"]) == frozenset({"101"})
 
@@ -320,7 +320,7 @@ def test_the_stamp_records_how_the_numbers_were_made_not_only_what_from() -> Non
     model - so a stamp of digests alone matches across them, and a reprice
     would overwrite one quantity with the other under a stamp that looked
     correct. That is the "two computations, one key, last writer wins" shape
-    `costing/inputs.py` was extracted to prevent, which `derived_cache` warns a
+    `costing/inputs` was extracted to prevent, which `derived_cache` warns a
     digest can never fix: a key separates inputs, never computations.
     """
     from chunksim.gui.timeline import FINAL_BASIS, PER_STEP_BASIS

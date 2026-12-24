@@ -4,7 +4,7 @@
 // Woodcutting, Hunter and Thieving are the same loop wearing different animations:
 // stand at a node, roll every so many ticks, sometimes get the thing, and lose
 // time when the node runs out. Three numbers decide the rate and
-// `remote/gathering.py` reads all three off the wiki, so this module is arithmetic
+// `remote/gathering` reads all three off the wiki, so this module is arithmetic
 // over a config file and nothing else:
 //
 //     xp/hr = experience * 3600 / (
@@ -12,13 +12,13 @@
 //         + bank_share
 //     )
 //
-// **What it replaces is a published figure, not a gap.** `remote/skill_tables.py`
+// **What it replaces is a published figure, not a gap.** `remote/skill_tables`
 // joins hourly rates off training guides, which is real data but somebody else's -
 // their level, their axe, their account - and it reaches only the methods somebody
 // wrote a guide about. A computed rate answers for *every* method the chart data
 // covers, at *this* map's level and with *this* map's best reachable tool, which
 // is the thing a published number structurally cannot do. That is why this layer
-// sits **above** the scrape where `costing/recipe_rates.py` sits below it: a recipe
+// sits **above** the scrape where `costing/recipe_rates` sits below it: a recipe
 // and a money-making guide answer different questions, but a success curve and a
 // guide answer the same one, and the curve knows whose account it is describing.
 //

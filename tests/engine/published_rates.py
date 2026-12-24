@@ -2,7 +2,7 @@
 comparison cannot give.
 
 **Why comparing a map's kph to a guide's is usually meaningless.**
-`costing/dps_overhead.py` already says this about the trash-mob rates it
+`costing/dps_overhead` already says this about the trash-mob rates it
 fits: "the wiki's rates assume near-max gear and this project's `ttk` comes
 from chunk-restricted BiS, so the two are not the same fight." That is worse
 for a single boss than for a trash mob, because the gap between a chunk map's
@@ -15,7 +15,7 @@ chunks any particular map has unlocked.
 ### Single bosses only, and this is a constraint on the caller, not a defect
 
 A guide's `kph` is a kill rate for **one monster fought alone**. `costing/
-raids.py` and `costing/tzhaar.py` price a *run* - a raid's rooms, an
+raids` and `costing/tzhaar` price a *run* - a raid's rooms, an
 Inferno's sixty-nine waves - and no guide states "kph" for either: the
 Theatre's guide states raids-per-hour for a trio, which is a different
 quantity divided by a different thing. Feeding a raid or a wave minigame's
@@ -33,7 +33,7 @@ bow]]` beside `[[Ranged armour]]` (not an item) and `[[Rada's blessing 3 or
 4]]` (a teleport, not gear). `gear_from_guide` keeps whatever resolves
 against `ChunkInfo.equipment`, which is the project's one static, map-free
 reference table for every item's stats - and drops the rest silently, the
-same "take what parses, let the rest go" posture `remote/wiki.py`'s own
+same "take what parses, let the rest go" posture `remote/wiki`'s own
 parsers take toward malformed wikitext.
 
 **Which style a guide is written for is read off its own `Skill=` levels**,
@@ -194,7 +194,7 @@ def oracle_ttk(
 
     **`target` is the name to price** - `dps_bridge.best_kill`'s ordinary
     resolution runs underneath, so a scripted boss (see
-    `costing/fightscripts.py`) is priced by its script here exactly as it
+    `costing/fightscripts`) is priced by its script here exactly as it
     would be for a real map, and an ordinary one by the plain damage race.
 
     Levels the guide does not state default to `1`, matching

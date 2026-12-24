@@ -10,7 +10,7 @@
 // the boss room") before the fight this project's own damage model prices even
 // starts. A model that only asked `dps_bridge` "how long does Crystalline
 // Hunllef take" and multiplied would be answering the same question
-// `costing/tzhaar.py`'s own docstring names for the Fight Caves: right about
+// `costing/tzhaar`'s own docstring names for the Fight Caves: right about
 // the fight, silent about everything that has to happen before it.
 //
 // ### `PREP_SECONDS` is this project's own figure, not the wiki's
@@ -24,7 +24,7 @@
 // stated as this project's own accepted estimate: **2-3 minutes for the
 // regular Gauntlet, 5-6 minutes for the Corrupted Gauntlet**, and the
 // midpoint of each band (150s, 330s) is what `plans()` spends. This is the
-// same shape `costing/tzhaar.py`'s `PER_WAVE_SECONDS` and `RUN_SECONDS` are -
+// same shape `costing/tzhaar`'s `PER_WAVE_SECONDS` and `RUN_SECONDS` are -
 // an invented number standing in because nothing published one - and every
 // rate this module produces is therefore a `GUESS` by the same rule.
 //
@@ -46,8 +46,8 @@
 // ### The chest, and why one module answers for both variants
 //
 // `Reward chest The Gauntlet loot*`'s own `Output` is `Reward Chest (The
-// Gauntlet)`, absent from `drops` entirely - the same gap `costing/raids.py`,
-// `costing/barrows.py`, `costing/colosseum.py` and `costing/moons.py` each
+// Gauntlet)`, absent from `drops` entirely - the same gap `costing/raids`,
+// `costing/barrows`, `costing/colosseum` and `costing/moons` each
 // close for their own chest. **There is only one `(The Gauntlet)`
 // collection-log category, not two** - the export gates `Crystal armour
 // seed`, `Crystal weapon seed`, `Enhanced crystal weapon seed` and `Youngllef`
@@ -70,7 +70,7 @@
 //
 // "After completing the Gauntlet once, players may try the Corrupted
 // Gauntlet" - a one-time prerequisite, exactly the shape
-// `costing/tzhaar.py`'s `INFERNO_ENTRY_COST` is for the Inferno's fire cape,
+// `costing/tzhaar`'s `INFERNO_ENTRY_COST` is for the Inferno's fire cape,
 // and priced the same way: one regular run, added once rather than per run.
 //
 // Pure: `FightPlan`/`PuzzlePlan` construction only, no `osrs_dps` import.
@@ -81,14 +81,14 @@ namespace chunksim::costing::gauntlet {
 namespace {
 
 // Upstream's own challenge for the chest's loot - one category, both
-// variants. See the module docstring.
+// variants. See the top of this file.
 constexpr const char* kLootTask = "Reward chest The Gauntlet loot*";
 // `{item: chance one completion gives it}`, per variant - `[[Reward Chest
 // (The Gauntlet)]]`'s own tertiary tables, matching the money-making
 // guides' `Output` fields exactly. `Gauntlet cape` is corrupted-only,
 // "awarded if the player does not already have" one - priced as guaranteed
 // here, matching every other guaranteed-once reward in this subpackage
-// (`costing/colosseum.py`'s quiver, `costing/tzhaar.py`'s capes).
+// (`costing/colosseum`'s quiver, `costing/tzhaar`'s capes).
 const Lut<Lut<double>> kUniqueChance = {
   {kRegular, {
       {"Crystal weapon seed", 1.0 / 120},
@@ -106,7 +106,7 @@ const Lut<Lut<double>> kUniqueChance = {
 };
 
 const Lut<const char*> kBoss = {{kRegular, kHunllef}, {kCorrupted, kCorruptedHunllef}};
-// This project's own estimate - see the module docstring on why the wiki's
+// This project's own estimate - see the top of this file on why the wiki's
 // 600s/450s timer caps are not it. Midpoints of "2-3 minutes" (regular) and
 // "5-6 minutes" (corrupted).
 const Lut<double> kPrepSeconds = {{kRegular, 150.0}, {kCorrupted, 330.0}};
@@ -166,7 +166,7 @@ double total_seconds(std::string_view variant, const OMap<double>& overrides) {
 // Seconds for **one** kill of `monster`, one of the two Hunllefs, or
 // `None`.
 //
-// A run's boss is the run - `costing/instanced.py`'s own reason for
+// A run's boss is the run - `costing/instanced`'s own reason for
 // existing - so this is `total_seconds` plus, for the Corrupted Hunllef,
 // one regular completion's published total, matching
 // `costing/tzhaar.kill_seconds`'s own shape for the Inferno's entry fee.

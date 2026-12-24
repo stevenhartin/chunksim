@@ -2118,7 +2118,7 @@ def test_a_manual_task_the_export_no_longer_defines_is_ignored() -> None:
 
 
 def test_a_manual_task_is_never_injected_for_bis() -> None:
-    """`BiS` has no static definitions at all - `bis.py` computes it - so
+    """`BiS` has no static definitions at all - `bis` computes it - so
     upstream skips the category here and so must this."""
     info = _chunk_info(challenges={"Extra": {"Obtain a thing": {}}})
 

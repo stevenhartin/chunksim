@@ -11,7 +11,7 @@ nothing under the gitignored `cache/` would.
 ## The layers
 
 ```
-defaults (heuristics.py) < computed (recipes) < scraped (cache/wiki_rates.json)
+defaults (heuristics) < computed (recipes) < scraped (cache/wiki_rates.json)
                          < modelled (gathering) < overrides.json
 ```
 
@@ -20,7 +20,7 @@ and a money-making guide measure different things — the guide assumes you boug
 the recipe charges you for mining it — so the guide keeps the method and `recipe_rates` only fills
 the 1,000/hr floor. A success curve and a training guide measure the *same* thing, and the curve is
 evaluated at your level with your best reachable axe where the guide is somebody else's account, so
-it wins. `costing/gathering.py`'s docstring is the authority.
+it wins. The comment `costing/gathering` opens with is the authority.
 
 The deepest value wins, key by key, so pinning one quest's hours does not
 erase the length recorded beside it. `chunksim heuristics` regenerates the middle
@@ -105,7 +105,7 @@ here, then edit the value.
 | `runs` | a raid or wave minigame | `{"Inferno": 3150}` — **seconds** for one completion |
 
 **`runs` is the section most worth an opinion**, because it is the only one where nothing was
-scraped. The wiki publishes no Inferno time and no Fight Caves time, so `costing/instanced.py`
+scraped. The wiki publishes no Inferno time and no Fight Caves time, so `costing/instanced`
 spends a figure this project chose: 52.5 minutes for the Inferno, 37.5 for the caves, and each
 raid's own money-making guide for the other three. Correct it and *everything* that spends a run
 moves at once — the pet, the cape, the boss kill — because they all come through one function.

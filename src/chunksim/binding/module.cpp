@@ -1,5 +1,5 @@
-// `chunksim._engine`: the C++ engine, for the GUI and for the tests that hold it to
-// the Python reference.
+// `chunksim._engine`: the C++ engine as the GUI imports it. The tests read most of
+// the engine through `tests/engine/`, and this where the binding is the subject.
 #ifdef _WIN32
 #include <windows.h>
 #else

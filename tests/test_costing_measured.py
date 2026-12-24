@@ -72,7 +72,7 @@ class TestAgainstTheShippedCorpus:
         """**Recorded rather than smoothed over.** `Damiana tea` is the same
         shape of action - a flavoured water heated into a tea - and states 3
         where this measures 4. The measurement wins because it is of *this*
-        action, and borrowing across pages is what `costing/yewtree.py` does
+        action, and borrowing across pages is what `costing/yewtree` does
         only where every sibling agrees; the gap is the first thing to look at
         if anyone re-times either."""
         damiana = [

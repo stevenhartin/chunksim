@@ -1,13 +1,13 @@
 // One of two places this project departs from "port only" (the other is
-// `object_links.py`): a small, hand-authored registry of quest-narrative
+// `object_links`): a small, hand-authored registry of quest-narrative
 // shortcuts upstream's own connectivity data cannot express, and the two
 // functions that fold each entry into the ordinary derivation.
 //
-// **Why this exists at all.** Building `runs/completion.py` (an end-to-end
+// **Why this exists at all.** Building `runs/completion` (an end-to-end
 // simulation of a maxed account playing the real random chunk-roll mechanism
 // from a fixed start) found that the export is genuinely, permanently
 // uncompletable without it - not a bug in this project's port, confirmed by
-// reading upstream's own real source directly. `neighbours.py`'s
+// reading upstream's own real source directly. `neighbours`'s
 // `eligible_neighbours` is a faithful port of `selectAllNeighborsCanvas`
 // (index.js:3035-3084), which does exactly three things per candidate:
 // grid-adjacency to something unlocked, F2P walkability, and a declared

@@ -2,12 +2,12 @@
 //
 // Five buckets - quests, boss drops, monster drops, activity unlocks and
 // skilling, the set `BUCKETS` names. Every number spent here comes from
-// `heuristics.py` and is a guess;
-// the only exact arithmetic is `experience.py`'s XP curve. Read both before
+// `heuristics` and is a guess;
+// the only exact arithmetic is `experience`'s XP curve. Read both before
 // quoting a total.
 //
 // **Scope is the active set, not everything valid.** One goal per skill
-// (`active_tasks.py`'s winner), the outstanding BiS picks, and the valid
+// (`active_tasks`'s winner), the outstanding BiS picks, and the valid
 // uncompleted Diary/Quest/Extra tasks - about a hundred things rather than the
 // ~2,700 valid ones. "How long to finish this chunk" is a question about what
 // you are actually working towards; the superseded tiers below each winner are
@@ -52,13 +52,13 @@
 // a clamp), and a Diary/CA cluster can hold both at once if two of its leaf
 // items happen to route through the same shop or recipe.
 //
-// **The item walk.** A task needs items; an item has routes (`search.py`'s
+// **The item walk.** A task needs items; an item has routes (`search`'s
 // `WorldIndex`, the whole-world index of all five); a route has a rate. The
 // cheapest route wins and its cost is `(1 / p) / kills_per_hour`. Rates come
 // from `drops`/`skillItems` and are parsed by `rates.parse_ratio`, falling back
 // to `Heuristics.rarity` for the ~1,200 entries the export words rather than
 // numbers (`Always`, `Common`, ...). Drop tables compose multiplicatively, the
-// same expansion `sources.py` does for the unlocked case.
+// same expansion `sources` does for the unlocked case.
 //
 // **Three gates stand between a drop and its price, and skipping any of them
 // prices a game nobody is playing.**
@@ -77,7 +77,7 @@
 //    does. `task_gated_monsters` reads them; `_task_hours` prices the wait. If
 //    no reachable master can assign it, the route has **no** price rather than
 //    a free one.
-// 3. *The master has to be reachable too.* That gate lives in `slayer.py`, and
+// 3. *The master has to be reachable too.* That gate lives in `slayer`, and
 //    its absence had this module quoting Duradel on a map holding none of him.
 //
 // **Superiors are the exception that proves the first gate.** A superior slayer
@@ -136,7 +136,7 @@
 // - *An item made from other items recurses*, and can cycle: A is the output of
 //   a challenge needing B, which needs A. Cycles are discarded by a visited
 //   set, and anything hitting either is reported `unpriced` rather than guessed
-//   at - the posture `challenges.py` takes with `unsupported`.
+//   at - the posture `challenges` takes with `unsupported`.
 // - *A task can want a kill rather than a drop.* Several diary tasks are of
 //   that shape - "kill an abyssal demon in the Slayer Tower" - with `Monsters`
 //   and no `Items`. They cost one kill, attributed to the monster, so the
@@ -180,7 +180,7 @@
 // tail of the chunk and the tail is where the time goes. The XP still to earn
 // is measured from the floor up, which is the whole point of the climb.
 //
-// `slayer.py` reads these numbers to decide what a master will offer, and that
+// `slayer` reads these numbers to decide what a master will offer, and that
 // is where they matter most: Vannaka's basilisks want Defence 20, which
 // `passiveSkill` could not confirm, so the task read as "never offered" - free -
 // instead of "offered and unreachable", which costs a 30-point skip.
@@ -333,7 +333,7 @@ struct SkillEstimate {
   // Defaulted so every existing constructor stays valid.
   std::int64_t floor_xp = 0, xp_from_quests = 0;
   // Calendar days this climb takes, where that is the real constraint
-  // rather than the hours. Farming only - see `costing/farming.py`.
+  // rather than the hours. Farming only - see `costing/farming`.
   double days = 0, xp_from_combat = 0;
   // The entries behind the climb, one per band that has one. See
   // `_skill_knobs`, which is where the three cases are decided.
@@ -423,7 +423,7 @@ struct EstimateResult {
   std::vector<const TaskEstimate*> in_bucket(std::string_view bucket) const;
 };
 
-// Estimate the outstanding active work. See the module docstring first.
+// Estimate the outstanding active work. See the top of this file first.
 EstimateResult estimate(const Reference& reference, const MapState& state, const Derived& derived,
                         const Heuristics& heuristics, const SkillLevels& level_overrides, bool with_recipes = true);
 

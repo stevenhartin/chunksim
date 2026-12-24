@@ -1,4 +1,4 @@
-"""Giant Mole's burrow mechanic - see `costing/giant_mole.py` for the
+"""Giant Mole's burrow mechanic - see `costing/giant_mole` for the
 citations behind each figure."""
 
 from __future__ import annotations

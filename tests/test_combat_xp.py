@@ -1,4 +1,4 @@
-"""Tests for `costing/combat_xp.py` and `remote/combat.py`.
+"""Tests for `costing/combat_xp` and `remote/combat`.
 
 The arithmetic is small and the constants are the wiki's, so these mostly pin
 the things that were easy to get wrong: Magic being 2 per damage rather than 4,
@@ -593,7 +593,7 @@ def test_the_leading_figure_is_the_manual_cast(line: str, ticks: float) -> None:
     """**The field is prose as often as not**, and in every one of those the
     first number is the manual cast - which is the one a player training the
     spell is making. An autocast is a combat cadence and belongs to
-    `costing/combat_xp.py`."""
+    `costing/combat_xp`."""
     assert parse_speed(line) == ticks
 
 
@@ -607,7 +607,7 @@ def test_a_page_stating_no_speed_is_untimed_rather_than_instant(line: str) -> No
 
 def test_the_kind_and_the_speed_travel_with_the_cost() -> None:
     """`type` is upstream's own classification of what a cast is aimed at, and
-    it is what `costing/spells.py` reads to tell a spell-on-item loop from a
+    it is what `costing/spells` reads to tell a spell-on-item loop from a
     teleport's animation."""
     rows = [
         {
@@ -631,7 +631,7 @@ def test_the_kind_and_the_speed_travel_with_the_cost() -> None:
 
 def test_no_pages_leaves_every_cost_untimed() -> None:
     """A supported way to run: the rune costs are what this fed before a rate
-    needed the duration, and `costing/spells.py` refuses an untimed spell."""
+    needed the duration, and `costing/spells` refuses an untimed spell."""
     rows = [
         {
             "page_name": "High Level Alchemy",

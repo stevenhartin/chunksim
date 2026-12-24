@@ -212,7 +212,7 @@ class TestTheGoalWalkSeam:
 
     def test_activity_for_names_the_earning_raid(self) -> None:
         """Every item `item_seconds()` prices traces back to one of the
-        three raids, matching `xeric.py`/`theatre.py`/`colosseum.py`'s own
+        three raids, matching `xeric`/`theatre`/`colosseum`'s own
         `activity_for` shape - see the module's docstring for why this was
         missing entirely until now, leaving every raid reward's `source`
         reading a bare `"raids"` with no knob."""

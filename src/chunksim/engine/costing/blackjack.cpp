@@ -3,7 +3,7 @@
 // **An ordinary pickpocket is a roll against a stun; a blackjacked one is not a
 // roll at all.** You knock the target unconscious and take their pocket *twice*
 // while they are down, so the success chart that matters is the **knockout**
-// chart and the pickpockets are free. `costing/pickpocket.py` prices the awake
+// chart and the pickpockets are free. `costing/pickpocket` prices the awake
 // method - the wiki's own `np/(10-8p)` over a pickpocket chance - and for these
 // three NPCs nobody does that: the Menaphite Thug read 104,422/hr awake against
 // a published **265,000** blackjacked, and the two Pollnivneach bandits were
@@ -53,7 +53,7 @@
 // include resupply time ... Lower levels scale down more to factor in that you
 // fail more often and likely make more mistakes". Practice is not a term this
 // model has, so the published column is carried as the **oracle** and the
-// mechanic is what is spent - `costing/barracuda.py`'s relationship, and
+// mechanic is what is spent - `costing/barracuda`'s relationship, and
 // `tests/test_costing_blackjack.py` pins both ends of the band.
 //
 // ### Two assumptions, both named
@@ -105,7 +105,7 @@ const std::vector<Target> kTargets = {
     return p;
   }(),
   // **The same chart, which is the assumption this module is least sure of**
-  // - see the module docstring. The page draws one `Knock-Out chance` for
+  // - see the top of this file. The page draws one `Knock-Out chance` for
   // both bandits and anchors it at 45.
   [] {
     Target p;

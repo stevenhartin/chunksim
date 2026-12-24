@@ -23,7 +23,7 @@ def test_the_statuses_are_ordered_least_actionable_first() -> None:
 
     `one-off` sits with the two absent statuses rather than near `unpriced`
     because it is a statement about the challenge, not about how well this
-    project priced it - see `costing/oneoff.py`. `refused` sits between them
+    project priced it - see `costing/oneoff`. `refused` sits between them
     for the same reason from the other side: it is an absence somebody chose.
     """
     assert coverage.STATUSES[0] == coverage.UNCOMPLETABLE
@@ -510,7 +510,7 @@ class TestARefusalIsNotAGap:
         assert coverage.status_of("", refused=True) == coverage.REFUSED
 
     def test_a_model_that_later_prices_it_wins_without_an_edit(self) -> None:
-        """The difference from `one-off`, and what `costing/disclaimed.py`
+        """The difference from `one-off`, and what `costing/disclaimed`
         promises about its own entry: a refusal says nothing about a rate
         somebody else computed, so it is checked *after* every priced tier."""
         assert coverage.status_of("modelled", refused=True) == "modelled"

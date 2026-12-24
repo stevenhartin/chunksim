@@ -181,7 +181,7 @@ def test_jobs_changes_where_a_grind_executes_and_nothing_else(root: Path) -> Non
     carries something a roll does not - a stopping decision made inside the
     run. A rule that had leaked into shared state would show up here as two
     arms disagreeing about where a run stopped, which is exactly the failure
-    `runs/__init__.py`'s "`--jobs` never changes a result" is a promise about.
+    `runs/__init__`'s "`--jobs` never changes a result" is a promise about.
     """
     serial = _grind(root, name="Serial", hours=-1.0, runs=4, jobs=1)
     parallel = _grind(root, name="Pool", hours=-1.0, runs=4, jobs=2)

@@ -1,7 +1,7 @@
 // Vorkath: a repeating freeze/acid cycle through one continuous fight, and
 // the wrong Vorkath without a script.
 //
-// **The version problem, same shape as `costing/duke_sucellus.py`'s.**
+// **The version problem, same shape as `costing/duke_sucellus`'s.**
 // `osrs_dps` carries `Vorkath#Dragon Slayer II` (460 hitpoints, the one-time
 // quest encounter) and `Vorkath#Post-quest` (750, the version fought on every
 // repeat kill) as separate, unranked alternatives - neither name matches
@@ -24,9 +24,9 @@
 // repeated windows off. `effective_seconds` instead derives a steady-state
 // average dps directly, over one full two-special cycle (freeze, then acid,
 // then repeat), and applies it as a multiplier - the same shape
-// `costing/giant_mole.py`'s and `costing/duke_sucellus.py`'s corrections
+// `costing/giant_mole`'s and `costing/duke_sucellus`'s corrections
 // are, chosen for the same reason: nothing here is a slice of health, so
-// nothing here belongs in `costing/fightscripts.py`.
+// nothing here belongs in `costing/fightscripts`.
 //
 // ### The two specials, and what is published against what is guessed
 //
@@ -52,7 +52,7 @@
 // hitpoints, compared against the plain `hp / base_dps` an unscripted kill
 // would read, is the multiplier `effective_seconds` applies - self
 // -consistently scaling with however fast the map's own gear kills normally,
-// the same way `costing/giant_mole.py`'s correction does.
+// the same way `costing/giant_mole`'s correction does.
 //
 // ### What stays unmodelled
 //
@@ -78,12 +78,12 @@ constexpr double kAttackSpeedSeconds = 3.0;
 constexpr int kAttacksBeforeSpecial = 6;
 // One special-triggering block's worth of ordinary combat.
 constexpr double kNormalSecondsPerBlock = kAttackSpeedSeconds * kAttacksBeforeSpecial;
-// Guessed - see the module docstring. Casting Crumble Undead on the
+// Guessed - see the top of this file. Casting Crumble Undead on the
 // Zombified Spawn and waiting for it to land.
 constexpr double kFreezeSeconds = 4.0;
 // Published: "a flat 50% damage reduction" during the acid special.
 constexpr double kAcidDpsFraction = 0.5;
-// Guessed - see the module docstring. The acid-pool/rapid-fire barrage's
+// Guessed - see the top of this file. The acid-pool/rapid-fire barrage's
 // own duration.
 constexpr double kAcidSeconds = 10.0;
 
@@ -92,11 +92,11 @@ constexpr double kAcidSeconds = 10.0;
 }  // namespace
 
 // The freeze/acid cycle is applied separately by `vorkath.effective_seconds`, not by this script -
-// see the module docstring on why it is not phase-shaped.
+// see the top of this file on why it is not phase-shaped.
 FightScript script() {
   return {kVorkath, {
       // The repeatable, post-quest Vorkath - not the 460-hitpoint one-time Dragon Slayer II quest
-      // fight, which shares the bare name ambiguously. See the module docstring.
+      // fight, which shares the bare name ambiguously. See the top of this file.
       {.target = "Vorkath#Post-quest", .hp_share = 1.0},
   }};
 }

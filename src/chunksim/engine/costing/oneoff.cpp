@@ -13,7 +13,7 @@
 //   a rate: the spell's own cast is instant beside the wait, so a figure
 //   computed from the cast would be a claim about the spell when the answer is
 //   a property of the drop table or the growth clock. That is the shape
-//   `costing/disclaimed.py` describes as "everything needed for a model is
+//   `costing/disclaimed` describes as "everything needed for a model is
 //   published except the one thing that matters".
 //
 //   **The five splitbark pieces are the same shape wearing a minigame's name.**
@@ -52,7 +52,7 @@
 //
 // - **An obstacle opened once and then permanently open.** The God Wars
 //   Dungeon rope descent is a `Tie-rope` at Agility 70 followed by a free
-//   `Climb-down` for ever, which is precisely what `costing/shortcuts.py`
+//   `Climb-down` for ever, which is precisely what `costing/shortcuts`
 //   assumes no shortcut is - see the entry's own note.
 //
 // **A method's rate is only meaningful if repeating it is the point.** Every
@@ -115,7 +115,7 @@
 namespace chunksim::costing::oneoff {
 
 // `{task: why}` for every challenge exempt from being priced, with the
-// sentence that settles it. See the module docstring for the reasoning and
+// sentence that settles it. See the top of this file for the reasoning and
 // for why this is a list rather than a rule.
 const OMap<const char*>& reasons() {
   static const gathering::Lut<const char*> held = {
@@ -230,7 +230,7 @@ const OMap<const char*>& reasons() {
     {"Make a ~|bone shortbow|~", "one spine, one weapon slot, and a second is a lamp"},
     {"Make a ~|bone staff|~", "one spine, one weapon slot, and a second is a lamp"},
     // **A door opened once stays open, which is the opposite of every other
-    // Agility obstacle.** `costing/shortcuts.py`'s whole argument is that a
+    // Agility obstacle.** `costing/shortcuts`'s whole argument is that a
     // shortcut is used again every time you pass, so eight ticks is a cadence;
     // the God Wars Dungeon rocks are not that. `Rock (God Wars Dungeon)` says
     // "a rope must be attached to each rock one time, requiring 70 Agility
@@ -276,7 +276,7 @@ const OMap<const char*>& reasons() {
     //
     // **Not the event's cadence**, which is what this looked like: the
     // feathers come from the Pheasant Control Forestry event, and
-    // `costing/forestry.py` already states 30 events an hour force-spawned, so
+    // `costing/forestry` already states 30 events an hour force-spawned, so
     // "nothing publishes how often" would simply be false. Nor is it rarity -
     // upstream puts the feather at `1/2` on the event's own table, a coin
     // flip. What settles it is that a costume piece is not a thing anybody
@@ -296,7 +296,7 @@ const OMap<const char*>& reasons() {
     //
     // (Upstream marks the bag and the tote *unmarked* while the wiki says
     // both are combined in. `*` is not reliable by itself - see the quest
-    // prizes in `costing/spells.py` - and the wiki is explicit here.)
+    // prizes in `costing/spells` - and the wiki is explicit here.)
     {"Craft a ~|gem sack|~", "one gem slot: the bag and tote are combined into it"},
   };
   return held;

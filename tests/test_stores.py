@@ -1,4 +1,4 @@
-"""Tests for `remote/stores.py`: what a shop charges, and in what.
+"""Tests for `remote/stores`: what a shop charges, and in what.
 
 The fixtures are trimmed from the live table, keeping the shapes that mattered:
 a currency that is not coins, a shop listing the same item twice, and a fee
@@ -127,7 +127,7 @@ def test_an_unparseable_stock_is_unknown_rather_than_unlimited_or_zero() -> None
     a string this module cannot read as a count, and reading it as `0` would
     refuse every route through it while reading it as free would ungate a
     line the wiki is actually describing as bottomless. `None` means
-    "unknown", which `costing/estimate.py` treats as unconstrained."""
+    "unknown", which `costing/estimate` treats as unconstrained."""
     parsed = parse_storelines(
         [
             {

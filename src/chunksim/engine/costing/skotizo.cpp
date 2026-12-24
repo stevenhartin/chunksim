@@ -39,7 +39,7 @@
 // answer. `totem_seconds` below tries every entry in `CANDIDATE_HITPOINTS`
 // against the map's own `KillSeconds` and keeps whichever gives the fastest
 // piece rate, the same "try every candidate, keep the fastest" shape
-// `dps_bridge.best_kill` uses across styles and `derive/bis.py` across gear.
+// `dps_bridge.best_kill` uses across styles and `derive/bis` across gear.
 //
 // **`CANDIDATE_HITPOINTS` is a curated subset, not the Catacombs' full
 // roster, and that is a stated scoping choice rather than an oversight.** The
@@ -85,9 +85,9 @@ namespace chunksim::costing::skotizo {
 namespace {
 
 // Pieces needed per totem - always exactly one of each, strictly
-// sequential. See the module docstring.
+// sequential. See the top of this file.
 constexpr int kPiecesNeeded = 3;
-// `{monster: hitpoints}` - see the module docstring on why these six and no
+// `{monster: hitpoints}` - see the top of this file on why these six and no
 // others. Hitpoints are the specific location-stated level, read off
 // `osrs_dps`'s own stat block for that exact key:
 //
@@ -125,7 +125,7 @@ double piece_chance(double hitpoints) { return 1.0 / (500.0 - hitpoints); }
 // One candidate's own `hp_share`-free arithmetic: `kill_seconds(name) /
 // piece_chance(hp)` is that candidate's expected seconds per piece, and
 // three pieces at the winning candidate's rate is `3x` that - see the
-// module docstring on why three sequential pieces need no
+// opening comment on why three sequential pieces need no
 // coupon-collector term.
 std::optional<double> totem_seconds(const KillSeconds& kill_seconds) {
   std::optional<double> best;

@@ -2,7 +2,7 @@
 //
 // **Why this needs a script.** `osrs_dps` indexes her as `Kalphite Queen#
 // Crawling` and `#Airborne`, both carrying the full `hitpoints=255` -
-// `costing/hydra.py`'s "one shared pool, several stat blocks" shape, since
+// `costing/hydra`'s "one shared pool, several stat blocks" shape, since
 // `[[Kalphite Queen]]` states outright: "Each form has 255 Hitpoints." Before
 // this module existed, `dps_bridge.best_kill`'s ordinary version resolution
 // would price whichever form dies faster as if it were the whole fight - the

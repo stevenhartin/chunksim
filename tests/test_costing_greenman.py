@@ -1,4 +1,4 @@
-"""`costing/greenman.py`: one blank cell in a two-recipe family."""
+"""`costing/greenman`: one blank cell in a two-recipe family."""
 
 from __future__ import annotations
 

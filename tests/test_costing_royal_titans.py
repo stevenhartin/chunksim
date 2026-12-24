@@ -1,5 +1,5 @@
 """The Royal Titans: two identical bosses, one shared encounter - see
-`costing/royal_titans.py` for the citations behind each figure."""
+`costing/royal_titans` for the citations behind each figure."""
 
 from __future__ import annotations
 

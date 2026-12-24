@@ -15,10 +15,10 @@
 //       .where('uses_skill','Herblore')
 //       .limit(5000).run()
 //
-// Pure parsing only; `remote/api.py` does the fetching, as it does for every other
+// Pure parsing only; `remote/api` does the fetching, as it does for every other
 // host. What is *done* with a recipe - how a tick cost and an ingredient walk
-// become an XP rate - belongs to `costing/`, the same way `wiki.py` parses a
-// money-making guide and `heuristics.py` decides what rate it implies.
+// become an XP rate - belongs to `costing/`, the same way `wiki` parses a
+// money-making guide and `heuristics` decides what rate it implies.
 //
 // Three shapes to know about, all measured against the live table:
 //

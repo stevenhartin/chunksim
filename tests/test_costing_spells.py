@@ -46,7 +46,7 @@ def test_every_timed_kind_is_priced() -> None:
 
     A **combat** cast is the base experience it pays whether or not it lands:
     a floor, correct for splashing and conservative for fighting, where the
-    damage half is `costing/combat_xp.py`'s. A **teleport** is its animation
+    damage half is `costing/combat_xp`'s. A **teleport** is its animation
     plus `TELEPORT_OVERHEAD_SECONDS` - it used to be refused on the
     since-disproved claim that you cannot cast it again from where you land."""
     found = spells.castable(_COSTS)
@@ -380,7 +380,7 @@ class TestAStatedCadence:
 
     def test_the_supply_bound_spells_are_not_here(self) -> None:
         """The other five the wiki leaves untimed belong to
-        `costing/oneoff.py`: their wait is a drop table's or a growth
+        `costing/oneoff`: their wait is a drop table's or a growth
         clock's, so a figure from the cast would answer the wrong question."""
         from engine.costing import oneoff
 

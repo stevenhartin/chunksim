@@ -58,7 +58,7 @@ const Lut<Lut<double>> kCandidateChance = {
       {"Cyclops (Ardougne Zoo)", 1.0 / 128.0},
   }},
 };
-// Four ticks - see the module docstring for why this mirrors, rather than
+// Four ticks - see the top of this file for why this mirrors, rather than
 // imports, `costing.estimate.DEFAULT_ACTION_SECONDS`.
 constexpr double kOpenSeconds = 4 * 0.6;
 

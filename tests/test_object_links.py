@@ -1,6 +1,6 @@
-"""`derive/object_links.py`'s own `object_link_candidates`, against a small
+"""`derive/object_links`'s own `object_link_candidates`, against a small
 hand-built `ChunkInfo`, plus a real-export check that the registered Bounty
-Hunter portal entry fires the way its own comment in `object_links.py`
+Hunter portal entry fires the way its own comment in `object_links`
 claims - in both directions, without a full chunkman rerun.
 
 **Why hand-built tests pass their own links rather than testing against the

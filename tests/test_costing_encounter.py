@@ -35,7 +35,7 @@ class TestBuildingARun:
 
     def test_one_unpriceable_fight_drops_the_whole_run(self) -> None:
         """**All or nothing.** A raid missing one room's duration is not a
-        raid that takes slightly less time - `costing/crane.py`'s refusal one
+        raid that takes slightly less time - `costing/crane`'s refusal one
         layer up, and the hole would otherwise be invisible."""
         assert encounter.build("r", [FightPlan("a", "nobody")], _seconds) is None
 

@@ -18,7 +18,7 @@
 //   valuables** from 18-19 houses per hour".
 //
 // Multiplied out that is 9.2 to 13.2 statuettes an hour and **46 to 66 Crafting
-// experience**. The low end is carried, which is `costing/pyramid.py`'s rule for
+// experience**. The low end is carried, which is `costing/pyramid`'s rule for
 // a range the page hedges.
 //
 // ### Two things it deliberately does not do
@@ -26,13 +26,13 @@
 // **No material cost.** The statuettes/hour figure already *is* an hour of the
 // minigame, so the thieving is inside the rate rather than beside it - charging
 // it again through `Heuristics.material_seconds_per_xp` would bill the same hour
-// twice, which is the trap `costing/gotr.py` fell into. That also means the
+// twice, which is the trap `costing/gotr` fell into. That also means the
 // number is the same under either reading: an hour of stealing valuables pays
 // its Thieving *and* about 46 Crafting, and the chip costs no time at all.
 //
 // **No item walk.** `estimate._route_hours`' certainty gate refuses a
 // non-`Always` table member by design and would leave this `unpriced` for ever;
-// the share is spent directly here instead, the way `costing/yields.py` spends a
+// the share is spent directly here instead, the way `costing/yields` spends a
 // weight tier rather than routing it.
 //
 // ### Worth stating even though it decides nothing
@@ -64,7 +64,7 @@ constexpr double kStatuettesPerValuable = 3.0 / 520.8;
 constexpr Ends kValuablesPerHour = {1600.0, 2300.0};
 // The level upstream gates the chip at - the minigame's Thieving 50 is
 // enforced by `GATE_TASK` being valid rather than compared here, which is
-// `costing/wintertodt.py`'s rule.
+// `costing/wintertodt`'s rule.
 constexpr int kOpensAt = 1;
 constexpr const char* kActivity = "blessed bone statuette";
 

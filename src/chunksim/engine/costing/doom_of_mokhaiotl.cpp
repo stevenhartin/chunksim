@@ -31,8 +31,8 @@
 // output rather than concurrent with normal attacking, so
 // `MECHANIC_SECONDS_PER_DELVE` folds all three into one guessed idle window
 // per level, at the order of magnitude the ~12-20s figures above imply -
-// **one invented number, the same shape `costing/hydra.py`'s `VENT_SECONDS`
-// and `costing/nightmare.py`'s totem/sleepwalker constants both are**, stated
+// **one invented number, the same shape `costing/hydra`'s `VENT_SECONDS`
+// and `costing/nightmare`'s totem/sleepwalker constants both are**, stated
 // here rather than split into three unfounded guesses that would only look
 // more precise than they are.
 //
@@ -53,7 +53,7 @@
 // in fact describes a single level's roll rather than a whole climb's, the
 // hours this produces for a unique are too high by roughly the ratio of rolls
 // per climb to one. **Stated rather than silently resolved**, the same
-// posture `costing/theatre.py` takes on its own guide-vs-model gap.
+// posture `costing/theatre` takes on its own guide-vs-model gap.
 //
 // Pure: no `osrs_dps` import - `costing/dps_bridge._scripted_kill` is what
 // turns this into a priced kill.

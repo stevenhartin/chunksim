@@ -1,4 +1,4 @@
-"""Tests for `cli/maps.py`: `chunksim maps list|rm|clean`.
+"""Tests for `cli/maps`: `chunksim maps list|rm|clean`.
 
 `project`, `cached_map`, `simulatable` and `derived_entries` come from
 `conftest.py`, so the cache under test is a temporary one rather than the

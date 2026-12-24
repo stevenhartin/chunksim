@@ -19,7 +19,7 @@
 // - A cast pays the **spell's base experience as well**, whether or not it hits.
 //   That is not a rounding term: Fire Surge is 50.5 xp a cast against roughly 24
 //   xp of damage, so two thirds of a Magic rate is the casting.
-// - Some monsters multiply all of it. `remote/combat.py` reads the percentage;
+// - Some monsters multiply all of it. `remote/combat` reads the percentage;
 //   361 monsters have a non-zero one and the rest are 1x.
 //
 // And damage per hour is `kills_per_hour * hitpoints`, both already here:
@@ -172,7 +172,7 @@ using Curve = std::function<std::map<int, double>(Sym monster, Sym style, Sym sk
 // does not import `dps_bridge` and stays exactly as usable without the
 // `dps` extra as it always has: an empty `styled` (no extra installed)
 // finds nothing for any skill and returns `{}`, and `combat_rates`'s flat
-// figure is all `costing/inputs.py` has to merge in, unchanged.
+// figure is all `costing/inputs` has to merge in, unchanged.
 //
 // Every band spends the same mechanics `combat_rates` uses for its own flat
 // figure - the same `per_damage` multiplier, the same Magic spell bonus -

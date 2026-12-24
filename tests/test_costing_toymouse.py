@@ -15,7 +15,7 @@ class TestTheChartReproducesJagexsOwnFigures:
     it.** Mod Ash: "Mouse: 24% - 98%.... Those figures are for level 1 and
     level 99; interpolate linearly between them." So this is the chart being
     checked against its source rather than this project being checked against
-    the chart - the shape `costing/wallsafe.py` has."""
+    the chart - the shape `costing/wallsafe` has."""
 
     def test_level_one_is_twenty_four_percent(self) -> None:
         assert tm.catch_chance(1) == pytest.approx(0.24, abs=0.005)
@@ -48,7 +48,7 @@ class TestThePayout:
 
 class TestTheOneInventedNumber:
     """**The whole denominator**, which is the opposite of
-    `costing/skullball.py` - there the published lap dominates and the guess
+    `costing/skullball` - there the published lap dominates and the guess
     moves the answer by a quarter, here the rate is directly proportional to
     it."""
 

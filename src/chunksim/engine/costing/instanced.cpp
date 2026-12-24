@@ -2,9 +2,9 @@
 // one costs.
 //
 // **Three layers had independently decided what a boss kill is worth, and two of
-// them were wrong.** `costing/combat_xp.py` knew a raid room is not a training
-// spot; `costing/estimate.py`'s item walk knew a raid drop is priced by the
-// raid; and `costing/estimate.py`'s *kill-goal* path knew neither, so four
+// them were wrong.** `costing/combat_xp` knew a raid room is not a training
+// spot; `costing/estimate`'s item walk knew a raid drop is priced by the
+// raid; and `costing/estimate`'s *kill-goal* path knew neither, so four
 // Grandmaster Combat Achievements naming `TzKal-Zuk` shared **0.05 hours**
 // between them at the fallback twenty kills an hour. Each layer asking its own
 // question the same way is how that happened, and this module is the single
@@ -21,7 +21,7 @@
 //
 // ### Places are resolved from the export, never listed by name
 //
-// This started as a frozenset of seven area names in `costing/combat_xp.py`, and
+// This started as a frozenset of seven area names in `costing/combat_xp`, and
 // that shape had a hole in it big enough to matter: **the export files the same
 // place under both a name and a numbered chunk**, and only the name was in the
 // set. Fourteen numbered chunks carry an instanced area's `Name` -
@@ -41,7 +41,7 @@
 // **Only a run's final boss is priced.** Killing one is completing the run, so
 // the two are the same sentence and the arithmetic is exact. The rank-and-file
 // are just as unreachable, but the cheapest way to reach one is to fight up to
-// wherever it first appears - a partial run - and neither `costing/tzhaar.py`
+// wherever it first appears - a partial run - and neither `costing/tzhaar`
 // nor the raid modules carry the wave or room *ordering* that would need. They
 // return `None`, and the day a map's goal actually needs one is the day the
 // ordering has to come back rather than the day a plausible number gets
@@ -81,7 +81,7 @@ const Lut<const char*> kFinalBoss{
 // arenas are: a lobby's monsters belong to the run you are about to start.
 // **`Fortis Colosseum Underground` is that same shape for the Colosseum** -
 // the eleven-wave roster and Sol Heredit have no chunk of their own at all,
-// matching the Theatre's own absence (see the module docstring), so the
+// matching the Theatre's own absence (see the top of this file), so the
 // lobby is the only chunk there is to name; `FINAL_BOSS` and
 // `DEFAULT_RUN_SECONDS` still key the run itself as `"Fortis Colosseum"`,
 // matching `costing/colosseum.FORTIS_COLOSSEUM` and every other activity
@@ -132,7 +132,7 @@ bool is_run_only(Sym place) {
 // every numbered square whose `Name` is one of them.
 //
 // **Resolved from the export rather than listed**, which is the whole point
-// - see the module docstring on the fourteen squares the name-only set
+// - see the top of this file on the fourteen squares the name-only set
 // missed.
 std::unordered_set<Sym> place_ids(const ChunkInfo& info) {
   std::unordered_set<Sym> found;
@@ -162,7 +162,7 @@ std::string knob_for(Sym place) { return std::string(kKnobBranch) + "/" + str(pl
 // How long one completion of `place` takes, correction applied.
 //
 // `overrides` is `Heuristics.run_seconds` - the `runs` branch. **The wave
-// minigames defer to `costing/tzhaar.py`** rather than being answered here,
+// minigames defer to `costing/tzhaar`** rather than being answered here,
 // so the entry-fee arithmetic has one owner.
 std::optional<double> run_seconds(Sym place, const OMap<double>& overrides) {
   if (in_tzhaar(str(place))) return tzhaar::run_seconds(str(place), overrides);
@@ -191,7 +191,7 @@ Sym place_of_boss(Sym monster) {
 //
 // A run's final boss costs one completion of that run. The Inferno's carries
 // a Fight Caves run as well, that being its published entry fee, and
-// `costing/tzhaar.py` owns that arithmetic rather than this module
+// `costing/tzhaar` owns that arithmetic rather than this module
 // duplicating it.
 //
 // `None` means "not a final boss", and callers should read it as *no opinion*

@@ -41,8 +41,8 @@
 // computing from it, so a page that stops saying so is a test failure and not a
 // silent number.
 //
-// Pure parsing only - `remote/api.py` does the fetching, as it does for every
-// other host, and `costing/prayer.py` decides what rate a bone implies.
+// Pure parsing only - `remote/api` does the fetching, as it does for every
+// other host, and `costing/prayer` decides what rate a bone implies.
 #include <algorithm>
 
 #include "model/pycompat.hpp"

@@ -1,4 +1,4 @@
-"""Tests for `cli/simulate.py`: rolls, runs, jobs and what lands in the cache.
+"""Tests for `cli/simulate`: rolls, runs, jobs and what lands in the cache.
 
 `project`, `cached_map`, `simulatable` and `derived_entries` come from
 `conftest.py`, so the cache under test is a temporary one rather than the

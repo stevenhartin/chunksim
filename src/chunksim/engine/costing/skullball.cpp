@@ -56,11 +56,11 @@
 // 1 tile before it reaches each target tile to redirect it while it is still
 // moving". Tile markers are a client plugin and mid-flight redirection is not
 // what the page presents as the route, so it is carried as the ceiling rather
-// than spent - `costing/coxchest.py`'s split between a figure recovered under a
+// than spent - `costing/coxchest`'s split between a figure recovered under a
 // tooled regime and one an estimate here may assume.
 //
 // **And the slow end of the band is what is priced**, which is
-// `costing/pyramid.py`'s rule for a hedged published range. 2:20 would read
+// `costing/pyramid`'s rule for a hedged published range. 2:20 would read
 // 16,364/hr before any reset at all.
 //
 // *(The two pages disagree about the ball: `Werewolf Skullball` says a tap moves
@@ -98,7 +98,7 @@ const Lap kPricedLap = kLaps.front();
 const double kLapSeconds = kPricedLap.slow;
 
 // "With more effort, times as fast as 1:45 can be achieved" - the ceiling,
-// recorded and not spent. See the module docstring.
+// recorded and not spent. See the top of this file.
 constexpr double kOptimalSeconds = 105.0;
 // Tiles from `End` to goal 1, off the wiki's own tile markers - region
 // (43, 8) to (35, 13), so `max(8, 5)`.
@@ -117,7 +117,7 @@ constexpr const char* kTask = "Play ~|Werewolf Skullball|~";
 // The level the export gates it at. The `Ring of Charos` and Creature of
 // Fenkenstrain are upstream's to enforce and it does - a challenge reaching
 // this module is one the derivation already called valid, which is
-// `costing/wintertodt.py`'s rule.
+// `costing/wintertodt`'s rule.
 constexpr int kOpensAt = 25;
 
 // What a lap of `seconds` pays, per the page's own decay rule.

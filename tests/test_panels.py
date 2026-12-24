@@ -509,7 +509,7 @@ def _replay_and_compare(
     derivation ports - re-deriving its sixth roll yields 71 new tasks against
     the 54 stored, `Chop ~|redwood logs|~` among them. Comparing against the
     stored ledger would therefore be a test of the cache's age. `delta_from`
-    here is the same call `simulate.py` makes.
+    here is the same call `simulate` makes.
 
     Five real defects came out of this check and all five are asserted by it.
     Two are about what a completion proves: it proves a level even when the

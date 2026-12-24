@@ -1,6 +1,6 @@
 // How fast a skill goes, and why.
 //
-// **The climb is walked in bands, not priced at one rate.** `estimate.py` used to
+// **The climb is walked in bands, not priced at one rate.** `estimate` used to
 // take the fastest method open at the player's *current* level and apply it to the
 // whole climb to 99; when nothing open at that level had a scraped rate the climb
 // was priced at `DEFAULT_XP_PER_HOUR`, which is how Herblore 1-99 came out at
@@ -8,9 +8,9 @@
 // train at one rate: they level into better methods, and the same climb walked
 // band by band is 100 hours.
 //
-// Split out of `estimate.py` because "how fast does this skill go" is a
+// Split out of `estimate` because "how fast does this skill go" is a
 // self-contained question that two other modules already wanted independently -
-// and because `estimate.py` was the largest module in `costing/`.
+// and because `estimate` was the largest module in `costing/`.
 //
 // Pure, and a pure function of `(Derived, ChunkInfo, Heuristics, skill, levels)`:
 // no disk, no network, no module-level mutable state. The one ordering subtlety is
@@ -43,7 +43,7 @@ struct TrainingOption {
   double material_xp_per_xp = 0;
   // Which rate source won this option, as `Rate.source` spells it. Carried
   // so a caller can prefer a *particular* method over a faster one -
-  // `estimate.py` does exactly that for Tithe Farm, which loses on hours
+  // `estimate` does exactly that for Tithe Farm, which loses on hours
   // and wins on calendar - and serialised so the GUI can tell a
   // `recipe_rates.RECIPE_SOURCE` row from every other kind: only those have
   // a real `Recipe` behind them for `training.trace_option` to walk.

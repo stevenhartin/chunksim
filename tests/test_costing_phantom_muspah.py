@@ -1,5 +1,5 @@
 """Phantom Muspah's damage-chunked alternation and shield phase - see
-`costing/phantom_muspah.py` for the citations behind each figure."""
+`costing/phantom_muspah` for the citations behind each figure."""
 
 from __future__ import annotations
 
@@ -152,6 +152,6 @@ class TestAgainstTheGuide:
         ratio = kph / guide.kph
         # Wide band: the guide switches gear mid-guide prose ("using magic
         # during the melee phases") which `oracle.py`'s single-style
-        # builder cannot represent, the same gap `costing/zulrah.py`'s own
+        # builder cannot represent, the same gap `costing/zulrah`'s own
         # docstring names.
         assert 0.1 < ratio < 3.0, f"ratio {ratio:.2f}"

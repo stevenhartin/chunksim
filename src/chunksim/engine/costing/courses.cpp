@@ -159,7 +159,7 @@ const std::vector<Course> kCourses = {
   }(),
   Course{"Access the ~|Falador Rooftop Course|~", 50, 586.0, 58.2},
   // **Both Colossal Wyrm courses were rebalanced on 12 August 2026** and the
-  // guide had not caught up - see the module docstring. "Players never fail
+  // guide had not caught up - see the top of this file. "Players never fail
   // obstacles on either course", so neither needs a failing band.
   [] {
     Course p;

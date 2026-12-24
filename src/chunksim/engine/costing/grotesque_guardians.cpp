@@ -5,8 +5,8 @@
 //
 // `osrs_dps` indexes this boss as `Dawn` and `Dusk#First form`/`Dusk#Second
 // form`, three keys, each carrying the *full* `hitpoints=450` for its own
-// monster - **not** the "one shared pool" shape `costing/hydra.py` and
-// `costing/zulrah.py` are. `[[Grotesque Guardians]]`: "The fight consists of
+// monster - **not** the "one shared pool" shape `costing/hydra` and
+// `costing/zulrah` are. `[[Grotesque Guardians]]`: "The fight consists of
 // four phases, of which the first and third phases require the player to
 // fight Dawn, and the second and final phases requiring the player to fight
 // Dusk... The second phase starts once Dawn's health reaches around 50%...
@@ -56,9 +56,9 @@
 // transition phase when Dawn flies away during the fight has been removed...")
 // also says the inbound one survived: "The transition when she flies back will
 // still occur." Nothing publishes how long it takes, so `TRANSITION_SECONDS`
-// below is this project's own figure, in the same shape `costing/hydra.py`'s
+// below is this project's own figure, in the same shape `costing/hydra`'s
 // `VENT_SECONDS` is - modelled as a zero-rate window
-// (`reduced_dps_fraction=0.0`), the same choice `costing/nightmare.py` makes
+// (`reduced_dps_fraction=0.0`), the same choice `costing/nightmare` makes
 // for its totem and sleepwalker downtime, since nothing publishes a *reduced*
 // rather than *zero* rate for it either. Every rate this module produces is a
 // `GUESS` because of it.
@@ -75,7 +75,7 @@
 namespace chunksim::costing::grotesque_guardians {
 namespace {
 
-// Guessed - see the module docstring. Dawn's flight back down before phase
+// Guessed - see the top of this file. Dawn's flight back down before phase
 // 3, the one phase transition the wiki still confirms happens.
 constexpr double kTransitionSeconds = 3.0;
 
@@ -90,7 +90,7 @@ constexpr double kTransitionSeconds = 3.0;
 FightScript script() {
   return {"Grotesque Guardians", {
       // Dawn (to ~50%): Flying, and 'cannot be targeted by non-halberd melee weapons' - Melee
-      // excluded outright rather than approximated. See the module docstring on Phase.styles.
+      // excluded outright rather than approximated. See the top of this file on Phase.styles.
       {.target = "Dawn", .hp_share = 0.5, .styles = only({Style::Magic, Style::Ranged})},
       // Dusk (to ~50%): 'Completely immune to magic and ranged damage' - only Melee is offered.
       {.target = "Dusk#First form", .hp_share = 0.5, .styles = only({Style::Melee})},

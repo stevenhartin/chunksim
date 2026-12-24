@@ -83,7 +83,7 @@ def test_magic_damage_is_scaled_to_tenths_of_a_percent() -> None:
 
 
 def test_two_handedness_comes_from_the_entry_not_the_pick_key() -> None:
-    """`bis.py` files every weapon under a `weapon` pick key.
+    """`bis` files every weapon under a `weapon` pick key.
 
     A 2H winner replaces the weapon *and* shield picks rather than appearing
     under a `2h` key, so reading the key would call the map's real
@@ -97,7 +97,7 @@ def test_two_handedness_comes_from_the_entry_not_the_pick_key() -> None:
 
 
 def test_melee_style_follows_the_weapon_not_the_pick() -> None:
-    """A whip is slash and a dragon dagger stab; `bis.py` says neither."""
+    """A whip is slash and a dragon dagger stab; `bis` says neither."""
     whip = dps_bridge.build_loadouts(
         _chunk_info(), {"Melee-weapon": "Abyssal whip"}, LEVELS
     )
@@ -286,9 +286,9 @@ def test_kills_by_style_reports_the_raid_scaled_hitpoints() -> None:
 
 class TestRaidModels:
     """`theatre_kill_seconds`, `chambers_kill_seconds_for` and
-    `tombs_stats_for` are the three builders `costing/raids.py`'s own
+    `tombs_stats_for` are the three builders `costing/raids`'s own
     per-account raid models were written for but, until now, never received
-    - see `costing/inputs.py`'s `_raid_run_seconds`. Real monster data
+    - see `costing/inputs`'s `_raid_run_seconds`. Real monster data
     throughout: duplicating the library's own raid-scaling arithmetic here
     would only be a second copy to keep in sync with `osrs_dps.core.scaling`.
     """
@@ -313,7 +313,7 @@ class TestRaidModels:
         assert lookup("Nothing at all") is None
 
     def test_theatre_scales_verzik_by_party_size(self) -> None:
-        """`RaidInputs.party_size` is what `apply_tob` reads - `theatre.py`'s
+        """`RaidInputs.party_size` is what `apply_tob` reads - `theatre`'s
         own docstring on why `attackers` dividing the kill time is only half
         the story: a five-player team also fights a *harder* Verzik than a
         trio would. **Normal mode floors party size at three** (`apply_tob`:
@@ -334,7 +334,7 @@ class TestRaidModels:
         assert five_seconds > trio_seconds
 
     def test_chambers_challenge_mode_is_the_same_monster_scaled_harder(self) -> None:
-        """"Every enemy but Olm has its stats and health raised" - `xeric.py`'s
+        """"Every enemy but Olm has its stats and health raised" - `xeric`'s
         own docstring, measured at exactly 1.5x health for Tekton - so
         Challenge Mode must come from `RaidInputs.challenge_mode` on one
         lookup, not a second library entry."""
@@ -372,8 +372,8 @@ class TestRaidModels:
 
 
 class TestTzhaarKillSeconds:
-    """`tzhaar_kill_seconds` is `costing/tzhaar.py`'s own missing half -
-    see `costing/inputs.py`'s `_tzhaar_run_seconds` and `tzhaar.py`'s own
+    """`tzhaar_kill_seconds` is `costing/tzhaar`'s own missing half -
+    see `costing/inputs`'s `_tzhaar_run_seconds` and `tzhaar`'s own
     corrected docstring on the claim that stood unchecked until now. Real
     monster data throughout, same reason as `TestRaidModels`."""
 
@@ -406,8 +406,8 @@ class TestTzhaarKillSeconds:
 
 
 class TestColosseumKillSeconds:
-    """`colosseum_kill_seconds` is `costing/colosseum.py`'s own missing half -
-    see `costing/inputs.py`'s `_colosseum_run_seconds` and
+    """`colosseum_kill_seconds` is `costing/colosseum`'s own missing half -
+    see `costing/inputs`'s `_colosseum_run_seconds` and
     `TestTzhaarKillSeconds`'s own twin, one module over."""
 
     def test_prices_the_whole_roster_and_sol_heredit(self) -> None:
@@ -447,7 +447,7 @@ def _defended_rat() -> Any:
 
 
 class TestCombatCurve:
-    """`combat_curve` is `costing/combat_xp.py`'s whole fix for a flat Attack
+    """`combat_curve` is `costing/combat_xp`'s whole fix for a flat Attack
     rate on Angry Bear: accuracy and max hit genuinely improve with level,
     and the estimate said otherwise. Real `osrs_dps` arithmetic throughout -
     the numbers are not asserted, since duplicating the library's formula
@@ -872,7 +872,7 @@ def test_wilderness_monsters_read_their_placements() -> None:
 
 
 def test_a_charged_wilderness_weapon_replaces_the_uncharged_pick() -> None:
-    """`bis.py` cannot tell them apart; the library only knows the charged name.
+    """`bis` cannot tell them apart; the library only knows the charged name.
 
     The two entries have identical stats, so the pick is a coin toss - and the
     uncharged one silently disables a +50% bonus, because the library's
@@ -1037,7 +1037,7 @@ def test_slayer_xp_per_kill_is_the_monsters_hitpoints() -> None:
 
 
 def test_a_task_with_no_measured_size_is_left_alone() -> None:
-    """A rate beside no size is half an answer; `slayer.py` still covers it."""
+    """A rate beside no size is half an answer; `slayer` still covers it."""
     from engine.costing.heuristics import Heuristics, SlayerTask
 
     info = _slayer_info(Banshees="Banshee")
@@ -1141,7 +1141,7 @@ def test_slayer_pricing_narrows_to_what_the_map_can_reach() -> None:
 
 
 def test_a_task_whose_monsters_are_all_unreachable_is_not_priced() -> None:
-    """`slayer.py` has already decided that is a skip, not a rate."""
+    """`slayer` has already decided that is a skip, not a rate."""
     from engine.costing.heuristics import Heuristics, SlayerTask
 
     info = ChunkInfo(
@@ -1358,7 +1358,7 @@ def test_library_version_reports_the_installed_extra() -> None:
 def test_enrich_prices_only_what_the_estimate_could_ask_about() -> None:
     """**753 monsters priced against 11 consulted, on the real map.**
 
-    Every `Heuristics.kills_per_hour` lookup in `estimate.py` is gated on
+    Every `Heuristics.kills_per_hour` lookup in `estimate` is gated on
     `reachable_providers`, so a rate for anything outside that set is computed
     and can never be spent - it was ~60% of a repricing's time. Restricting it
     left the answer identical to four decimal places (3969.1204h either way,
@@ -1635,7 +1635,7 @@ class TestScriptedBossesDoNotDisturbOrdinaryOnes:
 class TestGatedBossCorrection:
     """`_apply_gated_bosses` - Hespori's grow time and Skotizo's totem, both
     applied to a `Rate` `price_monsters` already computed rather than a
-    fresh simulation. See `costing/hespori.py` and `costing/skotizo.py`."""
+    fresh simulation. See `costing/hespori` and `costing/skotizo`."""
 
     @staticmethod
     def _rate(kph: float) -> Rate:
@@ -1741,7 +1741,7 @@ class TestGatedBossCorrection:
 
 
 class TestPhaseStylesRestriction:
-    """`Phase.styles` - added for `costing/grotesque_guardians.py`, where
+    """`Phase.styles` - added for `costing/grotesque_guardians`, where
     Dusk is immune to two of the three styles the ordinary search would
     otherwise happily price. Uses a synthetic single-phase `FightScript`
     rather than the real boss, so this pins `_scripted_kill`'s own filtering

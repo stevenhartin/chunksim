@@ -53,7 +53,7 @@ def test_a_weight_tier_costs_the_action_over_its_share() -> None:
 
 
 def test_a_pace_that_is_not_the_model_s_own_is_refused() -> None:
-    """`confirmed` and `computed` are what `barbarian.py`, `gotr.py` and every
+    """`confirmed` and `computed` are what `barbarian`, `gotr` and every
     minigame model use - trusting those was a reverted attempt."""
     assert _costs(match="confirmed") == {}
     assert _costs(match="default") == {}

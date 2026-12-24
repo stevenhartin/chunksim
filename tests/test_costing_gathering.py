@@ -1,4 +1,4 @@
-"""`costing/gathering.py`: the model, its refusals, and its two layerings.
+"""`costing/gathering`: the model, its refusals, and its two layerings.
 
 The success formula is checked against the wiki's **own worked examples** rather
 than against numbers taken from this implementation - that is the only check
@@ -2437,7 +2437,7 @@ class TestAFallibleChestIsRetriedNotWalkedAwayFrom:
     def test_what_is_spent_is_still_the_plain_curve(self) -> None:
         """A lockpick is an item this map may not hold, so the interval is
         calibrated on the geared figure and the chance is not - the same split
-        `costing/pickpocket.py` makes."""
+        `costing/pickpocket` makes."""
         assert self._rate(60).chance == pytest.approx(
             gathering.success_chance(60, *self.PLAIN)
         )
@@ -2518,7 +2518,7 @@ class TestARefusalCarriesItsOwnReason:
 class TestARefusalByKind:
     """A `Trap` is the one Thieving kind that pays nothing - six of its seven
     pages state `xp = 0`. Doors were refused beside it and are not any more:
-    `costing/shortcuts.py` prices an Agility shortcut, the same shape, at a
+    `costing/shortcuts` prices an Agility shortcut, the same shape, at a
     stated eight ticks."""
 
     def _tables(self) -> gathering.Tables:
@@ -2581,7 +2581,7 @@ class TestAZeroRestockIsARestock:
 
 class TestADoorIsAnObstacleAndIsPricedLikeOne:
     """**The refusal that was reversed, and why.** "You unlock a door once and
-    it stays unlocked" is not what disqualifies a method - `shortcuts.py`
+    it stays unlocked" is not what disqualifies a method - `shortcuts`
     prices an Agility shortcut, a thing in the way with an experience for
     getting past it, at a stated eight ticks and reports the honest low
     numbers. Measured over the wiki, not one of the 22 `Door`/`Trap`/

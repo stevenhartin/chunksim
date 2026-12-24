@@ -45,7 +45,7 @@
 namespace chunksim::costing::herblore {
 namespace {
 
-// Ticks one herb costs to clean, banking included. See the module docstring
+// Ticks one herb costs to clean, banking included. See the top of this file
 // for the eighteen this is 28 of.
 constexpr double kCleanTicks = 18.0 / 28.0;
 // The prefix upstream and the wiki both give an uncleaned herb.

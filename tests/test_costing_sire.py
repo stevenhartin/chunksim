@@ -1,5 +1,5 @@
 """The Abyssal Sire's `FightScript`, its wiring into `dps_bridge`, and the
-guide comparison - see `costing/sire.py` for the citations behind each
+guide comparison - see `costing/sire` for the citations behind each
 figure."""
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(
 
 
 class TestTheScript:
-    """The wiki's own published thresholds, pinned - see `costing/sire.py`
+    """The wiki's own published thresholds, pinned - see `costing/sire`
     for the citations behind each figure."""
 
     def test_the_lung_phase_kills_four_respiratory_systems(self) -> None:

@@ -190,7 +190,7 @@ void fill_defaulted(const std::vector<Unknown>& unknown, std::vector<TaskRate>& 
 struct Weights {
   double total = 0, unpriced = 0, offered = 0, skipped = 0;
 };
-// The time-weighted mean of `tasks` - see the module docstring.
+// The time-weighted mean of `tasks` - see the top of this file.
 MasterRate combine(Sym master, std::vector<TaskRate> tasks, const Weights& w, double points, double skip_cost,
                    bool reset_available) {
   MasterRate out;

@@ -1,7 +1,7 @@
 // Agility and Thieving rates, from the wiki's own tables.
 //
 // **The two skills `{{Recipe}}` cannot describe.** A rooftop course is not a
-// recipe and neither is a pickpocket, so `remote/recipes.py` returns nothing for
+// recipe and neither is a pickpocket, so `remote/recipes` returns nothing for
 // either - Agility and Thieving have zero rows in the wiki's `recipe` bucket, and
 // no money-making guide joins their method names. The result was `chunksim estimate`
 // pricing every one of them at the 1,000/hr floor: 2,142 hours for one Agility
@@ -23,7 +23,7 @@
 // row links its object (`[[Rocks (Corsair Cove)|Rocks]]`) and the export names
 // the same object in the challenge's `Objects`; stalls and pickpockets work the
 // same way through `Objects`/`NPCs`. So there is nothing to be fuzzy about and no
-// `contained` tier here - contrast `heuristics.py`, whose joins really do span two
+// `contained` tier here - contrast `heuristics`, whose joins really do span two
 // vocabularies.
 //
 // **The courses are the exception, and they are hand-mapped for a reason.** They
@@ -32,9 +32,9 @@
 // `Advanced Course` where the wiki has one page. A fuzzy tier would paper over
 // exactly that and then quietly mis-join something else; a 23-entry table of
 // aliases is checkable by reading it, which is the standard this project already
-// holds `heuristics.py`'s joins to.
+// holds `heuristics`'s joins to.
 //
-// Pure parsing only - `remote/api.py` does the fetching, as it does for every
+// Pure parsing only - `remote/api` does the fetching, as it does for every
 // other host, and `costing/` decides what rate a row implies.
 #include <algorithm>
 
@@ -119,13 +119,13 @@ RowList parse_courses(std::string_view text) {
 
 // `Stall/Thievable`: level, xp a steal, and the wiki's own max xp/hour.
 //
-// **`remote/gathering.py` reads the same page for the column beside this
+// **`remote/gathering` reads the same page for the column beside this
 // one.** This takes `Max XP/Hr`; that takes the `Respawn Time` the wiki
 // computed it from, because a restock time is a *floor* the model can put a
 // rolling time against and a maximum is not. They therefore agree exactly
 // wherever a stall is restock-bound, which is every stall the wiki tabulates
 // a rate for - an identity rather than a corroboration, and
-// `costing/gathering.py` says so where it matters.
+// `costing/gathering` says so where it matters.
 //
 // The last column is already `3600 / respawn * xp`, so the arithmetic is
 // upstream's rather than a second copy of it here.
@@ -178,7 +178,7 @@ RowList parse_pickpockets(std::string_view text) {
 // **Burning a log is not a `{{Recipe}}`**, so the recipe bucket has only
 // *pyre* logs and the skill was left with one rated method above level 75.
 // The plain table on the skill's own page has all of them - normal logs 40
-// xp at level 1, oak 60 at 15, willow 90 at 30 - and `costing/heuristics.py`
+// xp at level 1, oak 60 at 15, willow 90 at 30 - and `costing/heuristics`
 // turns that into a rate.
 //
 // Keyed by the **log**, which is what the export's `Burn ~|oak logs|~`
@@ -737,7 +737,7 @@ RowList parse_tithe(std::string_view text, std::string_view minigame) {
 // is one of four places that now do.
 //
 // **It is no longer what the estimator spends, and is kept for what it is
-// instead.** `costing/barracuda.py` prices all nine from each trial's own
+// instead.** `costing/barracuda` prices all nine from each trial's own
 // reward table and supersedes every row here, landing on the same figures to
 // the experience point - because what this parses is not an observation but a
 // sum somebody wrote down. So the rows keep being scraped and
@@ -835,7 +835,7 @@ RowList parse_cooking(std::string_view text) {
 // and soda ash from a charter-ship shop, melts them at a furnace, and the
 // export models exactly that as `Craft ~|molten glass|~`. Nothing extra is
 // needed for it - the challenge declares both inputs as consumed and
-// `stores.py` prices the shop, so `effective_xp_per_hour` charges the
+// `stores` prices the shop, so `effective_xp_per_hour` charges the
 // preparation against the blowing on its own.
 RowList parse_glassblowing(std::string_view text) {
   RowList out;
@@ -1100,7 +1100,7 @@ std::vector<std::string> pickpocket_pages(std::string_view text) {
 // **The plain series, which is `low1`/`high1`.** The others are the gloves of
 // silence, the Ardougne Diary and the Thieving cape - gear and a diary a
 // chunk map may not have, and the conservative reading is the player who has
-// none of them. `costing/pickpocket.py` says what that costs against the
+// none of them. `costing/pickpocket` says what that costs against the
 // published figures, which assume both.
 //
 // **Where a page carries two pickpocket charts the slower is taken** - the
@@ -1155,7 +1155,7 @@ std::map<std::string, PickpocketCurve> parse_pickpocket_curves(std::string_view 
 // the table's rows are an achievement diary's improved rate - Rellekka at
 // 16-19.5 with the hard Fremennik diary against 13-15.5 without, Ardougne's
 // elite row a flat 22 - and spending one would price an estimate on a
-// reward this world may not have earned, which is `costing/pickpocket.py`'s
+// reward this world may not have earned, which is `costing/pickpocket`'s
 // split between what a published figure is calibrated on and what may be
 // assumed here. Excluding them takes the answer from 19.5 to **18.1**, the
 // base Ardougne course, with Canifis' diary-free 18 just behind it.

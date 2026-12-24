@@ -1,4 +1,4 @@
-"""Tests for `derive/task_names.py`: the display form of a task name.
+"""Tests for `derive/task_names`: the display form of a task name.
 
 The raw `~|...|~` form is the key everywhere else, so these assert that
 stripping changes nothing but the punctuation.

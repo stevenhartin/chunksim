@@ -1,5 +1,5 @@
 """Grotesque Guardians' `FightScript`, its wiring into `dps_bridge`, and a
-hand sanity check against the real guide - see `costing/grotesque_guardians.py`
+hand sanity check against the real guide - see `costing/grotesque_guardians`
 for the citations behind each figure."""
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ pytestmark = pytest.mark.skipif(
 
 class TestTheScript:
     """The wiki's own published phase order and style restrictions, pinned -
-    see `costing/grotesque_guardians.py` for the citations."""
+    see `costing/grotesque_guardians` for the citations."""
 
     def test_the_four_phases_alternate_dawn_and_dusk(self) -> None:
         targets = [phase.target for phase in gg.SCRIPT.phases]
@@ -169,7 +169,7 @@ class TestAgainstTheGuide:
     """Parses the real 'Killing the Grotesque Guardians' guide, but stops
     short of a `kph` ratio assertion - `oracle.py`'s gear builder produces
     one style per guide, and this fight needs two at once. Matches the
-    precedent `costing/zulrah.py` already sets for the same reason.
+    precedent `costing/zulrah` already sets for the same reason.
 
     Uses hardcoded wikitext, matching every other guide-parsing test in this
     project: no network call here.
@@ -230,7 +230,7 @@ class TestAgainstTheGuide:
         for Dawn) against the real export's equipment table, and checks the
         result is the right order of magnitude next to the guide's `kph=24`
         rather than asserting a tight ratio band - matching
-        `costing/zulrah.py`'s own precedent for a boss its oracle harness
+        `costing/zulrah`'s own precedent for a boss its oracle harness
         cannot represent.
         """
         picks = {"Melee-weapon": "Abyssal whip", "Ranged-2h": "Toxic blowpipe"}

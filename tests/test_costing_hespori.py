@@ -1,4 +1,4 @@
-"""Hespori's 32-hour grow gate - see `costing/hespori.py` for the citations
+"""Hespori's 32-hour grow gate - see `costing/hespori` for the citations
 behind each figure."""
 
 from __future__ import annotations

@@ -8,8 +8,8 @@
 // - the sarcophagus every brother's crypt holds, and the only source of any
 // Barrows equipment at all - is entirely absent from `drops`.** Nothing prices
 // `[[Karil's coif]]` or any of the other twenty-three pieces without this
-// module, the same gap `costing/raids.py` closes for the three raids and
-// `costing/moons.py` for the Moons' chest.
+// module, the same gap `costing/raids` closes for the three raids and
+// `costing/moons` for the Moons' chest.
 //
 // ### No `FightScript` needed here
 //
@@ -31,7 +31,7 @@
 // crypts, killing enough trash (`Bloodworm`, `Crypt rat`/`spider`, `Giant
 // crypt rat`/`spider`, `Skeleton (Barrows)`) to build **reward potential**,
 // digging, and banking. `CRYPT_OVERHEAD_SECONDS` is this project's own figure
-// for that remainder, in the same shape `costing/theatre.py`'s
+// for that remainder, in the same shape `costing/theatre`'s
 // `BETWEEN_ROOMS_SECONDS` is: at an ordinary, unremarkable kill speed the six
 // brothers plus this overhead land at or above the published 300-second run
 // (`tests/test_costing_barrows.py`'s sanity check), which is the direction a
@@ -68,7 +68,7 @@ namespace {
 
 const std::vector<const char*> kBrothers{"Ahrim the Blighted", "Dharok the Wretched", "Guthan the Infested",
                                          "Karil the Tainted",  "Torag the Corrupted", "Verac the Defiled"};
-// Guessed - see the module docstring. Walking six crypts, clearing enough
+// Guessed - see the top of this file. Walking six crypts, clearing enough
 // trash for full reward potential, digging and banking - everything the
 // published 300-second run spends beyond the six brothers' own kill times.
 constexpr double kCryptOverheadSeconds = 200.0;

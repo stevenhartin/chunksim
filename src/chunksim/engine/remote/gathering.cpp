@@ -1,10 +1,10 @@
 // The numbers a gathering action is made of, from the wiki's own tables.
 //
 // **Gathering was the hole every other rate source left.** `{{Recipe}}` describes
-// nothing here - a fishing spot is not a recipe, so `remote/recipes.py` returns
+// nothing here - a fishing spot is not a recipe, so `remote/recipes` returns
 // zero rows for Fishing, Woodcutting and Mining - and the money-making guides
 // reach four of Woodcutting's fifty-three methods. What stood in was
-// `remote/skill_tables.py`, which reads *published hourly figures* off training
+// `remote/skill_tables`, which reads *published hourly figures* off training
 // guides: a real number, but somebody else's, quoted for their account at their
 // level with their axe, and unjoinable for any method nobody wrote a guide about.
 //
@@ -53,7 +53,7 @@
 // in `Objects`/`NPCs`: `Iron rocks`, `Willow tree`, `Fishing spot (cage,
 // harpoon)`, `Warrior (Thieving)`, `Black chinchompa (Hunter)`. So the join is
 // structural and there is no fuzzy tier here, the same standard
-// `remote/skill_tables.py` holds its four tables to.
+// `remote/skill_tables` holds its four tables to.
 //
 // **The two tool axes are different and the data says which is which.** A
 // `Willow tree` chart carries nine series, one per axe tier, because an axe
@@ -67,7 +67,7 @@
 // table renders inside `Stall` and lives at `Stall/Thievable`; fetching the
 // article returns `{{/Thievable}}` and nothing else. Read the subpage.
 //
-// Pure parsing. `remote/api.py` fetches, `costing/gathering.py` decides what a row
+// Pure parsing. `remote/api` fetches, `costing/gathering` decides what a row
 // implies, and the success *formula* lives there too - it is the game's own
 // arithmetic rather than anything read off a page.
 #include <algorithm>
@@ -241,7 +241,7 @@ std::optional<std::string> info_loop(std::string_view text, std::string_view nam
 // **`Thieving info` is asked what its own `time` means before it is
 // believed.** A `Stall` states a restock and a `Chest` its loot respawn; a
 // `Pickpocket` states the **stun timer**, which is not a wait between
-// actions at all but the price of failing one - `costing/pickpocket.py`
+// actions at all but the price of failing one - `costing/pickpocket`
 // already spends it, from `Stun (status)`. Sixty of the box's ninety-four
 // `time` fields are stuns, so reading the field without the gate would price
 // every pickpocketable NPC as a stall restocking every five seconds.
@@ -302,7 +302,7 @@ std::optional<std::pair<int, double>> skill_info(std::string_view text, std::str
 // defect rather than a gap: the H.A.M. Member read 65,571/hr at 99 off the
 // concussion curve against a true 49,950, and the Menaphite Thug **330,274**
 // off the knockout curve against 104,422 - a fake method that would have beaten
-// the Rogues' Castle chest on any map holding it. `costing/pickpocket.py`
+// the Rogues' Castle chest on any map holding it. `costing/pickpocket`
 // already knew: "a chart is matched by its own label, and three pages prove
 // why". Its own scrape does that and this one did not.
 //
@@ -506,7 +506,7 @@ std::map<std::string, Shares> spawn_tiers(std::string_view text) {
 //
 // Two rewrites before evaluating. The table's assumed level becomes the one
 // asked for; and a power is **expanded into repeated multiplication** rather
-// than translated, because `remote/wiki.py`'s evaluator deliberately allows
+// than translated, because `remote/wiki`'s evaluator deliberately allows
 // only the four operations and widening it for one table would widen it for
 // the whole scrape. The beehive's per-hive term is
 // `5.45*50 - 0.02*(50^2)` - the one power in the table, and read as Python's
@@ -745,14 +745,14 @@ std::vector<std::pair<std::string, Chart>> parse_labelled_success_charts(std::st
 // Read every page the gathering model is computed from.
 //
 // **Fetching is injected rather than imported**, the same shape
-// `costing/recipe_rates.py` takes its pricing callable: it keeps this module
-// pure, keeps every socket `remote/api.py`'s, and makes the whole sequence
+// `costing/recipe_rates` takes its pricing callable: it keeps this module
+// pure, keeps every socket `remote/api`'s, and makes the whole sequence
 // testable against a dict of fixtures rather than the live wiki.
 //
 // Four stages and about fifteen requests, since titles are batched. **Every
 // chart-bearing page is read, not just the ones this map needs** - the file
 // is checked in and shipped, so it has to answer for a map nobody has fetched
-// yet. Which of them a given export actually names is `costing/gathering.py`'s
+// yet. Which of them a given export actually names is `costing/gathering`'s
 // question and is asked long after this has run.
 GatheringTables build_tables(Arena& arena, const ListTransclusions& list_transclusions, const FetchPages& fetch_pages, const Progress& progress) {
   const auto say = [&](const std::string& step) {

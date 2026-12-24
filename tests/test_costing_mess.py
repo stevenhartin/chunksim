@@ -44,7 +44,7 @@ class TestTheTwoPublishedColumnsCheckEachOther:
 
 class TestWhichFigureIsSpent:
     def test_the_low_end_of_the_realistic_band(self) -> None:
-        """`costing/pyramid.py`'s rule for a range the page hedges -
+        """`costing/pyramid`'s rule for a range the page hedges -
         "depending on Cooking level and concentration levels"."""
         for food in mess.FOODS:
             assert food.xp_per_hour == food.realistic[0]
@@ -52,7 +52,7 @@ class TestWhichFigureIsSpent:
 
     def test_the_perfect_figure_is_recorded_and_not_spent(self) -> None:
         """"With perfect clicks" is a claim about a human rather than a
-        mechanic - `costing/sepulchre.py`'s "tick-perfect is not a rate"."""
+        mechanic - `costing/sepulchre`'s "tick-perfect is not a rate"."""
         for food in mess.FOODS:
             assert food.perfect > food.realistic[1]
             assert food.xp_per_hour < food.perfect

@@ -3,7 +3,7 @@
 // `MapState` bundles the per-map inputs that stay fixed across a single `chunksim`
 // invocation (the chunkinfo export, decoded rules/settings, manual overrides);
 // `derive` runs the pipeline for a given *set of unlocked chunk ids*, so
-// `unlock.py` and `simulate.py` can call it twice - once for the current
+// `unlock` and `simulate` can call it twice - once for the current
 // state, once for a candidate chunk added - without duplicating the
 // `unlocked_sections` -> `gather_chunks_info` -> `calc_challenges` -> `compute_bis` ->
 // `classify_tasks` wiring that `cli.py`'s `sections`/`sources`/`tasks` subcommands also share.
@@ -13,10 +13,10 @@
 // `UnlocksArea` challenge only becomes valid once its requirements are met, and
 // the area it unlocks adds *new sources* that can validate more challenges
 // (upstream re-runs `gatherChunksInfo` mid-`calcChallenges` for the same
-// reason). Keeping the loop here is what lets `sections.py`, `sources.py` and
-// `challenges.py` each stay one-directional and separately testable. The same
+// reason). Keeping the loop here is what lets `sections`, `sources` and
+// `challenges` each stay one-directional and separately testable. The same
 // loop feeds each pass's challenge validity back into `gather_chunks_info` as
-// `valid_tasks`, which `sources.py`'s `taskUnlocks` gating needs.
+// `valid_tasks`, which `sources`'s `taskUnlocks` gating needs.
 //
 // **`ConnectsSections` is the same circularity a section down.** A
 // `Nonskill` challenge can carry `ConnectsSections: true` - an Agility
@@ -35,9 +35,9 @@
 // memory of its own between calls.
 //
 // `load_map_state` decodes a raw cached-map payload into a `MapState` once,
-// including `passive_skill` for `bis.py`'s skill-requirement gate and
+// including `passive_skill` for `bis`'s skill-requirement gate and
 // `completed_challenges`/`manual_tasks`/`backlog`/`active_tasks` for
-// `active_tasks.py` and `bis.py`'s completed split.
+// `active_tasks` and `bis`'s completed split.
 //
 // `completed_challenges` **merges `checkedChallenges` into
 // `completedChallenges`**. Upstream keeps those apart only as a commit step:
@@ -56,7 +56,7 @@
 // of them are the `maxSkill` test written a second time, so
 // `slayer_capped_max_skill` folds it into `max_skill['Slayer']` once and every
 // module below inherits the gate unchanged - no new argument, no new branch in
-// `sources.py`, `challenges.py`, `bis.py` or `sections.py`, all four of which
+// `sources`, `challenges`, `bis` or `sections`, all four of which
 // already cap on that mapping. The eleventh site is the escape: reach a monster
 // that satisfies the blocked task and the lock lifts entirely
 // (`slayer_unblocked`). Neither cached map sets the branch, so **this changes no

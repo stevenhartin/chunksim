@@ -25,11 +25,11 @@
 // `Toy doll` (2.5 xp) and `Toy soldier` (0 xp) are the same `type = Clockwork
 // toy` and not one of them carries a duration. `CATCH_TICKS` is this module's
 // one invented number, and one invented factor makes the product invented
-// (`costing/tempoross.py`'s rule), so every band is `GUESS`.
+// (`costing/tempoross`'s rule), so every band is `GUESS`.
 //
 // ### Why the guess is safe here, which is the opposite argument to Skullball's
 //
-// `costing/skullball.py` guesses at a term that cannot move the answer far
+// `costing/skullball` guesses at a term that cannot move the answer far
 // because the published lap dominates. Here the invented term is the *whole*
 // denominator, so the rate is directly proportional to it - five ticks reads
 // 3,530/hr at level 99 and fifteen reads 1,177. What makes it safe instead is
@@ -64,7 +64,7 @@ namespace {
 constexpr const char* kSkill = "Agility";
 constexpr double kTicksPerHour = 6000.0;
 // What one successful catch pays. A failure pays nothing - see the 2013
-// change note in the module docstring.
+// change note in the top of this file.
 constexpr double kExperience = 3.0;
 // `{{Skilling success chart}}` on `Toy mouse`, which reproduces Mod Ash's own
 // "24% - 98%" for levels 1 and 99.
@@ -93,8 +93,8 @@ double xp_per_hour(int level, double ticks = kCatchTicks) {
 // `{"Agility": bands}` where a map can reach a toy mouse.
 //
 // Banded because the chance climbs fourfold across the climb while the cycle
-// does not - the same shape `costing/shortcuts.py` has, and the reason a
-// single figure would be the error `costing/training.py` was written to
+// does not - the same shape `costing/shortcuts` has, and the reason a
+// single figure would be the error `costing/training` was written to
 // remove.
 Methods methods(const Nested& valid) {
   Offers out;

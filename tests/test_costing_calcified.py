@@ -28,7 +28,7 @@ class TestItIsTheActionsRateNotTheSupplys:
     def test_the_headline_ignores_how_rare_a_deposit_is(self) -> None:
         """A deposit is a 1/75 roll off a successful mine, so 2,000/hr is a
         ceiling - and the machinery that charges the mining behind it already
-        exists (`yields.py` prices the deposit, `effective_xp_per_hour` spends
+        exists (`yields` prices the deposit, `effective_xp_per_hour` spends
         it). What this module adds is the numerator."""
         assert ca.xp_per_hour() == ca.EXPERIENCE * ca.TICKS_PER_HOUR / ca.TICKS
 

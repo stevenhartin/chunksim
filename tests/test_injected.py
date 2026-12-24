@@ -114,7 +114,7 @@ def test_the_quest_cape_stays_invalid_now_the_gate_is_real(
 
     **`QuestPointsNeeded` is a real, evaluated gate now** (see
     `Solver::gates_met` in `challenges.cpp`), not a refusal. The result is the same for the reason
-    `derive/injected.py`'s own docstring gives: `_total_quest_points` sums
+    `derive/injected`'s own docstring gives: `_total_quest_points` sums
     every `QuestPoints` in the whole export, and no real chunk map has
     valid quests summing to that - this map's own real total is well short
     of the export's `340`.

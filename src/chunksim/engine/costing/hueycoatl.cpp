@@ -17,7 +17,7 @@
 //   parts of the Hueycoatl's body that can be attacked, all of which must be
 //   defeated before the tail is forced to clear the way." The third
 //   `Phase` shape, one small target killed several times over, the same
-//   shape `costing/sire.py`'s lung phase and `costing/royal_titans.py`'s
+//   shape `costing/sire`'s lung phase and `costing/royal_titans`'s
 //   twin encounter both are.
 // - **Head, first half** (`hp_share=0.5` against `#Normal`) - "once players
 //   get her to half health, she will shield herself." An exact published
@@ -39,13 +39,13 @@
 // addition to having all missed hits rounded up to 1 damage." That is not a
 // defence stat `osrs_dps`'s ordinary combat formula can express - a flat cap
 // on every hit's damage, applied regardless of the attacker's own max hit,
-// plus a floor under every miss. `dps_bridge.py` has no path from a
+// plus a floor under every miss. `dps_bridge` has no path from a
 // `Loadout`/`Target` pair to "cap every hit at N" today, and building one for
 // this single mechanic was judged out of proportion to the rest of this
 // module - so the tail phase is priced by the ordinary uncapped formula, and
 // this is a **stated ceiling**: a real tail phase, especially for a small
 // team, takes longer than this prices it, exactly the caveat
-// `costing/fightscripts.py`'s own docstring asks a script to state rather
+// `costing/fightscripts`'s own docstring asks a script to state rather
 // than hide.
 //
 // ### The respawn, published exactly
@@ -60,8 +60,8 @@
 // tail's slam shockwave are avoidable per the wiki's own strategy sections
 // and are not costed, matching every other boss module in this subpackage.
 // The three-or-more-player brazier damage bonus is a team mechanic this
-// module does not model - see the module docstring's own note that this is
-// priced as a solo encounter, unlike `costing/nex.py`.
+// module does not model - see the top of this file's own note that this is
+// priced as a solo encounter, unlike `costing/nex`.
 //
 // Pure: no `osrs_dps` import - `costing/dps_bridge._scripted_kill` is what
 // turns this into a priced kill.
@@ -96,7 +96,7 @@ FightScript script() {
       // Tail (shield phase): A separate 300-hitpoint pool. **A stated ceiling, not an accurate
       // estimate** - the published damage cap (4, or 9 with crush as the highest attack bonus) is
       // not modelled, so a real tail phase runs longer than this prices it, especially for a small
-      // team. See the module docstring.
+      // team. See the top of this file.
       {.target = "The Hueycoatl#Tail", .hp_share = 1.0},
       // Head (second half): The remaining half, once the shield dissipates.
       {.target = "The Hueycoatl#Normal", .hp_share = 0.5},

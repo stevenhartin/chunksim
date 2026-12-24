@@ -74,7 +74,7 @@
 // ever wants them - `SOLO_PER_FIREMAKING_LEVEL` already holds the constants.
 //
 // **The level axis is Firemaking's, and the rate is flat in Construction** - the
-// same assignment `costing/barbarian.py` makes for Strength off Fishing. How much
+// same assignment `costing/barbarian` makes for Strength off Fishing. How much
 // Construction an hour of this pays depends on how fast the game goes, which is
 // Firemaking; the player's Construction level does not enter it, so there are no
 // bands and the method is open from level 1.
@@ -83,7 +83,7 @@
 // so.** `Repair braziers at ~|Wintertodt|~` carries `Level: 1` and asks for a
 // hammer, because upstream states the requirement on `Access the ~|Wintertodt|~`
 // instead. A rate written against the Construction row would offer the minigame
-// to a player who cannot enter it, which is exactly what `costing/gotr.py` found
+// to a player who cannot enter it, which is exactly what `costing/gotr` found
 // on the twelve `with guardian essence` runes.
 //
 // **So the gate is that access challenge rather than a level compared here**, and
@@ -108,8 +108,8 @@
 // ### The phoenix, and why it is a rate the export cannot answer
 //
 // `Wintertodt` is absent from `chunk_info.drops` entirely - the export has no
-// per-kill table for it at all, the same shape `costing/raids.py` and
-// `costing/barrows.py` each close for their own chests. `[[Phoenix]]`: "a pet
+// per-kill table for it at all, the same shape `costing/raids` and
+// `costing/barrows` each close for their own chests. `[[Phoenix]]`: "a pet
 // that can be received from looting the [[Reward Cart]], from which rewards
 // are obtained by subduing the Wintertodt with at least 500 points" -
 // `[[Reward Cart]]`'s own table states the mechanic precisely: "500 points =
@@ -169,7 +169,7 @@ constexpr int kOpensAt = 50;
 // Upstream's own "can this map enter the boss" challenge, and the one that
 // carries `Level: 50`. Gating on it rather than on a level comparison is what
 // keeps the export census - which infers no Firemaking level - from reading a
-// priced method as unpriced. See the module docstring.
+// priced method as unpriced. See the top of this file.
 constexpr const char* kAccessTask = "Access the ~|Wintertodt|~";
 // Experience an hour the **solo** regime pays, per point of *Firemaking*
 // level. One constant a column, fitted against the six published rows of
@@ -187,7 +187,7 @@ const Lut<const char*> kSoloTasks = {{"Construction", "Repair braziers at ~|Wint
 constexpr const char* kSoloMethod = "Wintertodt (solo)";
 // Published on `[[Reward Cart]]`'s own drop table - the phoenix is the
 // first roll in the cascade, so its own rarity is the effective one. See
-// the module docstring.
+// the top of this file.
 constexpr double kPhoenixChancePerRoll = 1.0 / 5000.0;
 // Published: "500 points = 2 rolls" - the world-hopped regime's own
 // 500-point game earns exactly this many.
@@ -249,7 +249,7 @@ Methods solo_methods(const Nested& valid, int firemaking) {
 }
 
 // `{"Phoenix": seconds}`, at the world-hopped regime's own
-// `GAMES_PER_HOUR` - see the module docstring on why that regime's own
+// `GAMES_PER_HOUR` - see the top of this file on why that regime's own
 // 500-point milestone is exactly the reward cart's own.
 OMap<double> item_seconds() {
   OMap<double> out;

@@ -1,4 +1,4 @@
-"""Tests for `costing/larran.py` - see its module docstring for the mechanic,
+"""Tests for `costing/larran` - see its module docstring for the mechanic,
 the wiki formula it ports and what it deliberately does not model."""
 
 from __future__ import annotations

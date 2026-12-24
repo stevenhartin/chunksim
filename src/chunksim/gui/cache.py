@@ -97,7 +97,7 @@ CHUNKINFO_BLOB_NAME = "chunkinfo"
 
 TASKS_MAP_BLOB_NAME = "tasks_map"
 
-#: The scraped half of the estimator's numbers - see `heuristics.py` for why
+#: The scraped half of the estimator's numbers - see `heuristics` for why
 #: the hand-edited half lives outside `cache/` instead.
 WIKI_RATES_BLOB_NAME = "wiki_rates"
 

@@ -376,11 +376,11 @@ before believing a total:
 - Slayer's rate is averaged over the tasks your master can assign *and* you can reach; the reported
   coverage says how much of the master's task list that was. A low figure means an optimistic number.
 
-That list is the short version, and it moves as the port advances. **Each module's docstring carries
-the precise, current statement of what it implements, what it approximates, and what it refuses to
-guess at** — `derive/challenges.py`, `derive/bis.py`, `derive/active_tasks.py`,
-`derive/other_tasks.py`, `derive/sources.py` and `runs/simulate.py` are the ones to read before
-trusting a number.
+That list is the short version, and it moves as the port advances. **Each module opens with a comment
+giving the precise, current statement of what it implements, what it approximates, and what it refuses
+to guess at** — `derive/challenges`, `derive/bis`, `derive/active_tasks`, `derive/other_tasks`,
+`derive/sources` and `runs/simulate`, under `src/chunksim/engine/`, are the ones to read before trusting
+a number.
 
 ## Requirements
 
@@ -388,6 +388,7 @@ trusting a number.
 - `pip`
 - To install from source: a C++23 compiler (GCC 14, Clang 18 or MSVC 2022, or later), zstd, libcurl and
   PCRE2 with their headers. CMake and Ninja are fetched if you have none.
+- To run the tests: GCC 16, which is the first with C++26 reflection. Its first build takes a few minutes.
 
 `chunksim` itself is a native program; there are no Python runtime dependencies.
 
@@ -424,7 +425,7 @@ make check           # build the C++, then mypy, then the whole suite
 Or the pieces:
 
 ```sh
-make engine          # build the C++: the program and the GUI's binding
+make engine          # build the C++: the program, the GUI's binding and the tests' view of the engine
 make test            # the suite, after a build
 mypy                 # strict type checking; run from the repo root
 .venv/bin/pytest     # whole test suite
@@ -454,8 +455,8 @@ skip, so a fresh clone stays green.
 The library is `src/chunksim/engine/`, in six parts: `model/` (what upstream's data is), `remote/` (the
 only outbound calls), `store/` (the only disk), `derive/` (the pure layer), `costing/` (derivation to
 hours) and `runs/` (a base state plus a sequence of rolls), with `cli2/` and `gui/` as the two apps on
-top. The Python packages of the same names are the reference it was ported from: they ship in nothing,
-and the tests hold the C++ to them. Tests are flat in `tests/` and named for what they cover.
+top. Tests are flat in `tests/`, named for what they cover, and written in Python: `tests/engine/` builds
+a second extension holding every function of the engine, private ones included, for them to import.
 
 See `CLAUDE.md` for the module-by-module architecture and the testing conventions in full.
 
@@ -527,7 +528,7 @@ maps are your own work and nothing can recompute them.
    game's 30 ports with the coordinates that place them, and all 163 bounties with the health of
    every sea monster. Those are what let `chunksim estimate` work out which sailing route your ports
    and your stretch of ocean make best, and which sea monster is worth hunting. See
-   `costing/courier.py` and `costing/bounty.py`.
+   `costing/courier` and `costing/bounty`.
 
    The second is what stops most training methods being priced at a flat 1,000 xp/hour: it brings
    back what one action of a method actually pays and how long it takes, for 4,043 recipes. It now

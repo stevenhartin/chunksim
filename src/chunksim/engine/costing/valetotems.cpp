@@ -54,14 +54,14 @@
 // so it wants the best tier its level allows. Construction's does not scale with
 // the log **at all**, so it wants the *cheapest*: oak, whatever the player's
 // Fletching level. That is why `rate_at` picks per skill rather than sharing one
-// answer, and it is the same shape as `costing/crane.py`'s two skills reading
+// answer, and it is the same shape as `costing/crane`'s two skills reading
 // different levels.
 //
 // **The Construction gate is the Fletching one.** Upstream gives its Construction
 // challenge `Level: 1`, because what actually gates the minigame is Fletching 20
 // and the miniquest - so a rate written against that level would offer it to a
-// player who cannot enter, which is `costing/gotr.py`'s lesson and
-// `costing/wintertodt.py`'s. The Fletching challenge's own validity is the gate,
+// player who cannot enter, which is `costing/gotr`'s lesson and
+// `costing/wintertodt`'s. The Fletching challenge's own validity is the gate,
 // and the Construction one additionally needs a house, which upstream states as
 // a `Player-owned house` chunk and the derivation already enforces.
 //
@@ -119,7 +119,7 @@ std::optional<double> seconds_per_totem(const Totem& totem, const Collect& colle
   return playing + *logs;
 }
 
-// `_affordable`, exported for `costing/valeoffering.py`.
+// `_affordable`, exported for `costing/valeoffering`.
 //
 // The offerings a totem leaves are decided by the totem, so pricing one
 // needs exactly the same "which tiers can this map build, and what does each
@@ -160,7 +160,7 @@ double construction_rate(int construction, int fletching, const Collect& collect
 // `{skill: bands}` for whichever of the two the map can reach.
 //
 // **Both gate on the Fletching challenge**, which is upstream's own "can this
-// map play the minigame" - see the module docstring on why its Construction
+// map play the minigame" - see the top of this file on why its Construction
 // twin's `Level: 1` is not one.
 Methods methods(const Nested& valid, const SkillLevels& levels, const Collect& collect) {
   Offers out;

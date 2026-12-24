@@ -53,7 +53,7 @@
 // considered and refused on the spread: at their own opening level those run from
 // **0.344** (an elf) to **0.707** (a man), a factor of two in chance and more than
 // that in rate, so a median is not evidence about any one of them. It is the same
-// call `costing/shortcuts.py` makes for the 37 shortcuts whose join nothing here
+// call `costing/shortcuts` makes for the 37 shortcuts whose join nothing here
 // can verify, and the cost is stated rather than hidden: the reference map loses
 // its cave-goblin band and the every-rollable-chunk map its Fremennik-citizen one,
 // both of which were quoting a number this module now has positive evidence is

@@ -7,7 +7,7 @@
 // module adds that on top, for the ~25 real skill categories only
 // (`DISPLAY_SKILLS` - Quest/Diary/Extra/Nonskill/BiS are structurally
 // flat lists with no tier progression, and BiS gets its own completed/active
-// split in `bis.py` instead, since its own argmax already discards lower-tier
+// split in `bis` instead, since its own argmax already discards lower-tier
 // candidates before a task is ever generated).
 //
 // `DISPLAY_SKILLS` is `challenges._SKILL_NAMES` **less `Combat`**. `Combat` is
@@ -75,7 +75,7 @@
 // is the honest answer and common on a maxed account.
 //
 // Scoped to *selection*: the ceiling is not fed back as an implied skill level
-// into `challenges.py`'s `Level` gate, which would change what is `valid` and
+// into `challenges`'s `Level` gate, which would change what is `valid` and
 // cascade well beyond this module.
 //
 // **A recorded completion is proof, whatever the export says now.** Two
@@ -95,7 +95,7 @@
 //   counting it settles the equal-level `Loot a ~|chest (Rogues' Castle)|~
 //   without the diary`, which was being proposed as the active task.
 //
-// Every level this module compares is a *boosted* level (`boosts.py`): the
+// Every level this module compares is a *boosted* level (`boosts`): the
 // ceiling uses `boosts.completed_ceiling`, each candidate `boosts.real_level`,
 // and `_is_eligible`'s `level == 1` test therefore fires on the boosted value
 // too, exactly as upstream's `realLevel === 1` does. That last one is not a
@@ -133,7 +133,7 @@
 // Task`/`Combat and Teleport Spells`/`Cleaning Herbs` rules. Upstream sets it
 // dynamically in `calcChallengesWork` and it is never present statically in the
 // export, so there is nothing to read - but it is display-only and so gates the
-// pick here rather than validity in `challenges.py`.
+// pick here rather than validity in `challenges`.
 //
 // **`activeTasks[skill]` is a real oracle for the computed `active` pick**
 // whenever the map carries one - only `BiS`/`Diary`/`Extra`/`Slayer` do on the

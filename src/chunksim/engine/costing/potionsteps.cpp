@@ -1,7 +1,7 @@
 // Two Herblore actions the wiki left untimed in families that publish the rest.
 //
 // Both are one cell blank on a page whose siblings are filled in -
-// `costing/gnomecooking.py`'s shape, and `costing/greenman.py`'s before it - and
+// `costing/gnomecooking`'s shape, and `costing/greenman`'s before it - and
 // neither is a guess about a mechanic. What separates them is how many siblings
 // speak, so they are stated apart rather than under one rule.
 //
@@ -58,7 +58,7 @@ namespace {
 
 constexpr const char* kSkill = "Herblore";
 // Ticks a barbarian potion mix costs. **The modal figure of 26 published
-// siblings** - see the module docstring on the two that say otherwise.
+// siblings** - see the top of this file on the two that say otherwise.
 constexpr int kMixTicks = 1;
 // The one mix the wiki leaves blank, spelled as the recipe spells it.
 constexpr const char* kUntimedMix = "Magic essence mix(2)";

@@ -7,7 +7,7 @@
 // four times) plus three combat keys - `#Phase 2`, `#Phase 3 (stage 1)`,
 // `#Phase 3 (stage 2)` - each carrying the *full* `hitpoints=425`, the same
 // "whole fight, priced as if only this stat block existed" shape
-// `costing/hydra.py` and `costing/zulrah.py` both use. `#Phase 1` does not
+// `costing/hydra` and `costing/zulrah` both use. `#Phase 1` does not
 // appear at all: the Sire's own health bar takes no damage during the lung
 // phase (`[[Abyssal Sire]]`: "In the first phase players must kill the Sire's
 // four respiratory systems... The Sire can be disoriented by... dealing 75
@@ -49,7 +49,7 @@
 //
 // **How long a transition actually takes is not published anywhere this
 // project found**, so `TRANSITION_SECONDS` is this project's own figure -
-// smaller than `costing/hydra.py`'s `VENT_SECONDS` because a walk to the
+// smaller than `costing/hydra`'s `VENT_SECONDS` because a walk to the
 // middle of the room or an instant teleport is quicker than luring across the
 // arena to a vent and back. Every rate this module produces is therefore a
 // `GUESS`, exactly as Hydra's is, however published the 50% figure and the
@@ -71,7 +71,7 @@
 namespace chunksim::costing::sire {
 namespace {
 
-// Guessed - see the module docstring. How long one phase-transition (a walk
+// Guessed - see the top of this file. How long one phase-transition (a walk
 // or a teleport) costs before full-rate damage resumes.
 constexpr double kTransitionSeconds = 3.0;
 // Published on the boss's own page: the reduction each transition applies.

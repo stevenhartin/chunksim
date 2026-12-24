@@ -1,4 +1,4 @@
-"""Vorkath's version fix and freeze/acid cycle - see `costing/vorkath.py`
+"""Vorkath's version fix and freeze/acid cycle - see `costing/vorkath`
 for the citations behind each figure."""
 
 from __future__ import annotations

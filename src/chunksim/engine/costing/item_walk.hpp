@@ -1,6 +1,6 @@
 // What an item costs in hours, by the cheapest route there is.
 //
-// Port of the walk in `costing/estimate.py`: `_item_hours`, `_settle`,
+// Port of the walk in `costing/estimate`: `_item_hours`, `_settle`,
 // `_best_route` and every route under them.
 //
 // **A fixpoint over a table, with no depth bound that prices anything.** A

@@ -34,7 +34,7 @@ constexpr double kCarrySlots = 27.0;
 // game imposes no delay, not that the action is free: a player still has to
 // click, and two distinct actions cannot resolve in one tick. So one tick is
 // the shortest cycle the game allows and this is a **ceiling** on the rate,
-// `costing/trawler.py`'s sense of the word.
+// `costing/trawler`'s sense of the word.
 //
 // **Checked against the only two published families that price a zero-tick
 // action**, by dividing their rate back out: `wiki:darts` implies exactly
@@ -45,8 +45,8 @@ constexpr double kCarrySlots = 27.0;
 // 0.12 seconds against material costs that are usually seconds.
 //
 // **A module that states a duration still wins**, because `ticks_for` asks
-// `stated_ticks` first: `costing/chisel.py` says a dark essence block really
-// is free on a run already being paid for, and `costing/herblore.py` counts
+// `stated_ticks` first: `costing/chisel` says a dark essence block really
+// is free on a run already being paid for, and `costing/herblore` counts
 // the bank trip a clean herb sits inside at 18/28 of a tick. Both of those
 // are about a *cycle* where this is about an action, and both are better
 // answers where they apply.

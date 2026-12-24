@@ -3,7 +3,7 @@
 // **The simplest of the three raids, which is why it is the one the sequencer was
 // built against.** There are no puzzles, no random layout and no point system -
 // just six bosses in the same order every time with a short walk between them -
-// so `costing/encounter.py` can be exercised on a real raid without its shape
+// so `costing/encounter` can be exercised on a real raid without its shape
 // having to guess at Chambers' randomness first.
 //
 // ### The rooms, and why the keys are a table
@@ -126,7 +126,7 @@ constexpr int kCapeCompletions = 2000;
 constexpr double kBetweenRoomsSeconds = 20.0;
 const int kRoomTransitions = static_cast<int>(kRooms.size());
 // Share of a raid spent dealing damage. **Invented**, and one number across
-// six rooms - see the module docstring. Two thirds is the shape of a raid
+// six rooms - see the top of this file. Two thirds is the shape of a raid
 // where the Bloat spends most of its room invulnerable, Sotetseg's maze is
 // walked rather than fought and Verzik's phases gate on her rather than on
 // the party.
@@ -148,7 +148,7 @@ std::vector<Plan> plans(std::string_view mode) {
 // `UPTIME` against every fight of `mode`.
 //
 // One number across six rooms because the evidence is a raid total - see the
-// module docstring. Returned per target so a room somebody measures can be
+// opening comment. Returned per target so a room somebody measures can be
 // given its own later without touching the others.
 Mechanics mechanics(std::string_view mode) {
   Mechanics found;

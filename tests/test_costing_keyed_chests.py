@@ -1,4 +1,4 @@
-"""Tests for `costing/keyed_chests.py` - see its module docstring for the
+"""Tests for `costing/keyed_chests` - see its module docstring for the
 mechanic and where `CANDIDATE_CHANCE`'s numbers come from."""
 
 from __future__ import annotations

@@ -34,7 +34,7 @@ class TestItFillsOnlyTheBlank:
 
     def test_a_stated_zero_is_not_a_published_figure(self) -> None:
         """`Recipe.timed`: `ticks = 0` is the wiki calling the action instant,
-        which is a different claim from timing it - see `remote/recipes.py`."""
+        which is a different claim from timing it - see `remote/recipes`."""
         assert gc.stated_ticks({"Cooking": (_recipe(gc.CRUNCHY_OUTPUT, 0.0),)}) == {
             gc.CRUNCHY_OUTPUT: gc.CRUNCHY_TICKS
         }
@@ -73,7 +73,7 @@ class TestAgainstTheShippedCorpus:
         assert gc.CRUNCHY_OUTPUT in untimed
 
     def test_the_family_is_four_and_no_wider(self) -> None:
-        """Named rather than ruled: `costing/chisel.py`'s reason. A rule over
+        """Named rather than ruled: `costing/chisel`'s reason. A rule over
         untimed Cooking recipes would reach far past these."""
         crunchies = {
             recipe.output

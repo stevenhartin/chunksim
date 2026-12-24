@@ -85,7 +85,7 @@ The modules, and what each owns:
   every failure by design; `/api/update/install` **verifies a checksum before
   executing anything** and refuses an asset that published none. `/api/grind`
   is `/api/simulate` through the same `run_batch` with a different body
-  (`runs/grind.py`); it refuses a cache that cannot price **before** starting
+  (`runs/grind`); it refuses a cache that cannot price **before** starting
   forty workers that would each fail identically, and `/api/timeline` refuses
   to reprice what `/api/grind` produced - the two price on different bases and
   neither is a refresh of the other.

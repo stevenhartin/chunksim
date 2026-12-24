@@ -1,4 +1,4 @@
-"""`model/rules.py` - upstream's seed rules, and why a blank map needs them.
+"""`model/rules` - upstream's seed rules, and why a blank map needs them.
 
 The shape assertions are cheap and run everywhere. The one that matters needs
 the real export, because the claim is about what a *derivation* does with an
@@ -39,7 +39,7 @@ def test_the_table_is_upstreams_and_is_all_off() -> None:
 
 
 def test_the_amounts_stay_strings() -> None:
-    """`model/rates.py` parses these, and its whole point is that `"1/0"` is
+    """`model/rates` parses these, and its whole point is that `"1/0"` is
     `inf` rather than a `ZeroDivisionError`. An int here would route a number
     around the parser that exists to handle it."""
     assert all(isinstance(DEFAULT_RULES[key], str) for key in (

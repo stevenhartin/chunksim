@@ -1,4 +1,4 @@
-"""Tests for `cli/io.py`: `fetch`, `show`, `chunkinfo` and `heuristics`.
+"""Tests for `cli/io`: `fetch`, `show`, `chunkinfo` and `heuristics`.
 
 `project`, `cached_map`, `simulatable` and `derived_entries` come from
 `conftest.py`, so the cache under test is a temporary one rather than the

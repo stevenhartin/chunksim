@@ -81,7 +81,7 @@
 // no chance at all, which is rooms 7 and 8 at Strength 1.
 //
 // There is no Strength *task* in the export for any of this, which is why it
-// reaches `costing/training.py` through `Heuristics.computed` the way combat and
+// reaches `costing/training` through `Heuristics.computed` the way combat and
 // Prayer do, rather than through a challenge.
 //
 // Pure: every level comes in as an argument.
@@ -146,7 +146,7 @@ constexpr double kTrapExperience = 10.0;
 // "The player will appear in the first room, and a timer of five minutes will
 // commence."
 constexpr double kGameSeconds = 300.0;
-// **The one fitted number in this module.** See the module docstring: fitted
+// **The one fitted number in this module.** See the top of this file: fitted
 // on rooms 6 and 7, which independently imply 35.4 and 34.7, and checked
 // against room 8.
 constexpr double kOverheadSeconds = 35.1;
@@ -176,7 +176,7 @@ int urns_in(int room) { return room == 3 ? 12 : 13; }
 
 // Thieving experience from one five-minute game at `level`.
 //
-// The timer is not modelled as a constraint - see the module docstring: the
+// The timer is not modelled as a constraint - see the top of this file: the
 // plan fits inside 300 seconds for any cadence up to about seven ticks, so
 // what one game holds is what the strategy names rather than what the clock
 // allows.
@@ -198,7 +198,7 @@ double thieving_per_game(int level) {
 // Strength experience from the sarcophagi of every room passed through.
 //
 // Not simultaneously achievable with `thieving_per_game` at full value - see
-// the module docstring. A sarcophagus always pays when it opens, so the
+// the top of this file. A sarcophagus always pays when it opens, so the
 // chance costs time rather than experience and does not appear here.
 double strength_per_game(int thieving_level, int strength_level) {
   std::vector<double> parts;

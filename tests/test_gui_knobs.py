@@ -261,7 +261,7 @@ class TestATrainingKnobDoesNotQuoteAFallback:
         assert knobs.effective(path, pinned) == 250000.0
 
     def test_the_model_really_does_price_that_knob(self) -> None:
-        """Why 1,000 was so wrong: `costing/wintertodt.py` stamps this exact
+        """Why 1,000 was so wrong: `costing/wintertodt` stamps this exact
         knob on a curve running to six figures."""
         from engine.costing import wintertodt
 

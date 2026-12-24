@@ -62,13 +62,13 @@
 //
 // ### The DPS model is the check, and it agrees within its own known bias
 //
-// Asked directly, `costing/dps_bridge.py` puts both titans at 600 hitpoints and
+// Asked directly, `costing/dps_bridge` puts both titans at 600 hitpoints and
 // 86.3 seconds each with the gear the every-rollable-chunk map reaches - so 172.6
 // seconds of fighting, 20.9 encounters an hour before overhead and 17.8 with one,
 // which is **258 to 303 pages an hour against the guide's 348**. That ratio of
 // 0.74-0.87 is the boss bias `dps_bridge` measures and documents on itself: "the
 // wiki assumes a maximum account with protection prayers and mid-fight style
-// switching, and this map fights with what `bis.py` could reach", landing bosses
+// switching, and this map fights with what `bis` could reach", landing bosses
 // at 0.71 overall. Two independent routes inside the documented gap is a check
 // rather than a coincidence.
 //
@@ -80,14 +80,14 @@
 //
 // ### A ceiling, because the conversion is not charged
 //
-// `costing/trawler.py`'s sense of the word: every term above is published, and
+// `costing/trawler`'s sense of the word: every term above is published, and
 // what sits on top is not. Nothing anywhere states how long `Reinvigorate` takes,
 // and nothing states whether a stack converts in one action or one page at a
 // time. Neither is charged, and neither is invented - which is defensible here
 // in a way it would not be for a bank-bound recipe, because **a desiccated page
 // is stackable**. A whole session's pages ride in one inventory slot and one trip
 // to the plinth serves all of them, so the walk amortises the way
-// `costing/chisel.py`'s dark essence block does rather than being a per-page cost
+// `costing/chisel`'s dark essence block does rather than being a per-page cost
 // somebody declined to count.
 //
 // For scale: at 348 pages an hour a page arrives every 10.3 seconds, so even a
@@ -133,7 +133,7 @@ constexpr double kPagesPerKill = 14.5;
 // one kill of the pair, one loot.
 constexpr double kKillsPerHour = 48.0;
 // The guides' own `*0.5` on every `Output`, being the duo the fight is built
-// for. It cancels against the kill rate - see the module docstring - so this
+// for. It cancels against the kill rate - see the top of this file - so this
 // is the factor that turns a duo's kills into one player's share rather than
 // an assumption about how anybody plays.
 constexpr double kContribution = 0.5;

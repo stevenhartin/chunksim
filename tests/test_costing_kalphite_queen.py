@@ -1,4 +1,4 @@
-"""The Kalphite Queen's two forms - see `costing/kalphite_queen.py` for the
+"""The Kalphite Queen's two forms - see `costing/kalphite_queen` for the
 citations behind each figure."""
 
 from __future__ import annotations
@@ -125,5 +125,5 @@ class TestAgainstTheGuide:
         ratio = kph / guide.kph
         # Wide band: the guide's `Item=` field names two weapon choices in
         # prose rather than a full loadout, matching the same gap
-        # `costing/hydra.py`'s own oracle test measures and documents.
+        # `costing/hydra`'s own oracle test measures and documents.
         assert 0.1 < ratio < 3.0, f"ratio {ratio:.2f}"

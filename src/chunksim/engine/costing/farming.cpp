@@ -29,7 +29,7 @@
 // source). They are absent from the schedule rather than set to zero, so adding
 // one back is a line in the overrides file rather than a code change.
 //
-// The crop data is `remote/farming.py`'s. `xp` there is per *item* and `plantXp`
+// The crop data is `remote/farming`'s. `xp` there is per *item* and `plantXp`
 // is once, so a harvest pays `plant + xp * yield` - and yield is one for a tree,
 // which is checked once, against several for a herb or an allotment.
 #include "costing/activities.hpp"
@@ -38,7 +38,7 @@
 namespace chunksim::costing::farming {
 namespace {
 
-// Harvests a day, by schedule key. See the module docstring: stated figures,
+// Harvests a day, by schedule key. See the top of this file: stated figures,
 // and the model rather than an input to it.
 const Lut<double> kDefaultHarvestsPerDay = {
   {"Fruit tree", 1.0},

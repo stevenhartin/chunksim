@@ -21,7 +21,7 @@ pytestmark = pytest.mark.skipif(
 
 
 class TestTheScript:
-    """The wiki's own arithmetic, pinned - see `costing/hydra.py` for the
+    """The wiki's own arithmetic, pinned - see `costing/hydra` for the
     citations behind each figure."""
 
     def test_four_equal_quarters(self) -> None:
@@ -171,7 +171,7 @@ class TestAgainstTheGuide:
     worked around here.** The Hydra's guide states a kill rate for one
     monster fought alone, which is exactly what `oracle.oracle_kph` answers -
     unlike a raid's guide, which states a rate for a *run*, or the Inferno's,
-    which publishes no rate at all. See `costing/oracle.py`'s module
+    which publishes no rate at all. See `costing/oracle`'s module
     docstring.
     """
 

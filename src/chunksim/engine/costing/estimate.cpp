@@ -291,7 +291,7 @@ const char* bucket_for(const WorldIndex& index, const std::string& source) {
 
 // Each outstanding quest, costed by the fraction of its steps left.
 //
-// `other_tasks.py` groups quest steps under their `BaseQuest`, which is also
+// `other_tasks` groups quest steps under their `BaseQuest`, which is also
 // the wiki's page title, so the group name is the join key and the group's
 // active list is what remains.
 std::vector<TaskEstimate> quest_tasks(const Derived& derived, const Heuristics& heuristics) {
@@ -341,7 +341,7 @@ const Challenge* challenge_of(const Reference& reference, Sym task) {
 // it is wanted.
 //
 // A BiS task names its item in its `~|...|~` span and has **no challenge
-// behind it** (`bis.py` synthesises those names), so the span is the only
+// behind it** (`bis` synthesises those names), so the span is the only
 // handle there. Where a challenge *does* exist the span is not an item and
 // must not be read as one: `~|Morytania Diary#Elite|~ Task 5` is "kill an
 // abyssal demon in the Slayer Tower", and taking its span produced a
@@ -392,7 +392,7 @@ std::map<std::string, NameSet> required_kills(const Reference& reference, const 
 
 // Diary/CA/Extra task name -> its display group's root name.
 //
-// `other_tasks.py` already computed the group each task belongs to
+// `other_tasks` already computed the group each task belongs to
 // (`~|Combat Achievements#Grandmaster|~ Wasn't Event Close` ->
 // `Combat Achievements - Grandmaster`; a plain diary task the same way; an
 // `Extra` task by its `Label`) - this is only the reverse index, task name
@@ -423,7 +423,7 @@ std::unordered_map<std::string, std::string> leaf_task_groups(const Derived& der
 // It is not a gap in the export - combat has no training *task* because it
 // does not need one, it needs a monster. So a computed combat rate counts as
 // a method here, and the five skills leave `unpriced_skills` the moment
-// `costing/combat_xp.py` can reach something to hit.
+// `costing/combat_xp` can reach something to hit.
 bool has_training_method(const ChunkInfo& info, Sym skill, const Heuristics& heuristics) {
   if (heuristics.combat.contains(skill)) return true;
   const Category* category = info.category(skill);

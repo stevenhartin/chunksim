@@ -12,12 +12,12 @@
 // so `recipe_rates.rate_for` refused the fourth and `Bake ~|worm crunchies|~`
 // read `unpriced` beside three identical methods that did not.
 //
-// **Named rather than ruled**, for `costing/chisel.py`'s reason: 650 of the
+// **Named rather than ruled**, for `costing/chisel`'s reason: 650 of the
 // corpus's 4,043 recipes carry no stated duration and resemblance is not
 // evidence. What makes this one safe is that the family is small, closed and
 // uniform - four crunchies on one page, one action, and the three that are timed
-// agree - which is exactly the argument `costing/yewtree.py` makes for the yew
-// tree against its five POH siblings, and `costing/greenman.py` makes in reverse
+// agree - which is exactly the argument `costing/yewtree` makes for the yew
+// tree against its five POH siblings, and `costing/greenman` makes in reverse
 // for a carving whose sibling is published and whose own figure was measured.
 //
 // **It fills only where the wiki is blank**, so a published figure can never be

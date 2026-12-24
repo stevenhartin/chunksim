@@ -1,4 +1,4 @@
-"""Tests for `costing/dps_overhead.py`: the harness behind the constants.
+"""Tests for `costing/dps_overhead`: the harness behind the constants.
 
 Nothing in `src/` calls it - it exists to be re-run when someone doubts the
 overhead numbers - so this is the only thing keeping it honest.

@@ -12,7 +12,7 @@
 //   `GUESS` for it.
 //
 //   **And the same trap pays Cooking**, which is why the cook lives here rather
-//   than beside the other recipes: `costing/barbarian.py`'s rule that an action
+//   than beside the other recipes: `costing/barbarian`'s rule that an action
 //   paying several skills should be read once and spent several times, applied
 //   to the one constant this file invents. `Cooked moss lizard`'s `{{Recipe}}`
 //   is entirely published - level 30, 60 experience, one tick - so the headline
@@ -38,7 +38,7 @@
 //   ~|Trouble Brewing|~ **for <skill> xp**`; Cooking's is the bare one, because
 //   brewing the rum *is* the minigame and the rest are side-effects of running
 //   about doing it - and the rum's chain turns out to be countable end to end.
-//   See `costing/troublebrewing.py`. The other seven keep the 15,000, which is
+//   See `costing/troublebrewing`. The other seven keep the 15,000, which is
 //   now explicitly a statement about the *secondary* skills, and the warning
 //   below that they "are the more likely to be overstated" is the reason not to
 //   lift them on the strength of the one that was measured.
@@ -61,7 +61,7 @@
 //   publishes a rate for four harpoons at five levels each, and against those the
 //   guess was wrong twice: a plain harpoon at level 35 is 30,000 rather than
 //   80,000, and crystal and infernal are 95,000 and 76,000 rather than one number
-//   for both. See `costing/tempoross.py`. **A `GUESS` here is a placeholder for a
+//   for both. See `costing/tempoross`. **A `GUESS` here is a placeholder for a
 //   page nobody has read yet**, and the way to retire one is to go and read it.
 //
 // - **Guardians of the Rift.** The only entry here that is an *arithmetic
@@ -81,7 +81,7 @@
 //   experience is `CraftingLevel / 10`, clamped between 1 and 5" - so the curve
 //   runs 1,500/hr below Crafting 10 to **7,500 from 50**.
 //
-//   **`costing/gotr.py`'s essence-an-hour is deliberately not used**, and the
+//   **`costing/gotr`'s essence-an-hour is deliberately not used**, and the
 //   reason is worth keeping. That module recovers throughput by dividing the
 //   published Runecraft bands by its own modelled rune mix, and its docstring
 //   says so: "calibrated, not modelled". The division is exact for reproducing
@@ -91,7 +91,7 @@
 //   that the published Runecraft rate includes experience the imbue does not pay
 //   (five a guardian stone, and the end-of-game charge), which inflates the
 //   count when you divide it back out. Spending it on a *different* skill would
-//   spend that inflation, where `gotr.py` divides and multiplies by the same mix
+//   spend that inflation, where `gotr` divides and multiplies by the same mix
 //   and cancels it.
 //
 // - **The Fishing Trawler.** A minigame with nothing tabulated; ten thousand an
@@ -152,7 +152,7 @@ constexpr const char* kRambleQuest = "~|Darkness of Hallowvale|~ Complete the qu
 // Guardians of the Rift, which caps what mining can pay however long you do it.
 constexpr const char* kRiftTask = "Mine for ~|guardian fragments|~ in Guardians of the Rift";
 // The per-game fragment cap, the games an hour, and what one fragment pays.
-// Their product is the ceiling; see the module docstring on why a ceiling is
+// Their product is the ceiling; see the top of this file on why a ceiling is
 // not a rate.
 constexpr double kRiftFragmentCap = 250.0;
 constexpr double kRiftGamesPerHour = 6.0;
@@ -178,7 +178,7 @@ constexpr double kTroubleBrewingPerHour = 15000.0;
 // Only Cooking, and only because it is the minigame's own skill rather than a
 // side-effect of playing it - the export marks that itself, giving Cooking the
 // bare `Participate in ~|Trouble Brewing|~` where the other seven are `... for
-// <skill> xp`. See `costing/troublebrewing.py`, which counts it.
+// <skill> xp`. See `costing/troublebrewing`, which counts it.
 const Names kTroubleBrewingModelled = {"Cooking"};
 // The two squid a lantern harpoon spot yields, and the tasks that name them.
 const std::vector<std::pair<const char*, const char*>> kLanternTasks = {

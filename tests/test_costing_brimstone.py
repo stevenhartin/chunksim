@@ -1,4 +1,4 @@
-"""Tests for `costing/brimstone.py` - see its module docstring for the
+"""Tests for `costing/brimstone` - see its module docstring for the
 mechanic, the wiki formula it ports and what it deliberately does not model."""
 
 from __future__ import annotations

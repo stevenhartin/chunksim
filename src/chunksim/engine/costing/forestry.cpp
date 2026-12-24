@@ -15,7 +15,7 @@
 // - *what an action pays*, from the same table's formulas - which carry the
 //   player's level, so the whole thing is a curve rather than a number.
 //
-// `remote/gathering.py` does the reading and the summing, because the level is
+// `remote/gathering` does the reading and the summing, because the level is
 // written into each formula and evaluating wikitext is not this layer's job. What
 // arrives here is `skill -> level -> experience from one of each event`, and all
 // this module does is divide by nine and multiply by thirty.

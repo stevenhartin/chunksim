@@ -1,4 +1,4 @@
-"""Tests for `costing/fightscripts.py` - the phased-boss primitive.
+"""Tests for `costing/fightscripts` - the phased-boss primitive.
 
 Pure: `Phase`/`FightScript` are plain data, so every test here builds fixture
 values by hand rather than reading a real boss. `tests/test_costing_hydra.py`
@@ -22,8 +22,8 @@ class TestPhase:
     def test_a_shared_pools_hp_shares_sum_to_one(self) -> None:
         """Not enforced by the dataclass itself, and not universal - see
         `Phase`'s own docstring on the three shapes a script can take. This
-        is the "one shared pool" shape, which `costing/hydra.py` and
-        `costing/zulrah.py` both are; a boss-specific test pins each one."""
+        is the "one shared pool" shape, which `costing/hydra` and
+        `costing/zulrah` both are; a boss-specific test pins each one."""
         script = FightScript(
             name="Fixture",
             phases=(

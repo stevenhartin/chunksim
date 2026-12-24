@@ -42,13 +42,13 @@
 // A yield has no such trouble because it needs no route. The action's own pace is
 // already known - `Heuristics.action_seconds` carries what the gathering model
 // computed for `Mine ~|granite|~` - so the cost of one 5kg block is that over the
-// share, a single number the walk reads and stops. `costing/herbs.py` is priced
+// share, a single number the walk reads and stops. `costing/herbs` is priced
 // this way for its own reasons and `estimate._best_route` checks the two side by
 // side.
 //
 // **The pace must be the model's own curve.** `Rate.match == GATHERING_MATCH`
 // specifically, not merely non-default: `confirmed` and `computed` are what
-// `barbarian.py`, `gotr.py` and every minigame model use, and trusting those was
+// `barbarian`, `gotr` and every minigame model use, and trusting those was
 // the first of the two reverted attempts.
 //
 // Pure: the export, the paces and the shares come in as arguments.
@@ -59,7 +59,7 @@ namespace chunksim::costing::yields {
 namespace {
 
 // The share below which a table member is a *find* rather than a yield. See
-// the module docstring for the gap in the data this sits in.
+// the top of this file for the gap in the data this sits in.
 constexpr double kOrdinaryShare = 0.10;
 
 
@@ -71,7 +71,7 @@ constexpr double kOrdinaryShare = 0.10;
 // `rate_match` is `(task, skill) -> Rate.match` and `share_of` is
 // `(activity, member) -> chance`, both passed in so this module needs
 // neither a `_Walk` nor a `Heuristics` - the same seam
-// `costing/herbs.py` takes.
+// `costing/herbs` takes.
 //
 // **The cheapest wins a tie.** One item can be a yield of two actions; a
 // lower cost is a better route to it, exactly as `_item_hours` takes the

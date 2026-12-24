@@ -33,7 +33,7 @@ class TestThePublishedFiguresCheckEachOther:
         assert nagua.XP_PER_ESSENCE / nagua.XP_PER_KILL == 4.0
 
     def test_the_recovered_kill_rate_reproduces_the_published_band(self) -> None:
-        """**Recovered, not stated** - `costing/strut.py`'s move. Dividing the
+        """**Recovered, not stated** - `costing/strut`'s move. Dividing the
         page's own hourly band by 12.5 gives the kills an hour behind it, and
         multiplying back has to land on both ends."""
         low, high = nagua.PUBLISHED_XP_PER_HOUR
@@ -43,7 +43,7 @@ class TestThePublishedFiguresCheckEachOther:
 
     def test_the_low_end_of_a_hedged_range_is_what_is_spent(self) -> None:
         """"Roughly 2,500 to 3,400" over "mid-game stats and ... moonlight
-        potions" - `costing/pyramid.py`'s rule."""
+        potions" - `costing/pyramid`'s rule."""
         (band,) = nagua.methods(_VALID, _killing(_defaulted()))["Runecraft"]
         assert band.xp_per_hour == nagua.PUBLISHED_XP_PER_HOUR[0]
 

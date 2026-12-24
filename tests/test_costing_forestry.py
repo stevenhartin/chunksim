@@ -1,4 +1,4 @@
-"""`costing/forestry.py`: nine events, none of them chosen."""
+"""`costing/forestry`: nine events, none of them chosen."""
 
 from __future__ import annotations
 

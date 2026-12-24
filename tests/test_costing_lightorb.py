@@ -34,7 +34,7 @@ class TestThePublishedHalf:
         assert lightorb.SKILLS == ("Crafting", "Firemaking")
 
     def test_both_skills_get_the_same_rate(self) -> None:
-        """Honest here where it would not be for `costing/swimming.py`: the
+        """Honest here where it would not be for `costing/swimming`: the
         same click pays 500 and 500, rather than buying different amounts."""
         found = lightorb.methods(_VALID, _orb(19.19))
         assert set(found) == {"Crafting", "Firemaking"}
@@ -44,7 +44,7 @@ class TestThePublishedHalf:
 
 class TestTheOrbIsMostOfTheCycle:
     def test_the_orb_is_folded_into_the_rate(self) -> None:
-        """`costing/crane.py`'s reason: upstream files one task name under both
+        """`costing/crane`'s reason: upstream files one task name under both
         skills it pays, and `material_seconds_per_xp` is keyed by task alone."""
         assert lightorb.rate_with(19.19) == pytest.approx(90_950, rel=1e-3)
 

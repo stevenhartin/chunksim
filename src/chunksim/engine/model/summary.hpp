@@ -5,7 +5,7 @@
 //
 // Firebase omits empty containers rather than storing them, so every lookup
 // here must tolerate a missing branch - `_mapping` exists for that, and is
-// worth reusing (`chunkinfo.py` does too, over the export instead of a map
+// worth reusing (`chunkinfo` does too, over the export instead of a map
 // payload).
 #pragma once
 #include <optional>
@@ -26,7 +26,7 @@ struct Summary {
   // at, or `None`. Worth a headline of its own because it is the one piece
   // of map state that stops a *skill* rather than gating a task, and
   // nothing else in the summary would hint at it - see
-  // `pipeline.SlayerLock` and `costing/slayer.py` on the way out.
+  // `pipeline.SlayerLock` and `costing/slayer` on the way out.
   std::optional<std::pair<std::string, std::int64_t>> slayer_locked;
   std::size_t active_task_total() const;
 };

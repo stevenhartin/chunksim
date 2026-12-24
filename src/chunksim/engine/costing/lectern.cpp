@@ -2,7 +2,7 @@
 //
 // **A teleport cast cannot be a training method and a tablet can.** Casting one
 // to travel moves you somewhere you cannot cast it again, and how long it takes
-// to get back is on no page - which is why `costing/spells.py` refuses the whole
+// to get back is on no page - which is why `costing/spells` refuses the whole
 // `Teleport` kind and why pricing a teleport at its 3-tick animation reads
 // 111,000/hr. The lectern is what makes the same cast repeatable: you stand at
 // it, you feed it soft clay and the teleport's own runes, and you get a tablet
@@ -33,7 +33,7 @@
 //   unpriceable ingredient gets. Adding a second gate would be a worse copy of
 //   the one already working.
 // **A tablet is no longer the *only* way to price a teleport**, and this module
-// is no worse for it. `costing/spells.py` used to refuse the whole kind on the
+// is no worse for it. `costing/spells` used to refuse the whole kind on the
 // grounds that a cast "moves you somewhere you cannot cast it again"; the wiki
 // publishes a rate for repeat-casting one, so it prices them now. What a lectern
 // still answers is a different question - *making* tablets is its own method,
@@ -57,7 +57,7 @@ namespace {
 constexpr const char* kTabletSuffix = " (tablet)";
 constexpr const char* kCastPrefix = "Cast ";
 // The material that makes a tablet an Arceuus one. Its own route is the gate -
-// see the module docstring.
+// see the top of this file.
 constexpr const char* kArceuusMaterial = "Dark essence block";
 // The lectern at Construction 77, which `Lectern space` says makes every
 // standard tablet. Any tablet below is also makeable here.
@@ -102,7 +102,7 @@ std::string spell(std::string_view task) {
 // Keyed by the *cast* task, because that is what upstream carries and what
 // `recipe_rates` is joining. A tablet with no lectern and no dark essence
 // block in it is absent, which the caller must treat as "no tablet route"
-// rather than falling back to the bare cast: see the module docstring for why
+// rather than falling back to the bare cast: see the top of this file for why
 // a bare teleport cast is not a training method at all.
 OMap<RecipeRefs> tablet_recipes(const std::vector<const Challenge*>& challenges, const std::vector<RecipeRow>& recipes) {
   std::unordered_map<std::string, RecipeRefs> by_output;

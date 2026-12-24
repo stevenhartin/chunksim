@@ -1,4 +1,4 @@
-"""Tests for `costing/recipe_rates.py`: a recipe turned into an hourly rate.
+"""Tests for `costing/recipe_rates`: a recipe turned into an hourly rate.
 
 The pricing callable is a plain dict lookup here rather than the real item
 walk - that is the whole point of the seam, and it keeps these tests to
@@ -239,7 +239,7 @@ def test_a_computed_rate_beats_a_guide_and_fills_a_gap() -> None:
 
 
 def test_a_modelled_rate_outranks_a_computed_one() -> None:
-    """`gathering.py` sits above this module, and `REPLACEABLE` is what says
+    """`gathering` sits above this module, and `REPLACEABLE` is what says
     so: a whitelist, so a tier nobody named here keeps its rate."""
     computed = {
         "Chop ~|teak logs|~": ActionRate(
@@ -1167,9 +1167,9 @@ class TestAStatedInstantIsChargedOneTick:
 
     def test_a_stated_duration_beats_the_floor(self) -> None:
         """**A module that counted the cycle wins**, because it is answering a
-        different question: `costing/chisel.py` says a dark essence block is
+        different question: `costing/chisel` says a dark essence block is
         genuinely free on a run already being paid for, and
-        `costing/herblore.py` counts the bank trip a clean herb sits inside.
+        `costing/herblore` counts the bank trip a clean herb sits inside.
         Both target recipes the wiki marks `0`, so a floor that ignored them
         would silently retire two modules."""
         recipe = _recipe("Dark essence fragments", ticks=0.0)

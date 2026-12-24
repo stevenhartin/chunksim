@@ -81,7 +81,7 @@ double catches_per_hour() { return 3600.0 / (kCatchTicks * 0.6); }
 
 // `(creature, experience)` for the best one `level` allows, or `None`.
 //
-// **One skill, not two** - see the module docstring on the sentence that
+// **One skill, not two** - see the top of this file on the sentence that
 // used to be read as a compound gate.
 std::optional<std::pair<const char*, double>> best(const Tables& tables, const Family& family, int level) {
   std::optional<std::pair<const char*, double>> found;

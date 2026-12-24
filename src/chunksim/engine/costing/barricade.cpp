@@ -45,11 +45,11 @@
 //
 // ### Why a ceiling and not a refusal
 //
-// `costing/toymouse.py`'s argument. The whole plausible range - ten repairs a
+// `costing/toymouse`'s argument. The whole plausible range - ten repairs a
 // game at 6.5 minutes through forty at two - spans roughly 460 to 6,000 an hour,
 // and the slowest Crafting band on either cached map is 37,462. Nothing here can
 // decide a band, so a guess closes the row where a refusal would only have named
-// it. `GUESS`, for `costing/tempoross.py`'s rule: one invented factor makes the
+// it. `GUESS`, for `costing/tempoross`'s rule: one invented factor makes the
 // product invented, however well published the other two are.
 //
 // Pure: nothing but the valid set comes in.
@@ -65,7 +65,7 @@ constexpr const char* kMethod = "Pest Control barricades";
 // **Published** on `Pest Control/Strategies`.
 constexpr double kXpPerRepair = 5.0;
 // **The wiki's own ideal-conditions assumption**, stated twice - see the
-// module docstring, including its warning that reality is three times worse.
+// opening comment, including its warning that reality is three times worse.
 constexpr double kGameMinutes = 2.0;
 // The commendation threshold the game used to have and dropped because it was
 // too easy to meet. **A floor with evidence under it**, and not what is spent.

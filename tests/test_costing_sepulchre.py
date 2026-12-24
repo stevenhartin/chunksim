@@ -18,7 +18,7 @@ _ALL: dict[str, dict[str, object]] = {
 
 class TestThePublishedTableIsTheOracle:
     """**The wiki's `Realistic No looting XP/hour` column is a check on this
-    model rather than its source** - the relationship `costing/barracuda.py`
+    model rather than its source** - the relationship `costing/barracuda`
     describes. It is realistic where this is tick-perfect, so the model should
     sit above it by a modest factor and never below."""
 
@@ -188,7 +188,7 @@ class TestTheCoffin:
 
 class TestEveryRateIsAGuess:
     """One invented factor makes the product invented, however many of the
-    others are read off a page - `costing/tempoross.py`'s rule."""
+    others are read off a page - `costing/tempoross`'s rule."""
 
     def test_the_invented_factors_are_named(self) -> None:
         assert sp.BETWEEN_FLOORS_TICKS == 6.0

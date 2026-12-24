@@ -1,7 +1,7 @@
 // Which sections of the unlocked chunks can be walked to, and which named
 // areas a valid challenge opens.
 //
-// Port of `derive/sections.py`, itself a port of upstream's
+// Port of `derive/sections`, itself a port of upstream's
 // `findConnectedSections`. A fixed point: a section opens because a connected
 // one is open, until a whole sweep opens nothing. **Sweep order is the
 // export's**, so the answer's insertion order is too.

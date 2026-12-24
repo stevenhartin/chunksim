@@ -4,7 +4,7 @@
 // The export has no durations, no rates and no XP figures of any kind, so every
 // number the estimator spends comes from the wiki, a community spreadsheet, or a
 // default sitting in this file - and any of them can be wrong for a given
-// player. `experience.py` is deliberately *not* part of this: the XP curve is
+// player. `experience` is deliberately *not* part of this: the XP curve is
 // the game's own arithmetic and must not be overridable, or no estimate could
 // ever be checked.
 //
@@ -27,9 +27,9 @@
 // 209 of 209.
 //
 // **They are no longer the only source, which is the point of the layers above.**
-// `remote/skill_tables.py` adds 85 Agility and Thieving methods from the wiki's
-// own tables, `costing/recipe_rates.py` computes a rate for anything the recipe
-// data reaches, and `costing/combat_xp.py` derives the five combat skills from
+// `remote/skill_tables` adds 85 Agility and Thieving methods from the wiki's
+// own tables, `costing/recipe_rates` computes a rate for anything the recipe
+// data reaches, and `costing/combat_xp` derives the five combat skills from
 // damage. On the benchmark map that is **943 of 1,323 reachable methods priced,
 // 71%**, against the 310 this file's own two layers manage.
 //

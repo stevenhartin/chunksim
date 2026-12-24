@@ -1,14 +1,14 @@
 // What level the player is at, and which monsters they can actually reach.
 //
-// Lifted out of `estimate.py` because of who imports it: `dps_bridge`, the two
-// apps and `runs/batch.py` all want exactly these names and were pulling in the
+// Lifted out of `estimate` because of who imports it: `dps_bridge`, the two
+// apps and `runs/batch` all want exactly these names and were pulling in the
 // whole 1,100-line estimator to get them. Nothing here prices anything.
 //
 // **The map records no skill levels.** `maxSkill` is a declared cap and
 // `passiveSkill` is what is reachable untrained, so `infer_levels` reads a *floor*
 // out of the completed challenges instead - a ticked `Buy the Defence cape` proves
 // 99 Defence. `goal_levels` then answers the other question: the level the chunk
-// *ends* at, which is what `slayer.py` judges a master by.
+// *ends* at, which is what `slayer` judges a master by.
 //
 // `reachable_providers` is the gate `dps_bridge` prices against - 188 of the
 // export's 872 monsters on the real map - and it is **imported** there rather than
@@ -65,7 +65,7 @@ struct TaskGate {
 //
 // A `Nonskill` requirement named `<something> task` is the export's way of
 // saying "only while assigned"; the other gates there are quests and are
-// ordinary validity requirements `challenges.py` already enforces. The name
+// ordinary validity requirements `challenges` already enforces. The name
 // maps back to a `codeItems.slayerTasks` key - `Gargoyle task` to the
 // `Gargoyles` assignment - because that is where the weight lives.
 OMap<TaskGate> task_gated_monsters(const ChunkInfo& info, const WorldIndex& world,

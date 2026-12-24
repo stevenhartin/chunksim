@@ -37,7 +37,7 @@
 // - **Leaks spawn fast enough to absorb 255 points.** Nothing published says
 //   how often they appear, so 51 in five minutes is assumed rather than known.
 //
-// `costing/troublebrewing.py` is the same shape and says the same thing: an
+// `costing/troublebrewing` is the same shape and says the same thing: an
 // arithmetic ceiling is worth having when every term in it is published, and is
 // worth labelling as one.
 //
@@ -48,8 +48,8 @@
 // depends on the player's Crafting level" and the page's only
 // `{{Skilling success chart}}` is for the *fish*, against Fishing. A rate
 // computed as though every repair landed would be wrong by exactly the thing
-// nobody has charted, which is the call `costing/pickpocket.py` makes for the
-// seven NPCs nothing charts and `costing/shortcuts.py` for its 37. The kraken's
+// nobody has charted, which is the call `costing/pickpocket` makes for the
+// seven NPCs nothing charts and `costing/shortcuts` for its 37. The kraken's
 // Woodcutting is the same, and has no challenge in the export either.
 //
 // **Filling a leak has no such chance** - swamp paste on a leak simply works -
@@ -135,7 +135,7 @@ Methods methods(const Nested& valid, const Collect& collect) {
 
 // `{task: why}` for the net repair, which this module declines to price.
 //
-// **A decision that had been printing as a gap.** The module docstring has
+// **A decision that had been printing as a gap.** The opening comment has
 // argued since it was written that a repair priced as though it always
 // landed would be wrong by exactly the thing nobody has charted; the report
 // said `unpriced`, which means "nothing reached this". See `coverage.REFUSED`.

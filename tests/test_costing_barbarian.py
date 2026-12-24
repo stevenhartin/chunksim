@@ -54,7 +54,7 @@ def test_the_cascade_matches_the_one_the_fishing_model_rolls() -> None:
 
 def test_all_three_challenges_share_one_rate() -> None:
     """They are the same action; which fish a task names does not change what
-    an hour of it pays - the argument `aerial.py` makes for its four."""
+    an hour of it pays - the argument `aerial` makes for its four."""
     tables = load_tables(cache.read_gathering())
     valid: dict[str, dict[str, dict[str, object]]] = {
         skill: {f"Catch a ~|{fish.lower()}|~": {} for fish in barbarian.CASCADE}

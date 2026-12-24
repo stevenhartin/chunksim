@@ -1,4 +1,4 @@
-"""Tests for `costing/oracle.py`'s pure gear-selection logic.
+"""Tests for `costing/oracle`'s pure gear-selection logic.
 
 The DPS-touching functions (`oracle_ttk`/`oracle_kph`) are covered end to end
 in `tests/test_costing_hydra.py::TestAgainstTheGuide`, against the real
@@ -130,7 +130,7 @@ def _equipment_with_weapon_conflict() -> dict[str, object]:
 
 
 class TestTheWeaponRankingRegression:
-    """**Both bugs `costing/nightmare.py`'s own guide exposed**, pinned
+    """**Both bugs `costing/nightmare`'s own guide exposed**, pinned
     directly so a future change to `_RANK_FIELDS` or the weapon-slot
     grouping cannot reopen either silently.
     """

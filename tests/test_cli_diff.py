@@ -1,4 +1,4 @@
-"""Tests for `cli/diff.py`: two maps, both directions.
+"""Tests for `cli/diff`: two maps, both directions.
 
 `project`, `cached_map`, `simulatable` and `derived_entries` come from
 `conftest.py`, so the cache under test is a temporary one rather than the

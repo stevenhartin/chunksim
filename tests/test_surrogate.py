@@ -1,4 +1,4 @@
-"""`runs/surrogate.py`: the per-batch cost table and its verdicts."""
+"""`runs/surrogate`: the per-batch cost table and its verdicts."""
 
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
 // The Chambers of Xeric: a random layout, a point system, and 2,000 raids.
 //
 // Phase two of the raid work, and the one that exercises what the Theatre never
-// did - `costing/encounter.py` handles a run whose rooms are *drawn* rather than
+// did - `costing/encounter` handles a run whose rooms are *drawn* rather than
 // fixed, and a reward that is a function of points rather than a flat chance.
 //
 // ### The layout, and why this prices a mean rather than a draw
@@ -111,11 +111,11 @@ const std::vector<const char*> kOlm = {
   "Great Olm#Head (Normal)",
 };
 // Seconds of walking, banking and scavenging a raid carries whatever it
-// fights. **Invented**, and deliberately the same figure `tombs.py` spends
+// fights. **Invented**, and deliberately the same figure `tombs` spends
 // on the identical kind of time rather than a second invented number for
 // the same thing.
 constexpr double kOverheadSeconds = 300.0;
-// Share of a raid spent dealing damage, as `costing/theatre.py` uses it and
+// Share of a raid spent dealing damage, as `costing/theatre` uses it and
 // for the same reason. **Invented**, and deliberately *not* Great Olm's own
 // figure - see `OLM_UPTIME`.
 constexpr double kUptime = 0.66;
@@ -194,7 +194,7 @@ double all_rooms() { return static_cast<double>(kCombatRooms.size() + kPuzzleRoo
 // The chance any one room is in a raid of `mode`.
 //
 // One for Challenge Mode, which fights all of them; the drawn fraction
-// otherwise. **A mean rather than a draw** - see the module docstring.
+// otherwise. **A mean rather than a draw** - see the top of this file.
 double room_share(std::string_view mode) { return mode == kChallenge ? 1.0 : expected_normal_rooms() / all_rooms(); }
 
 // One expected run's rooms, ending at Olm.

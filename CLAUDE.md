@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **This file holds only what spans modules or cannot be discovered from them.** Every module's own
 rationale — what it ports, what it approximates, what it refuses to guess at, and the measurements
-behind each — lives in its **module docstring**, next to the code it constrains. Those docstrings are
-long, current, and are the real documentation: **read the module's docstring before trusting its
-numbers or changing its behaviour.** This file is a map to them, not a substitute, and anything that
+behind each — lives in the **comment its file opens with**, next to the code it constrains (a docstring,
+in the GUI's Python). Those are long, current, and are the real documentation: **read a module's own
+before trusting its numbers or changing its behaviour.** "Docstring" below means either. This file is a map to them, not a substitute, and anything that
 can live in one belongs there instead of here.
 
 ## Project
@@ -23,35 +23,27 @@ src/chunksim/
   cli2/     the `chunksim` program: one file per subcommand family over `argparse`, `common`, `render`
   binding/  nanobind, built as `chunksim._engine`; what the GUI and the tests import
   gui/      the server, split by what each route costs. Python, and it stays Python
-  model/ remote/ store/ derive/ costing/ runs/ cli/    the Python *reference* - see below
 ```
 
-**The seven Python subpackages ship in nothing and answer no user.** They are what the C++ was ported
-from and what the tests and `tools/shadow*.py` still hold it to, bit for bit; `wheel.exclude` leaves them
-out and `tests/test_packaging.py` fails if the GUI imports one. **A change of behaviour therefore lands
-twice**, C++ first because that is what runs, and a disagreement between the two is a bug in one of them.
-Everything below describes both: a module has the same name, the same rule and the same rationale in
-each, as a `.py` docstring on one side and a header comment on the other.
+**The engine was ported from Python, which is gone**; `e6be456` is the last commit holding both. A few
+habits survive from it and are deliberate: arithmetic is Python's to the last bit, dicts keep their
+insertion order, and the command line is `argparse`'s. The tests are still written in Python - see *Tests*.
 
-`heuristics/` sits beside them and is the ninth directory, but it is **data, not a subpackage**: the
-checked-in wiki blobs and `overrides.json`, no `__init__.py`, shipped by `package-data` rather than
-`packages.find`. Nothing imports from it; `store/cache.py` opens it.
+`heuristics/` sits beside them and is **data, not code**: the checked-in wiki blobs and `overrides.json`.
+`store/cache` opens it.
 
-Each directory's `__init__.py` carries the rule that holds across it **and one entry per module
-saying what that module owns** — and no code: no re-exports, which would rebuild the god-module this
-layout replaced and put "which tests do I run" back to "all of them". **Two `__init__` files break
-that**: `cli/__init__.py` re-exports `main` from
-`cli/app.py`, and `gui/__init__.py` is the bigger exception — `chunksim-gui` is `chunksim.gui:main`,
-so the whole `chunksim-gui` entry point lives there (`build_parser`, `main`, and `allowed_hosts`,
-which is pure and split out so `--host` can be tested without binding a socket). A change to
-`chunksim-gui`'s flags edits `gui/__init__.py`, not a module under it.
-**Those eight docstrings are the directory of this project** — the map from "what am I looking for"
+Each of the engine's directories has a `README.md`, as `cli2/` does, carrying the rule that holds across it
+**and one entry per module saying what that module owns**. `gui/__init__.py` is the same for the GUI, and is
+code as well: `chunksim-gui` is `chunksim.gui:main`, so the whole entry point lives there (`build_parser`,
+`main`, and `allowed_hosts`, which is pure and split out so `--host` can be tested without binding a socket).
+A change to `chunksim-gui`'s flags edits `gui/__init__.py`, not a module under it.
+**Those eight files are the directory of this project** — the map from "what am I looking for"
 to "which file".
 
-Planned: a shortest-path search ("fewest chunk unlocks to reach X"). `derive/graph.py` is shaped for
+Planned: a shortest-path search ("fewest chunk unlocks to reach X"). `derive/graph` is shaped for
 it but is **not** speculative — it is the substrate two ported upstream passes already run on
-(`findConnectedSections` in `sections.py`, `selectAllNeighborsCanvas` in `neighbours.py`), and
-`runs/simulate.py` builds one too. Treat it as load-bearing, not as scaffolding for the unwritten.
+(`findConnectedSections` in `sections`, `selectAllNeighborsCanvas` in `neighbours`), and
+`runs/simulate` builds one too. Treat it as load-bearing, not as scaffolding for the unwritten.
 
 ## source-chunk
 
@@ -67,7 +59,7 @@ output.** Module docstrings cite `worker.js`/`index.js` line numbers throughout.
 **Chunk** — a fixed square block of tiles; the unit source-chunk unlocks.
 **Tile** — the smallest interactable square; the avatar occupies one at a time.
 **Section** — a chunk may be split into numbered sub-areas; unlocking a chunk only makes section `0`
-reachable, not the rest (`derive/sections.py`).
+reachable, not the rest (`derive/sections`).
 
 `?<map-id>` is a map ID, not page state — the real backend is a public Firebase Realtime Database, read
 with a plain unauthenticated GET: `https://chunkpicker.firebaseio.com/maps/<map_id>.json`. Chunk
@@ -79,34 +71,34 @@ applied per-field by the app rather than uniformly across the payload — so **w
 `firebase.decode_payload` is only knowable by checking real fetched data**, not by inspecting the
 client source. Some fields also intern task names to `t_N` ids, and **a single category can mix ids
 and literal names**, which has already caused one real bug from a small sample that looked
-literal-only. `model/firebase.py`'s docstring is the authority on all of it. **Run any payload branch
+literal-only. `model/firebase`'s docstring is the authority on all of it. **Run any payload branch
 through it before believing it.**
 
 ## Architecture
 
 One responsibility per module, so the simulation work has a pure layer to build on.
-**`remote/api.py` is the only module that makes *outbound* network calls and `store/cache.py` the
+**`remote/api` is the only module that makes *outbound* network calls and `store/cache` the
 only one that touches disk; everything else is pure.** `gui/server.py` is the one exception in each
 direction and neither weakens the rule: it is the only module that **accepts inbound** connections,
-binding loopback unless `--host` says otherwise, and the only disk it touches beyond `cache.py` is
+binding loopback unless `--host` says otherwise, and the only disk it touches beyond `cache` is
 its own packaged read-only resources.
 
 The derivation chain is `sections` -> `sources` -> `challenges` -> `bis` ->
-`active_tasks`/`other_tasks` (all in `derive/`), wired by `derive/pipeline.py`'s `derive` and reached
+`active_tasks`/`other_tasks` (all in `derive/`), wired by `derive/pipeline`'s `derive` and reached
 by every subcommand through it. **This is a deliberately partial reimplementation of upstream's own
 logic**, and it **refuses rather than approximates** — unported behaviour raises rather than
 returning a plausible number.
 
 ### Quest jumps and object links: the two deliberate departures from upstream
 
-`derive/quest_jumps.py`'s `KNOWN_QUEST_JUMPS` is a small, hand-authored registry of
+`derive/quest_jumps`'s `KNOWN_QUEST_JUMPS` is a small, hand-authored registry of
 quest-narrative shortcuts — a step in a quest's own chain making a chunk reachable that no export
 data (`Connect`, `sections`, `ConnectsSections`) can express, confirmed by reading upstream's own
 `worker.js`/`index.js` source for the relevant mechanisms and finding nothing that could. This is
 one of two places this project models something the real game does rather than porting a
 mechanism upstream's own live tool has — a quest physically transports you. It exists because a
 maxed account played through the real chunk-roll mechanism from a fixed start
-(`runs/completion.py`) genuinely cannot complete the export without it — not a convenience, a fix
+(`runs/completion`) genuinely cannot complete the export without it — not a convenience, a fix
 for a real dead end (chunk `8234`, the Pandemonium quest's own Shipyard, has no other path in at
 all: every chunk grid-adjacent to it is part of the same closed ocean loop, and every Sailing task
 in the export requires already owning a boat, which only the Shipyard can grant). Every entry
@@ -114,9 +106,9 @@ carries its own justifying comment citing the measurement behind it, matching
 `heuristics/overrides.json`'s own convention; keep that discipline for any new entry rather than
 adding one bare.
 
-`derive/object_links.py`'s `KNOWN_OBJECT_LINKS` is the other: chunks joined by a shared physical
+`derive/object_links`'s `KNOWN_OBJECT_LINKS` is the other: chunks joined by a shared physical
 `Object` — a portal — rather than a quest step, confirmed the same way (grepped exhaustively for
-every chunk carrying the object). It is deliberately **not** folded into `quest_jumps.py`: an
+every chunk carrying the object). It is deliberately **not** folded into `quest_jumps`: an
 object link has no quest trigger at all and is symmetric (either linked chunk unlocks the other),
 where every quest jump is a one-directional `anchor` → `target` gated on a step becoming valid.
 Its linked chunk set is scanned from the live export by `Object` name rather than hand-listed by
@@ -125,14 +117,14 @@ pair would. `13631` (Daimon's Crater Center, home to the Bounty Hunter arena) wa
 found this: no quest gates it and no ordinary connectivity data reaches it, but `12600` (East Ferox
 Enclave) shares its `Bounty Hunter portal` object, and a real player walks through either end once
 they can reach the other — a mechanism, not a narrative, so it earns its own registry rather than
-a `quest_jumps.py` entry with an invented trigger.
+a `quest_jumps` entry with an invented trigger.
 
 ### Rules that cut across modules
 
 Each of the first three has already caused a real bug.
 
 - **Reachable items are `ChallengeResult.available_items`, not `SourceIndex.items`.** The latter
-  omits anything obtainable only by *making* it. `bis.py`, `boosts.py` and `estimate.py` each got
+  omits anything obtainable only by *making* it. `bis`, `boosts` and `estimate` each got
   this wrong independently. **The same goes for objects**: `ChallengeResult.available_objects`, not
   `SourceIndex.objects`, since `Output Object` is seeded.
 - **The opt-in oracle tests are the correctness signal.** The cached map records upstream's own
@@ -148,27 +140,27 @@ Each of the first three has already caused a real bug.
   what makes those few entries oracles. `completedChallenges` is the player's ticked list, an
   *input*. What `cache/derived/` avoids is computing the derivation *twice*, which is the real
   version of this optimisation.
-- **The pure layer must stay process-parallel, so there is no module-level mutable state anywhere** —
-  no `lru_cache`, no module-level memo dicts, no globals; `MapState`/`Derived` are frozen. `chunksim
-  simulate --jobs N` and `runs/batch.price_steps` both depend on it, and a cache added to a "pure"
-  module would break `--jobs` silently, as runs that disagree. `cache/derived/` is content-keyed, so
-  two workers racing on one key write identical bytes and the atomic rename makes either winner
+- **The pure layer runs on several threads at once, so there is no module-level mutable state anywhere** —
+  no function-local `static` that is written, no memo at namespace scope, no globals; `MapState`/`Derived`
+  are const once built. `chunksim simulate --jobs N` and pricing a run's steps both depend on it, and a cache
+  added to a "pure" module is a data race. `cache/derived/` is content-keyed, so
+  two threads racing on one key write identical bytes and the atomic rename makes either winner
   correct.
 
   **The rule is about *module* scope, and caching within one call is how the hot paths are fast.**
-  Four shapes are sanctioned, in increasing scope: a `cached_property` or dict on a frozen bundle
-  built per call and passed down (`costing/estimate.py`'s `_Walk`); a dict captured by a closure
-  (`estimate.material_seconds`); a previous result passed in *and* returned, never stored
-  (`dps_bridge.PricedFights`); and content-keyed disk (`store/derived_cache.py`). All four die with
-  the call or travel as data, so a worker cannot inherit one. The test is not "is there a dict" but
-  "could two processes see different contents" — and where a memo outlives a request, as the GUI's
+  Four shapes are sanctioned, in increasing scope: a member of an object
+  built per call and passed down (`costing/item_walk`'s `Memo`); a map captured by a lambda
+  (`estimate::material_seconds`); a previous result passed in *and* returned, never stored
+  (`dps_bridge::Fights`); and content-keyed disk (`store/derived_cache`). All four die with
+  the call or travel as data, so no other thread can reach one. The test is not "is there a dict" but
+  "could two threads see different contents" — and where a memo outlives a request, as the GUI's
   `ReferenceBlobs` does, it must be validated against what it caches rather than merely remembered.
 
 ### Costing: how a number gets chosen
 
 `chunksim estimate` turns the derivation into hours. **The export carries no durations, rates or XP
 figures at all**, so every number spent comes from a scrape, a wiki recipe, a model in `costing/`, or
-a default in `costing/heuristics.py`. That subpackage is 128 modules, most of them one activity or
+a default in `costing/heuristics`. That subpackage is 128 modules, most of them one activity or
 one mechanic each; **their docstrings carry the measurements, the checks and the refusals, and this
 file deliberately does not repeat them.** What follows is only what holds across all of them.
 
@@ -230,7 +222,7 @@ identically.
 
 `chunksim training` without `--map` asks about the *export* rather than a world: how many of its
 ~2,700 primary methods are `modelled`, `pinned`, `published`, `guess`, `unpriced`, `refused`,
-`one-off`, `uncompletable` or `unreachable` (`costing/coverage.py`). The statuses each mean one
+`one-off`, `uncompletable` or `unreachable` (`costing/coverage`). The statuses each mean one
 thing, and keeping them apart is what makes the report worth reading:
 
 - **`unpriced` means "somebody should go and close this"** and nothing else,
@@ -276,19 +268,19 @@ rest being unwalkable squares and named areas a roll can never land on.
 
 ### Where things live
 
-**What each individual module owns lives in its subpackage's `__init__.py`**, as one entry per
-module, and that is where a new module's entry goes too. Read the `__init__` before working
+**What each individual module owns lives in its directory's `README.md`** (`gui/__init__.py` for the GUI),
+as one entry per module, and that is where a new module's entry goes too. Read it before working
 anywhere in the directory; this file names only the eight.
 
 | Subpackage | What it is, and the rule it carries |
 |---|---|
 | `model/` | Upstream's data as typed, tolerant accessors, the Firebase wire codec, and the two exact vocabularies — drop-rate strings and the XP curve. **Imports from no other subpackage**, so it is the one to read first and then stop thinking about. |
-| `remote/` | Every outbound call, and every wikitext parser reading what comes back. **`api.py` is the only module in the project that opens an outbound connection** — one directory to grep for `urlopen` rather than an honour system. |
+| `remote/` | Every outbound call, and every wikitext parser reading what comes back. **`api` is the only module in the project that opens an outbound connection** — one directory to grep for `urlopen` rather than an honour system. |
 | `store/` | Every disk touch: `cache/`'s layout and envelope, the content-keyed derived cache, and this install's own metadata. Holds the one **upward** edge in the layering, because a store of results has to know their shape. |
-| `derive/` | The derivation chain and everything that walks or diffs it. **No module-level mutable state** — `--jobs N` runs them in worker processes, and a cache here breaks that as runs that disagree. |
-| `costing/` | Derivation -> hours: the rate layers, the item walk, and the per-skill models. **`dps_bridge.py` is the only module that may import `osrs_dps`**, and it must stay optional. |
-| `runs/` | What a run is: a base state, its rolls, its replay. **A run is self-contained** — stepping one needs no base map, no export and no `derive`. There are **two kinds of run and they price differently**: a roll simulation on the state it ends in, a grind on each roll's own — `timeline.stamp`'s `basis` is what keeps a stored series from being read, or repriced, as the other. A grind is also **resumable**, so `batch._schedule` can break a straggler up and give it the workers a drained pool is wasting; that makes "`--jobs` never changes a result" a live risk rather than a given, and `grind.Frontier` carries the RNG *position* so a split run cannot diverge from an unsplit one. A grind batch can also **price most rolls from a table learned from its own first runs** (`runs/surrogate.py`, `--surrogate FRACTION`): a chunk's cost is a property of the base map, so the table is per batch and never offline, and a roll is guessed only where every sample of that chunk lands on one side of the stopping limit - the stopping *decision* stays the exact path's. Guessed rolls are flagged `provisional_added` and never teach the table. |
-| `cli/` | One module per subcommand family: each exposes `add_arguments`, which calls `subcommands.add_parser` and sits beside its own `_cmd_*` handler, so a flag change edits one file. Carries code in its `__init__` — as `gui/` does, and for the same reason: `[project.scripts]`. |
+| `derive/` | The derivation chain and everything that walks or diffs it. **No module-level mutable state** — `--jobs N` runs them on threads sharing one export, and a cache here is a data race. |
+| `costing/` | Derivation -> hours: the rate layers, the item walk, and the per-skill models. **`dps_bridge.cpp` is the only file that may use `osrs-dps`**, and it must stay optional. |
+| `runs/` | What a run is: a base state, its rolls, its replay. **A run is self-contained** — stepping one needs no base map, no export and no `derive`. There are **two kinds of run and they price differently**: a roll simulation on the state it ends in, a grind on each roll's own — `timeline.stamp`'s `basis` is what keeps a stored series from being read, or repriced, as the other. A grind is also **resumable**, so `batch._schedule` can break a straggler up and give it the workers a drained pool is wasting; that makes "`--jobs` never changes a result" a live risk rather than a given, and `grind.Frontier` carries the RNG *position* so a split run cannot diverge from an unsplit one. A grind batch can also **price most rolls from a table learned from its own first runs** (`runs/surrogate`, `--surrogate FRACTION`): a chunk's cost is a property of the base map, so the table is per batch and never offline, and a roll is guessed only where every sample of that chunk lands on one side of the stopping limit - the stopping *decision* stays the exact path's. Guessed rolls are flagged `provisional_added` and never teach the table. |
+| `cli2/` | The program. One file per subcommand family: each has an `add_arguments` beside its own handlers, so a flag change edits one file. It parses and prints, and decides nothing the GUI would also want to know. |
 | `gui/` | The local server and the browser front end, split by **what each route costs**: `routes_view.py` answers without parsing the export and `routes_derived.py` may not. `resources/` is the front end itself. |
 
 ### Two constraints on the GUI worth knowing before editing it
@@ -323,13 +315,12 @@ Python 3.14.7, mypy, pip (no uv). Run `make check` before each commit — it bui
 runs the suite, in that order, so what is tested is what ships.
 
 **Zero *required* runtime dependencies, deliberately** — `pyproject.toml` has an empty
-`dependencies`, so a new Python module gets the stdlib and nothing else. The C++ links zstd, libcurl and
+`dependencies`, so the GUI's Python gets the stdlib and nothing else. The C++ links zstd, libcurl and
 PCRE2 (lookbehind is used, so not RE2) and a new one is a decision.
 
 **[`osrs-dps`](https://github.com/stevenhartin/osrs-dps), the combat calculator, must stay optional.** It is
-never vendored in, and `costing/dps_bridge` is the only module that may use it, on both sides: in C++ behind
-`CHUNKSIM_DPS`, in the reference behind a `try`/`except ImportError`. A build without it answers from the
-scrape rather than failing. Both projects are GPL-3.0-or-later, so they may ship as one work. A change to
+never vendored in, and `costing/dps_bridge` is the only module that may use it, behind `CHUNKSIM_DPS`. A
+build without it answers from the scrape rather than failing. Both projects are GPL-3.0-or-later, so they may ship as one work. A change to
 `osrs-dps` that moves a number is a change to `chunksim estimate`'s answers, so run both suites.
 
 `mypy` and `pytest` are invoked differently on purpose: **mypy is the *system* install** (there is no
@@ -368,7 +359,7 @@ python -m chunksim ...    # same CLI without the console script
 chunksim-gui [--map ID] [--compare ID] [--port N] [--host H] [--allow-host H] [--keep-alive]
          [--no-browser] [--tab] [--timeout S]
 make check                   # the commit gate: build, mypy, whole suite
-make engine                  # build the C++: the program and the GUI's binding
+make engine                  # build the C++: the program, the GUI's binding, the tests' extension
 make test | oracles | slow   # the suite, the opt-in oracles, and the slow ones
 mypy                         # strict, over src/ and tests/; run from the repo root
 .venv/bin/pytest             # whole suite (refuses while an extension is stale)
@@ -454,7 +445,7 @@ The merge is `defaults < scraped < overrides < map overrides`, and it happens **
 `load_reference` — so `ReferenceBlobs.overrides` is the *effective* set and every downstream reader
 gets the fourth layer without being told about it. A `ReferenceBlobs` is therefore about one map,
 which is why `map_id` is on it and why the GUI memoises one per map. **Both apps must pass the map id
-or neither should**: `costing/inputs.py` exists because `chunksim estimate` and the Estimate tab had
+or neither should**: `costing/inputs` exists because `chunksim estimate` and the Estimate tab had
 already drifted once, and a layer one of them applied would be that drift again in the hardest place
 to see.
 
@@ -464,27 +455,19 @@ wiki gets `api.WIKI_USER_AGENT` and requires it**: an anonymous request there is
 403 (measured). One principle — send what the endpoint needs to serve the request and nothing more
 about who is asking. The header names the project and its repo, never the user.
 
-### The C++ engine, and what holds it to the reference
+### What the engine promises
 
-**The bar is identical answers, last bit and iteration order included**, and a dict's order decides ties
-here, so that is not a nicety. Six tools run both implementations over real and randomised worlds:
-`tools/shadow.py` (sources and challenges), `shadow_derive.py` (all of `derive/`), `shadow_walk.py` (the
-item walk), `shadow_costing.py` (`costing/`, from the gathering tables to a whole estimate and the training
-reports), `shadow_runs.py` (`runs/` and `store/`, seeded batches at several `--jobs`) and
-`shadow_remote.py` (every scraped blob, from saved responses). `shadow_cli.py` gives both programs the same
-473 command lines and compares output, exit codes and files byte for byte. `tools/bench.py` times the two. `tests/test_engine_*.py` is the
-quick version, in the ordinary suite.
+**The same input gives the same answer, last bit and iteration order included**, whatever `--jobs` says. A
+dict's order decides ties here, so that is not a nicety.
 
-- **Floating point is compiled to be Python's**: no `-ffast-math`, `-ffp-contract=off`, and
-  `model/pycompat.hpp` carries what the language does differently - compensated `sum`, half-even `round`,
-  `repr`, MT19937 with Python's own seeding.
-- **Threads replaced the process pool**, sharing one read-only export, so "no module-level mutable state"
-  is now a data race rather than a disagreement when it is broken. `--jobs` still never changes a result.
-- **`cache/derived/` entries are `.bin.zst`.** The Python reference's `.pkl.zst` beside them are ignored.
+- **Floating point is Python's**: no `-ffast-math`, `-ffp-contract=off`, and `model/pycompat.hpp` carries what
+  the languages do differently - compensated `sum`, half-even `round`, `repr`, MT19937 with Python's own
+  seeding. A stored run replays from its seed, so none of these may drift.
+- **`--jobs` is threads sharing one read-only export.**
+- **`cache/derived/` entries are `.bin.zst`.** A `.pkl.zst` beside them is an older install's, and ignored.
 - **The combat calculator is linked at build time.** `osrs-dps` has a C++ library in its `cpp/`; CMake links
   a checkout beside this one where it finds one (`OSRS_DPS_DIR` names another, `CHUNKSIM_WITH_DPS=OFF`
-  refuses), and a build without it prices fights from the scrape. The Python package of the same name is
-  only what the reference's `dps_bridge.py` imports.
+  refuses), and a build without it prices fights from the scrape.
 
 ### Installing, and the one rebuild loop left
 
@@ -494,10 +477,11 @@ make engine                   # after a C++ edit; also what `make check` does fi
 pipx install --force .        # a copy on PATH
 ```
 
-**The build needs a C++23 compiler, zstd, libcurl and PCRE2**; `scikit-build-core` fetches CMake and Ninja
+**The build needs a C++23 compiler, zstd, libcurl and PCRE2, and the tests GCC 16**; `scikit-build-core` fetches CMake and Ninja
 where the machine has none. A Python or `gui/resources/` edit is live immediately, since `RESOURCE_DIR` is
 `__file__`-relative and resolves into the checkout. **A C++ edit is live after `make engine`**, which
-rebuilds the extension in the source tree and copies the program over `.venv/bin/chunksim`.
+rebuilds the extension in the source tree and copies the program over `.venv/bin/chunksim`. `tools/bench.py --against OLD` times
+it against an earlier build.
 
 **`tests/conftest.py` refuses to collect while the engine is older than any of its sources**, naming the
 files. An extension behind its sources imports and answers with the old code, so without that guard a green
@@ -565,9 +549,24 @@ compiling the engine, and the installer over it, need a real Windows box.
 
 ## Tests
 
+**The tests are Python and what they test is C++.** `from engine.costing import wintertodt` imports the
+functions of `engine/costing/wintertodt.cpp`, file-local ones included, and `engine.cli` is `cli2/`.
+`tests/engine/` does that: it compiles every source a second time with C++26 reflection into an extension that
+ships in nothing. **It needs GCC 16**, and takes minutes the first time, or whenever `reflect.hpp` or a header
+everything includes is edited; one `.cpp` is seconds.
+
+- `kGamesPerHour` is `GAMES_PER_HOUR`; an aggregate is a frozen dataclass, an `OMap` a dict, a `Sym` a `str`.
+  `reflect.hpp` says how each type crosses.
+- `spelling.py`, `views.py` and `adapt/` put a call in the shape a test writes it. **An adapter may rename,
+  reorder and gather; it may never compute**, or the test is of the adapter.
+- `tests/recorded/` is what the Python this was ported from answered, for cases built by a fuzzer. It cannot be
+  regenerated: a deliberate change edits the case that moved, by hand.
+- **`tests/engine/offline.py` refuses the network**, so a test that forgot to stand something in fails rather
+  than fetching.
+
 **Which tests a change needs is a file, not a judgement** — that is what the module split bought, and
 the only reason to prefer this layout to the one file it replaced. Tests are pytest, in `tests/`,
-**flat and named after the module under test**: `tests/test_cli_estimate.py` for `cli/estimate.py`,
+**flat and named after the module under test**: `tests/test_cli_estimate.py` for `cli2/estimate.cpp`,
 `tests/test_gui_view.py` for `gui/routes_view.py`, `tests/test_gui_contract.py` for `app.js` and
 `style.css`. Flat rather than mirroring the package tree, because pytest's default import mode
 collides on duplicate basenames across directories without `__init__.py`.
@@ -575,10 +574,10 @@ collides on duplicate basenames across directories without `__init__.py`.
 **`costing/` is the one place the name is not enough, so look for two.** Most of its modules take a
 `test_costing_` prefix (`tests/test_costing_wintertodt.py`), but ten carry the bare name because
 the module name alone was already unambiguous or the file predates the prefix —
-`costing/estimate.py` is `tests/test_estimate.py`, and so are `training`, `farming`, `slayer`,
+`costing/estimate` is `tests/test_estimate.py`, and so are `training`, `farming`, `slayer`,
 `prayer`, `heuristics`, `recipe_rates`, `combat_xp`, `dps_bridge` and `dps_overhead`. Four modules
-have no file of their own and are exercised through their callers: `coverage.py` through
-`test_cli_training.py`, `levels.py` through `test_costing_player_levels.py`, and the two
+have no file of their own and are exercised through their callers: `coverage` through
+`test_cli_training.py`, `levels` through `test_costing_player_levels.py`, and the two
 `*_overhead.py` helpers through the models that spend them.
 
 **Running one file is the point of the layout, so run one:**
@@ -589,7 +588,7 @@ have no file of their own and are exercised through their callers: `coverage.py`
 .venv/bin/pytest -k wintertodt                          # by name, across files
 .venv/bin/pytest -m real_export                         # just the oracles (needs the env vars below)
 .venv/bin/pytest -x -q tests/test_cli_estimate.py       # stop at the first failure
-mypy src/chunksim/costing/estimate.py                   # one file; still from the repo root
+mypy src/chunksim/gui/actions.py                        # one file; still from the repo root
 ```
 
 A bare path argument overrides `files` in `[tool.mypy]`, so a single-file `mypy` checks that file and
@@ -604,8 +603,7 @@ CHUNKSIM_CHUNKINFO=cache/reference/chunkinfo.json CHUNKSIM_MAP_CACHE=1 .venv/bin
 CHUNKSIM_CHUNKINFO=… CHUNKSIM_MAP_CACHE=1 CHUNKSIM_SLOW_ORACLES=1 .venv/bin/pytest            # + the slow ones
 ```
 
-`make oracles` and `make slow` are those two lines with the engine rebuilt first. **They run the
-reference**; the shadow tools are what carries their verdict across to the C++.
+`make oracles` and `make slow` are those two lines with the engine rebuilt first.
 
 Run those before trusting a change to `sections`/`sources`/`challenges`/`bis`/`active_tasks`/
 `other_tasks`, and **treat a failure as a bug in this code rather than a stale oracle.** Do not report
@@ -625,11 +623,10 @@ a green `.venv/bin/pytest` as a change being verified.
   test *fail* with `CacheMissError` on a fresh clone instead of skipping.
 - **Read the export through `cache.read_chunkinfo`, never `json.loads` on the env var** — the latter
   bypasses the envelope unwrap. One reader, one answer.
-- **A patch target is a module path, so it moves when code does.** `read_chunkinfo` is read in two
-  places (`cli/io_commands.py` and `cli/common.py`), and patching one leaves the other reading the
-  developer's real cache — not a failing test but a passing one computed against the wrong map.
-  `conftest.cached_map` patches both. Pass `cache.py`'s `root` a `tmp_path`, and any test calling
-  `cache.read_chunkinfo()` without an explicit `override` must take the `no_ambient_chunkinfo` fixture.
+- **C++ cannot be patched, so a test gives it a world instead.** `conftest.cached_map` writes a map and an
+  export into a temporary cache and points the program at it, and `online` answers its fetches. Pass
+  `store.cache`'s `root` a `tmp_path`, and any test calling `cache.read_chunkinfo()` without an explicit
+  `override` must take the `no_ambient_chunkinfo` fixture, or it reads the developer's own.
 - **A stale engine refuses to run.** See *Installing* above; `make engine` clears it.
 - **`conftest.py` holds what more than one file needs and nothing else** — the markers, `project`,
   `cached_map`, `simulatable`, `derived_entries`, `no_ambient_chunkinfo`, and the **session-scoped**
@@ -644,12 +641,12 @@ a green `.venv/bin/pytest` as a change being verified.
 ## Conventions
 
 - PEP 8, type hints on all functions.
-- **Design rationale goes in the module docstring, next to the code it constrains** — not here. This
+- **Design rationale goes in the comment a file opens with, next to the code it constrains** — not here. This
   file is for what spans modules or cannot be discovered from them. When a port turns out to be
   wrong, **correct the docstring rather than appending a note**, and keep the superseded claim only
   where the wrong version is the tempting one.
-- **A new module lands in two docstrings**: its own (why it exists and what it refuses to guess at)
-  and its subpackage's `__init__.py` (one entry saying what it owns). Nothing about it belongs in
+- **A new module is described in two places**: its own opening comment (why it exists and what it refuses to
+  guess at) and its directory's `README.md` (one entry saying what it owns). Nothing about it belongs in
   this file unless it changes something that spans subpackages.
 - **`README.md` is the user-facing counterpart and describes every subcommand and most flags**, so a
   new subcommand, a renamed flag or a changed default lands in three places: the module docstring

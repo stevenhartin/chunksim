@@ -1,4 +1,4 @@
-"""Skotizo's dark totem gate - see `costing/skotizo.py` for the citations
+"""Skotizo's dark totem gate - see `costing/skotizo` for the citations
 behind each figure."""
 
 from __future__ import annotations

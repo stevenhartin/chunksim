@@ -102,7 +102,7 @@ class TestTheGuessItReplaced:
     """**Both directions of the error, so neither can come back quietly.**"""
 
     def test_a_plain_harpoon_at_the_bottom_was_nearly_three_times_over(self) -> None:
-        # `stated.py` said 80,000 flat for a plain harpoon at every level.
+        # `stated` said 80,000 flat for a plain harpoon at every level.
         assert tp.harpoon_rate("Harpoon", 35) == 30_000.0
         assert 80_000.0 / tp.harpoon_rate("Harpoon", 35) > 2.5
 

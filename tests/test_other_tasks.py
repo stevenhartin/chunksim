@@ -115,7 +115,7 @@ def test_a_completed_task_is_not_active() -> None:
 def test_a_task_ticked_this_chunk_is_completed_and_marked() -> None:
     """Upstream's panel keeps a ticked task in the active list with its box
     set (index.js:6663/6745); a terminal has no box, so it moves to completed
-    with a marker instead - the same treatment `bis.py` gives its own.
+    with a marker instead - the same treatment `bis` gives its own.
     """
     info = _chunk_info(
         challenges={

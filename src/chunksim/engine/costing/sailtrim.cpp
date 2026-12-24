@@ -38,7 +38,7 @@
 // they cannot do is *have* a mast they could not build. So a band opens at the
 // level to build its tier, which upstream states on its own `Build a ~|...|~`
 // challenge as `Skills: {"Sailing": N}` - read from there rather than compared
-// here, for `costing/wintertodt.py`'s reason. `PUBLISHED_LEVEL` carries the
+// here, for `costing/wintertodt`'s reason. `PUBLISHED_LEVEL` carries the
 // wiki's own column beside it as the check, and the two agree on all seven rows.
 //
 // **The wooden tier is exempt from the gate rather than gated at 1.** It is
@@ -49,7 +49,7 @@
 //
 // ### A ceiling, and an ancillary one
 //
-// `costing/trawler.py`'s sense of the word. The 30 seconds is a cadence rather
+// `costing/trawler`'s sense of the word. The 30 seconds is a cadence rather
 // than an action - the `Sailing` page describes a gust that "will appear around
 // the sails of a boat allowing players to trim them within 12 seconds", and the
 // official client draws a countdown to the next one - so 120 an hour is an hour
@@ -79,7 +79,7 @@
 // out. Releasing a mote is its own action and **upstream carries no challenge
 // for it** - it carries the two catchers under Construction, as things to build.
 // The catcher needs Sailing 53, Construction 47, a Barracuda Trial rank and
-// 10,000 air runes, which is `costing/pickpocket.py`'s split between what a
+// 10,000 air runes, which is `costing/pickpocket`'s split between what a
 // figure is calibrated on and what an estimate here may assume. And a catcher
 // can be deactivated, so the bare trim is the floor either way.
 //
@@ -111,7 +111,7 @@ constexpr const char* kSkill = "Sailing";
 constexpr const char* kBuildSkill = "Construction";
 // Upstream's one challenge for the whole family. Every band is emitted on it,
 // because upstream does not distinguish the tiers here and a band landing on a
-// task nobody asked about reads as `unpriced` - see `costing/stated.py`'s
+// task nobody asked about reads as `unpriced` - see `costing/stated`'s
 // lantern harpoon for the bug that rule was written after.
 constexpr const char* kTrimTask = "Trim the ~|mast and sails|~ on your boat";
 

@@ -1369,7 +1369,7 @@ def test_a_leaf_group_maxes_within_a_shared_source_and_sums_across_sources() -> 
 
 
 def test_a_leaf_item_with_no_challenge_task_keeps_its_own_heading() -> None:
-    """A BiS pick has no challenge behind it (`bis.py` synthesises the
+    """A BiS pick has no challenge behind it (`bis` synthesises the
     name), so there is no Diary/CA group to roll a made item up under - it
     keeps standing as its own `make:...` heading, same as before `group`
     existed.
@@ -1683,7 +1683,7 @@ def test_an_object_can_provide_an_item() -> None:
 
 
 def test_larrans_chest_prices_off_krystilias_key_rate_not_the_default() -> None:
-    """Neither chest has a stat block, so without `costing/larran.py`'s
+    """Neither chest has a stat block, so without `costing/larran`'s
     injection this priced identically to `test_an_object_can_provide_an_item`
     above - `DEFAULT_KPH["regular"]`, 150/hr, as though the chest opened on
     demand. With one Krystilia task feeding a real key rate, it must not."""
@@ -2346,7 +2346,7 @@ def test_a_spawn_in_a_chunk_this_map_never_opened_is_refused() -> None:
 
 def test_a_spawn_in_an_unopened_section_of_an_unlocked_chunk_is_refused() -> None:
     """Unlocking chunk `12581` only opens section `0` for free - section `1`
-    needs its own connectivity, which `derive/sections.py` computes into
+    needs its own connectivity, which `derive/sections` computes into
     `reachable_sections` and this map's is empty."""
     info = ChunkInfo(
         {
@@ -2393,7 +2393,7 @@ def test_a_spawn_in_a_reachable_section_is_priced() -> None:
 
 def test_a_spawn_in_section_zero_needs_no_reachable_sections_entry() -> None:
     """Section `"0"` is never a key in `reachable_sections` -
-    `derive/sections.py` treats it as free the moment the chunk itself is
+    `derive/sections` treats it as free the moment the chunk itself is
     unlocked, and this must not read the absence as *unreachable*."""
     info = ChunkInfo(
         {
@@ -2722,7 +2722,7 @@ def test_best_route_amortises_a_stacked_kill_drop_through_the_fact_cache() -> No
 class TestPricedCandidate:
     """`priced_candidate` is the Find panel's drill-down side panel: one
     `item_routes` "make"/"recipe" row, re-priced with its own materials kept
-    - see `costing/estimate.py`'s own docstring for why only those two route
+    - see `costing/estimate`'s own docstring for why only those two route
     kinds are a production chain to drill into."""
 
     def test_a_make_route_keeps_its_own_materials(self) -> None:
@@ -3186,7 +3186,7 @@ def test_a_table_route_needs_a_stated_pace_not_a_defaulted_one() -> None:
 
 def test_the_walk_gates_on_available_items_not_on_the_source_index() -> None:
     """**The project's first cross-cutting rule, and this module was the third
-    to break it** after `bis.py` and `boosts.py`. `SourceIndex.items` omits
+    to break it** after `bis` and `boosts`. `SourceIndex.items` omits
     anything obtainable only by *making* it - 1,103 items against 1,918 on
     `fray` - so 815 reachable items were refused a shop or spawn route on the
     grounds that the map could not reach them.
@@ -3233,7 +3233,7 @@ def test_a_priced_item_records_the_knobs_its_number_came_off() -> None:
     `detail` says what was assumed in prose - "General Graardor at 1/381,
     27/hr" - which tells you the number is wrong but not where to go and fix
     it. The knob is the override path, recorded where the value was read: the
-    join that found it can be fuzzy (`heuristics.py` owns `exact`/`contained`),
+    join that found it can be fuzzy (`heuristics` owns `exact`/`contained`),
     so reconstructing which entry a number came from afterwards is exactly the
     mistake this exists to stop.
     """
@@ -3851,8 +3851,8 @@ class TestTheFixpointWalk:
 class TestTheTraceFlag:
     """`trace=True` keeps `_route_hours`' own `inputs` list on `_Priced.children`
     instead of discarding it - see `training.trace_option`. Pinned here, not
-    in `test_training.py`, because the flag is `estimate.py`'s own surgery and
-    `training.py` never touches `_item_hours` directly."""
+    in `test_training.py`, because the flag is `estimate`'s own surgery and
+    `training` never touches `_item_hours` directly."""
 
     def _chain_info(self) -> ChunkInfo:
         """`Deep 0` is made from `Deep 1` is made from `Deep 2`, which spawns -

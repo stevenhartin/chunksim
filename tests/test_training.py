@@ -1,4 +1,4 @@
-"""Tests for `costing/training.py`: the band walk and what feeds it."""
+"""Tests for `costing/training`: the band walk and what feeds it."""
 
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ def test_training_options_lists_only_methods_with_a_real_rate() -> None:
 class TestAModelBeatsAScrapeForTheSameTask:
     """**The layering, applied where it was not being.**
 
-    `costing/__init__.py` states `scraped < modelled < overrides`, and
+    `costing/__init__` states `scraped < modelled < overrides`, and
     `gathering.apply` enforces it for the node walk. A `ComputedMethod` was
     *added* to the scraped list rather than replacing it, which is right for
     Prayer - burying a bone is a genuine alternative to offering fish at a
@@ -633,7 +633,7 @@ def test_both_halves_of_the_combined_activity_are_counted() -> None:
 
 class TestTraceOption:
     """`trace_option` re-derives a recipe-sourced method's material chain -
-    the `costing/estimate.py` surgery underneath is pinned in
+    the `costing/estimate` surgery underneath is pinned in
     `tests/test_estimate.py::TestTheTraceFlag`; these are about the training
     layer's own assembly on top of it, using the Ruby example the feature was
     asked for by name."""

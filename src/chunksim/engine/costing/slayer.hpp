@@ -3,7 +3,7 @@
 // Every other skill has a fastest training method you choose and stick to, so
 // its rate is a lookup (`heuristics.xp_per_hour`). Slayer's is whatever your
 // master assigns: a weighted mixture of tasks, each with its own kill rate and
-// its own XP per kill. `bis.py` and `boosts.py` are the precedent for a module
+// its own XP per kill. `bis` and `boosts` are the precedent for a module
 // shaped around one skill's peculiarity.
 //
 // **The rate, per master.** For each assignable task `t` with weight `w`::
@@ -36,7 +36,7 @@
 // answers to both `Hydra` and `Alchemical Hydra`, and a player clearing the task
 // kills whichever is quicker). The spreadsheet's number is a *ceiling on
 // plausibility* for the model to be checked against, not the figure spent once a
-// model exists - the ordering `estimate.py`'s own docstring states for the item
+// model exists - the ordering `estimate`'s own docstring states for the item
 // walk (`defaults < scraped < computed < modelled`) applies here too, and this
 // is the one place in this module it had not yet been applied. `xp_per_kill` is
 // untouched: it is a fixed game constant no amount of gear moves, so there is
@@ -83,7 +83,7 @@
 // that economy the rate cannot express. Points do not go below zero: a balance
 // falling every assignment reaches the point where the next unreachable task
 // can be neither done nor cancelled, and Slayer simply stops. Upstream has a
-// name for that state - `chunkinfo.slayerLocked`, which `pipeline.py` now
+// name for that state - `chunkinfo.slayerLocked`, which `pipeline` now
 // reads - and this is the model of walking into it. `MasterRate.blocked` says a
 // master will, `best_master` passes over one that does, and `tasks_before_skip`
 // is how much runway there is first: **five assignments pay no points at all**,
@@ -144,7 +144,7 @@ struct MasterRate {
   std::vector<TaskRate> tasks;
   // Fraction of the master's total assignment weight that survived the
   // accessibility filter. Low means the number is optimistic - read the
-  // module docstring before quoting it.
+  // opening comment before quoting it.
   double coverage = 0;
   // Fraction of the total weight that had no rate data and was folded in
   // at `DEFAULT_SLAYER_XP_PER_HOUR` instead. Orthogonal to `coverage`:

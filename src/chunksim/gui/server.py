@@ -9,7 +9,7 @@ in letter as well as in spirit - loopback is still a socket, still a port to
 collide on, still a thing a sandbox can refuse.
 
 **This module accepts inbound connections, which no other module in the project
-does.** `remote/api.py` remains the only module making *outbound* calls; the
+does.** `remote/api` remains the only module making *outbound* calls; the
 two rules are about opposite directions and do not conflict.
 
 What used to be 1,610 lines is now five modules and this one. The payload

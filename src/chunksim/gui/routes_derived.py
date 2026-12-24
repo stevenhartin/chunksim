@@ -10,7 +10,7 @@ because "what did those chunks actually give me" is a question about sections,
 tasks, sources and BiS and has no cheap answer. The map's own delta uses
 `delta.diff_names` instead, in `worldmap.py`, and must stay there.
 
-`_estimate_payload` is a thin shell over `costing/inputs.py`, shared with the
+`_estimate_payload` is a thin shell over `costing/inputs`, shared with the
 CLI so the two apps cannot price one map differently - read that module before
 changing what this returns.
 """
@@ -169,7 +169,7 @@ def _chunk_detail(state: DerivedState, chunk_id: str, ctx: Context) -> dict[str,
 
     Attribution is per section rather than pooled, because **which section
     something is in decides whether you can reach it**. Unlocking a chunk makes
-    section `0` reachable and no more, and `sections.py` works out the rest; a
+    section `0` reachable and no more, and `sections` works out the rest; a
     flat list of everything in the square would claim you have access to things
     behind a door you cannot open. `reachable` on each section is what the
     panel greys out.

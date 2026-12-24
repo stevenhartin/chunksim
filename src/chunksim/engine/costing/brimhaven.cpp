@@ -32,7 +32,7 @@
 // that the reading of "10% chance of two tickets" is right: 6 extra tickets an
 // hour at the **gloved** 379.5 is 2,277, and 2,277 is the page's own figure.
 // Neither gloves nor the diary are spent - a chunk map may hold neither, the
-// same split `costing/pickpocket.py` makes between what a published figure is
+// same split `costing/pickpocket` makes between what a published figure is
 // calibrated on and what an estimate here may assume.
 //
 // ### The downtime half needs one number nothing states
@@ -85,7 +85,7 @@
 //   silences.
 //
 // All three challenges name this activity, so all three take these bands - the
-// arrangement `costing/pyramid.py` uses for the same reason, and what stops
+// arrangement `costing/pyramid` uses for the same reason, and what stops
 // upstream's level-1 `Access the low-level obstacles` claiming a rate for a
 // regime nothing describes.
 //
@@ -231,7 +231,7 @@ double tagging_xp_per_hour(int level, bool gloves = false, bool elite = false) {
 // Seconds of each 60-second cycle spent reaching the dispenser.
 //
 // **Recovered, not chosen.** The one unpublished term, solved out of the
-// guide's own ungloved band at level 40 - see the module docstring.
+// guide's own ungloved band at level 40 - see the top of this file.
 double travel_seconds_per_tag() {
   const double target = (kCalibrationBand.low + kCalibrationBand.high) / 2.0;
   const double downtime_xp = target - tagging_xp_per_hour(kCalibrationLevel);

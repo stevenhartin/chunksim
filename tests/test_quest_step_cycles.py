@@ -10,7 +10,7 @@ reachable by unlocking `Crandor and Karamja Dungeon#North` - a `Nonskill`
 progressed, could ever complete it - this was pinned in
 `tests/test_section_connectivity.py`'s `_KNOWN_ORPHANED_SECTIONS` before
 being understood, then root-caused. **Resolved not by an upstream data
-edit but by `derive/quest_jumps.py`'s `KNOWN_QUEST_JUMPS`** - a deliberate,
+edit but by `derive/quest_jumps`'s `KNOWN_QUEST_JUMPS`** - a deliberate,
 documented departure from "port only" this project now carries for exactly
 this shape of dead end (see CLAUDE.md's "Quest jumps" section). Since
 `quest_chunk_cycle_targets` below calls the real `pipeline.derive`
@@ -87,12 +87,12 @@ failed *only* because every Crafting challenge had been stripped away, not
 for any reachability reason), and stripping `Reward` off the stub (Dragon
 Slayer II step 12 needs `Catspeak amulet(e)`, a reward-only item from an
 unrelated quest, seeded by `_dynamic_gates_met`'s own `Reward` scan - see
-`challenges.py`'s per-valid-challenge reward loop - which a stub missing
+`challenges`'s per-valid-challenge reward loop - which a stub missing
 `Reward` can never produce).
 
 **Cost, and why `slow`**: `derive()` over the ~2,700-challenge export costs
 seconds even with a quest's worth of gates stripped out, and this runs it
-once per quest - roughly 12s x 209 quests, ~40 minutes, measured on the
+once per quest - 209 of them, over worker processes, measured on the
 2026-08-25 export. `@pytest.mark.slow`, gated the same way every other
 minutes-scale oracle in this suite is.
 
@@ -106,6 +106,9 @@ rather than leaving a stale entry.
 """
 
 from __future__ import annotations
+
+import multiprocessing
+import os
 
 import pytest
 
@@ -370,7 +373,7 @@ class TestQuestChunkCycleTargets:
 
 #: Empty on the 2026-08-25 export. Dragon Slayer I was the one finding here
 #: - see the module docstring for the full story - and it is resolved now
-#: not by an upstream data edit but by `derive/quest_jumps.py`'s
+#: not by an upstream data edit but by `derive/quest_jumps`'s
 #: `KNOWN_QUEST_JUMPS`: `quest_chunk_cycle_targets` calls the real
 #: `pipeline.derive` directly, so it inherits that mechanism automatically,
 #: with no change to this scanner's own logic. Confirmed directly: once
@@ -381,16 +384,27 @@ class TestQuestChunkCycleTargets:
 #: step 9 (the two names previously pinned here) validate.
 #:
 #: **This scanner still cannot see the *other* class of gap
-#: `quest_jumps.py` exists for.** Its own ablation unlocks every rollable
+#: `quest_jumps` exists for.** Its own ablation unlocks every rollable
 #: chunk from the start (`chunk_ids = {chunk_id: True for chunk_id in
 #: stripped.sections}`), so a chunk that can never become a roll
 #: *candidate* at all - the Pandemonium/Shipyard shape, chunk `8234` -
-#: is invisible to it; only `runs/completion.py`'s own end-to-end
-#: simulation, which walks the real `neighbours.py` eligibility mechanism
+#: is invisible to it; only `runs/completion`'s own end-to-end
+#: simulation, which walks the real `neighbours` eligibility mechanism
 #: rather than assuming every chunk already unlocked, can find that shape.
 #: A name appearing here again would mean a *new* same-quest cycle, not a
-#: regression in `quest_jumps.py` - the two are different failure modes.
+#: regression in `quest_jumps` - the two are different failure modes.
 _KNOWN_QUEST_CHUNK_CYCLES: dict[str, frozenset[str]] = {}
+
+
+_EXPORT: list[ChunkInfo] = []
+
+
+def _hold(export: ChunkInfo) -> None:
+    _EXPORT[:] = [export]
+
+
+def _stuck(base_quest: str) -> list[str]:
+    return list(quest_chunk_cycle_targets(_EXPORT[0], base_quest))
 
 
 @pytest.mark.real_export
@@ -398,7 +412,7 @@ _KNOWN_QUEST_CHUNK_CYCLES: dict[str, frozenset[str]] = {}
 def test_no_undocumented_quest_chunk_cycle(real_export: ChunkInfo) -> None:
     """The regression guard: every quest in the export, checked for a
     same-quest (or connector-mediated) chicken-and-egg. See the module
-    docstring for the cost (~40 minutes) and why it is gated `slow`.
+    docstring for the cost and why it is gated `slow`.
     """
     quest_challenges = real_export.challenges.get("Quest") or {}
     base_quest_names: set[str] = set()
@@ -409,11 +423,12 @@ def test_no_undocumented_quest_chunk_cycle(real_export: ChunkInfo) -> None:
                 base_quest_names.add(base_quest)
     base_quests = sorted(base_quest_names)
 
-    found: dict[str, frozenset[str]] = {}
-    for base_quest in base_quests:
-        stuck = quest_chunk_cycle_targets(real_export, base_quest)
-        if stuck:
-            found[base_quest] = frozenset(stuck)
+    # Each quest is its own question, so they are asked side by side. Forked, so
+    # that the export is shared rather than parsed again by every worker.
+    workers = min(6, os.cpu_count() or 1)
+    with multiprocessing.get_context("fork").Pool(workers, _hold, (real_export,)) as pool:
+        stuck = pool.map(_stuck, base_quests, chunksize=1)
+    found = {quest: frozenset(steps) for quest, steps in zip(base_quests, stuck, strict=True) if steps}
 
     added = {quest: steps for quest, steps in found.items() if quest not in _KNOWN_QUEST_CHUNK_CYCLES}
     assert not added, (

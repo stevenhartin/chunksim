@@ -62,7 +62,7 @@ class TestTheStove:
         assert bf.stove_xp_per_hour() == 15_000.0
 
     def test_the_whole_plausible_range_loses(self) -> None:
-        """`costing/toymouse.py`'s argument, and the reason a guess closes this
+        """`costing/toymouse`'s argument, and the reason a guess closes this
         row where `Burn kindling` a few lines away is refused: even at one tick
         a click the stove is a third of the poorest cached map's Firemaking
         climb at the level it opens."""

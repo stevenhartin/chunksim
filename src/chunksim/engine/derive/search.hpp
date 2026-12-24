@@ -1,6 +1,6 @@
 // World-wide fuzzy search across items, monsters, NPCs, objects, shops and tasks.
 //
-// Unlike `sources.py`'s `SourceIndex` (which only knows chunks you've already
+// Unlike `sources`'s `SourceIndex` (which only knows chunks you've already
 // unlocked), this indexes the *entire* chunkinfo export - every route by which
 // an item can be obtained, and every chunk an entity appears in - so a query
 // can answer "where would I get this" as well as "do I have this yet".
@@ -14,7 +14,7 @@
 //
 // - `drops[monster][drop][quantity]` - monster kills, expanded through
 //   `codeItems.dropTables` when `drop` names a table rather than a literal
-//   item (the same expansion `sources.py` does for the unlocked case).
+//   item (the same expansion `sources` does for the unlocked case).
 // - `skillItems[skill][activity][drop][quantity]` - non-combat-drop skilling
 //   sources, entirely separate from `drops`. `activity` is *not* reliably a
 //   monster - for Mining it's a rock/object ("Gem rocks"), for Fishing a
@@ -39,7 +39,7 @@
 //   one shop this currently prices; the other 45 gain the route for free and
 //   price nothing until their own figures are supplied.
 //
-// Because `sources.py` covers only 3 of those 5 routes, **this module's
+// Because `sources` covers only 3 of those 5 routes, **this module's
 // availability marking is a strict superset of `chunksim sources`'s**: a query can
 // report an item available that `chunksim sources` would never list. "Abyssal whip"
 // is the concrete case - a `skillItems.Slayer` drop appearing nowhere in
@@ -48,7 +48,7 @@
 // Entity locations (`Monster`/`NPC`/`Object`/`Shop`/`Spawn` blocks) are read
 // directly off `chunkinfo.json`'s `chunks`, walking both the top-level block
 // and every `Sections[n]` block - 505 of 2,222 chunks nest their contents
-// there instead (see `sections.py`).
+// there instead (see `sections`).
 //
 // Fuzzy matching is a small stdlib ladder (exact, prefix, substring, then
 // `difflib.SequenceMatcher` for typos) - no new dependency, and it resolves

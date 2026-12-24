@@ -1,5 +1,5 @@
 """The Fortis Colosseum: eleven waves and Sol Heredit - see
-`costing/colosseum.py` for the citations behind each figure."""
+`costing/colosseum` for the citations behind each figure."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ class TestTheRoster:
 
     def test_the_escalating_counts_match_the_strategy_pages_wave_breakdown(self) -> None:
         """Summed by hand off `Fortis Colosseum/Strategies`' own bullet
-        list - see `costing/colosseum.py` for the per-wave table this
+        list - see `costing/colosseum` for the per-wave table this
         totals."""
         assert colosseum.WAVE_ROSTER["Serpent shaman"] == 6
         assert colosseum.WAVE_ROSTER["Javelin Colossus"] == 13
@@ -101,11 +101,11 @@ class TestTheSequencer:
 
 
 class TestRunSeconds:
-    """`run_seconds` is what wires `costing/inputs.py`'s
+    """`run_seconds` is what wires `costing/inputs`'s
     `_colosseum_run_seconds` into the item walk - see its own docstring on
     why `item_seconds` used to spend `PUBLISHED_SECONDS` flat, regardless of
     the map's own account, the same 150/hour-default shape
-    `costing/brimstone.py`'s docstring names for a different chest."""
+    `costing/brimstone`'s docstring names for a different chest."""
 
     def test_no_override_is_the_published_figure(self) -> None:
         assert colosseum.run_seconds() == colosseum.RUN_SECONDS

@@ -6,7 +6,7 @@
 // every 4 ticks (2.4 seconds) until they either crack the safe or trigger a
 // trap". So the thing with a success chance is the *attempt* and the thing that
 // pays 70 experience is the *run*, and pricing the first as though it were the
-// second is what left this unpriced: `costing/gathering.py` wants a restock and
+// second is what left this unpriced: `costing/gathering` wants a restock and
 // a safe has none, because there is nothing to restock.
 //
 // ### Three published numbers and no free parameter
@@ -27,7 +27,7 @@
 //
 // Neither of those was fitted; they fall out of the trap rule applied to the
 // chart, within a point of both. **That is the check this module rests on**, and
-// it is the shape `costing/gathering_overhead.py` asks for: two observations, no
+// it is the shape `costing/gathering_overhead` asks for: two observations, no
 // parameter. A point is also as close as the page claims to be - the figures are
 // "estimated", cross-referenced against 4,780 measured attempts, and the trap
 // rule is stated as what "appears to be" the case.
@@ -52,7 +52,7 @@
 // The **stethoscope** series, `low2=16 high2=192`, which the page charts beside
 // the plain one and which would read 24,700 to 44,700. It is bought from Martin
 // Thwait and his shop needs Agility 50, so it is an item a map may not hold -
-// the same split `costing/pickpocket.py` makes between what a published figure is
+// the same split `costing/pickpocket` makes between what a published figure is
 // calibrated on and what an estimate here may assume.
 //
 // And the **trap's cost**, which is nothing: in the lobby a failure "will spawn a
@@ -75,7 +75,7 @@ constexpr const char* kTask = "Crack a ~|wall safe (lobby)|~ inside the Rogues' 
 constexpr int kLevel = 50;
 // Experience for cracking one, off `{{Thieving info}}`.
 constexpr double kExperience = 70.0;
-// The **plain** `Wall safe thieving chance` series - see the module docstring
+// The **plain** `Wall safe thieving chance` series - see the top of this file
 // for why the stethoscope's is charted and not spent.
 constexpr Ends kCurve = {8.0, 160.0};
 // Ticks between one automatic attempt and the next, stated outright.

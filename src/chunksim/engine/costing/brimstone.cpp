@@ -1,6 +1,6 @@
 // The brimstone chest: what a key really costs, Konar's own twin of Larran's.
 //
-// Same shape of gap `costing/larran.py` already closed for Larran's small and big
+// Same shape of gap `costing/larran` already closed for Larran's small and big
 // chests. `Brimstone chest` is a `skillItems.Nonskill` activity (like both
 // Larran's chests) the item walk reaches directly whenever something inside
 // wants pricing, reading the chest as an ordinary monster-shaped source and
@@ -12,7 +12,7 @@
 // **The key is the whole cost, and there is exactly one way to earn one:
 // Konar quo Maten's slayer tasks** (`Brimstone key`: "players can acquire [it]
 // from slaying monsters assigned by Konar", the wiki's own words). So, exactly
-// like `larran.py`, this is not `keyed_chests`' fixed per-monster fraction - it
+// like `larran`, this is not `keyed_chests`' fixed per-monster fraction - it
 // is Konar's *entire* weighted task table, run through the wiki's own published
 // formula (`https://oldschool.runescape.wiki/w/Brimstone_key`, fetched
 // 2026-08-27):
@@ -35,9 +35,9 @@
 // day rather than a reason to distrust the formula quoted above. **One modifier
 // the page states, applied**: a monster "that has a Slayer level requirement" -
 // `chunk_info.slayer_monsters` is exactly that list, reused unchanged from
-// `larran.py` - gets a 20% boost. **And "a brimstone key is always dropped by a
+// `larran` - gets a 20% boost. **And "a brimstone key is always dropped by a
 // superior slayer monster assigned by Konar"** is folded in as a flat addition
-// of `slayer.superior_spawns_per_hour`, exactly as `larran.py` does for the
+// of `slayer.superior_spawns_per_hour`, exactly as `larran` does for the
 // identical wording about Larran's key.
 //
 // **What is different from Larran's key, and simpler**: no analogue of the
@@ -45,13 +45,13 @@
 // all, so there is nothing else this module declines to model. **What is the
 // same**: which monster's combat level, per task (`slayer.best_modelled_
 // candidate` where one exists, else an equal average over every reachable
-// candidate - see `larran.py`'s own docstring on why), and a monster the wiki's
+// candidate - see `larran`'s own docstring on why), and a monster the wiki's
 // `infobox_monster` scrape carries no combat level for contributes nothing to
 // its task's average rather than a guessed level.
 //
 // **Independent of the `dps` extra, unlike `keyed_chests`**, for the same reason
-// `larran.py` is: Konar's own economy (`slayer.master_rates`) needs no
-// DPS-resolved rate table, so this is wired directly in `estimate.py`'s own
+// `larran` is: Konar's own economy (`slayer.master_rates`) needs no
+// DPS-resolved rate table, so this is wired directly in `estimate`'s own
 // builder, where a `MasterRate` for Konar is already in hand.
 //
 // Pure arithmetic; the caller supplies the master's rate and every lookup.

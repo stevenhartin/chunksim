@@ -37,14 +37,14 @@
 // The two intervals overlap on **[8.67, 11.70]**, and `EXPERIENCE` is the round
 // number inside it. At 10 the guide's hour is **59 minutes** and the whole 1-45
 // stretch reads 34,607 to 39,957 an hour, inside its band. That is one unknown
-// against two independent observations rather than `costing/disclaimed.py`'s
+// against two independent observations rather than `costing/disclaimed`'s
 // "the guide with extra steps", and it is still a **`GUESS`**: a figure the wiki
 // declines to state is not one this project read.
 //
 // ### Three things the model does spend, and one it will not
 //
 // **The lockpick series, which is the one place here a tool is assumed.**
-// Everywhere else - `costing/pickpocket.py`'s gloves, the Hallowed coffins'
+// Everywhere else - `costing/pickpocket`'s gloves, the Hallowed coffins'
 // lockpick, the wall safe's stethoscope - the plain series is spent because the
 // item comes from a shop a chunk map may not hold. This one comes from *inside
 // the raid*: "bring a lockpick (**can obtain from a Scavenger inside the
@@ -84,14 +84,14 @@ constexpr double kTicksPerHour = 6000.0;
 // sharpest cadence in the skill.
 constexpr double kAttemptTicks = 1.0;
 // The `Cavern grub chest thieving chance` chart's **lockpick** series - see
-// the module docstring for why this is the one method here that spends a tool.
+// the top of this file for why this is the one method here that spends a tool.
 constexpr Ends kCurve = {153.0, 209.0};
 // Its plain series, carried because the page's own prose checks against it
 // and a reader comparing the two should not have to go back to the page.
 constexpr Ends kPlainCurve = {99.0, 155.0};
 // What one successful open pays. **Recovered rather than read** - the wiki
 // states no figure - and bounded to `[8.67, 11.70]` by two independent
-// published statements. See the module docstring.
+// published statements. See the top of this file.
 constexpr double kExperience = 10.0;
 // Grubs you can hold before the chest refuses you.
 constexpr double kGrubCap = 28.0;

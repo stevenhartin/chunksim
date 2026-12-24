@@ -15,14 +15,14 @@
 // as whatever weapon the map's own gear happens to be, which kills a
 // zero-defence target in seconds. That is not a slower or faster answer than
 // reality, it is a **different question entirely**, and `costing/
-// fightscripts.py`'s per-target style search cannot fix a boss that no
+// fightscripts`'s per-target style search cannot fix a boss that no
 // combat style actually damages.
 //
 // ### Why the correction is a flat override, not a formula
 //
 // Every other "gated boss" correction in this subpackage (`costing/
-// hespori.py`, `costing/giant_mole.py`, `costing/duke_sucellus.py`, `costing/
-// vorkath.py`, `costing/nex.py`) takes the map's own simulated kill time and
+// hespori`, `costing/giant_mole`, `costing/duke_sucellus`, `costing/
+// vorkath`, `costing/nex`) takes the map's own simulated kill time and
 // adds or multiplies something onto it, because the simulated time is at
 // least *real* - a genuine combat kill happening alongside an overhead. Here
 // the simulated time is not real at all, so `effective_seconds` ignores its
@@ -44,8 +44,8 @@
 // real participant in a themed-world kill clears, so once `effective_seconds`
 // corrects the group's own kph, the export's own `1/2,250` entry for
 // `Smolcano` is already right and the ordinary item walk prices it correctly
-// without a separate chest fix - unlike `costing/barrows.py`,
-// `costing/colosseum.py`, `costing/moons.py` and `costing/gauntlet.py`, none
+// without a separate chest fix - unlike `costing/barrows`,
+// `costing/colosseum`, `costing/moons` and `costing/gauntlet`, none
 // of which had a real table to fall back on.
 //
 // **The points-scaled main and tertiary tables (`Zalcano shard`, `Crystal
@@ -75,7 +75,7 @@ constexpr double kPublishedSeconds = 3600.0 / kPublishedKillsPerHour;
 }  // namespace
 
 // The published group throughput, ignoring `kill_seconds` entirely -
-// see the module docstring on why the simulated combat time is not a
+// see the top of this file on why the simulated combat time is not a
 // real answer to correct rather than a wrong one to discard.
 double effective_seconds(double) { return kPublishedSeconds; }
 

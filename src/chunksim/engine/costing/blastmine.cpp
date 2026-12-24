@@ -1,6 +1,6 @@
 // What a Blast Mine ore costs, which is not one blast.
 //
-// **The same defect as `costing/paydirt.py`, in a second activity.** The export
+// **The same defect as `costing/paydirt`, in a second activity.** The export
 // carries `Obtain ~|runite ore|~ from blasted ore` with `Output: Runite ore` and
 // no stated pace, so the item walk priced it at `DEFAULT_ACTION_SECONDS` and
 // believed the Blast Mine handed over runite ore every 6.6 seconds. On the

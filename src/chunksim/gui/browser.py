@@ -27,7 +27,7 @@ Nothing here adds a dependency. Embedding a real renderer - pywebview, Qt
 WebEngine - would give a window with no browser installed at all, at the price
 of PyGObject and WebKit2 as system packages or a hundred megabytes of Qt. That
 is out of proportion to a window frame, and this project's zero-dependency rule
-is load-bearing enough that `derived_cache.py` took zstd from the standard
+is load-bearing enough that `derived_cache` took zstd from the standard
 library rather than PyPI.
 """
 

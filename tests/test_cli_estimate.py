@@ -1,4 +1,4 @@
-"""Tests for `cli/estimate.py`: buckets, warnings and the DPS layer.
+"""Tests for `cli/estimate`: buckets, warnings and the DPS layer.
 
 `project`, `cached_map`, `simulatable` and `derived_entries` come from
 `conftest.py`, so the cache under test is a temporary one rather than the

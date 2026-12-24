@@ -11,7 +11,7 @@
 // them as ordinary substitutable alternatives and `best_kill`'s un-scripted
 // resolution would pick whichever dies fastest - the 330-hitpoint quest-only
 // Duke, fought exactly once ever, the same softest-form defect
-// `costing/hydra.py` and `costing/zulrah.py` each already fixed for their own
+// `costing/hydra` and `costing/zulrah` each already fixed for their own
 // bosses. `SCRIPT` below is a single, unsplit phase (`hp_share=1.0`) that
 // names `Post-quest, Awake` explicitly, for the same reason those two
 // modules' own single- or multi-phase scripts do: not a downtime mechanic,
@@ -44,8 +44,8 @@
 //
 // Applied by `costing/dps_bridge.enrich`, directly to the already-scripted
 // `Rate` for `Duke Sucellus` - `effective_seconds` simply doubles the fight's
-// own time-to-kill, matching `costing/hespori.py`'s and
-// `costing/giant_mole.py`'s shape: a pure function over `kill_seconds`, no
+// own time-to-kill, matching `costing/hespori`'s and
+// `costing/giant_mole`'s shape: a pure function over `kill_seconds`, no
 // `osrs_dps` import, applied once per freshly-priced `Rate`.
 //
 // Pure: `FightScript`/`Phase` construction and one function, no `osrs_dps`
@@ -57,7 +57,7 @@ namespace chunksim::costing::duke_sucellus {
 namespace {
 
 constexpr const char* kDukeSucellus = "Duke Sucellus";
-// This project's own estimate - see the module docstring. The
+// This project's own estimate - see the top of this file. The
 // preparation phase costs as long again as the fight itself.
 constexpr double kPrepFraction = 1.0;
 
@@ -73,7 +73,7 @@ FightScript script() {
   return {kDukeSucellus, {
       // The repeatable, post-quest Duke - not the 330-hitpoint one-time Desert Treasure II quest
       // fight or the separately unlocked 1,697-hitpoint Awakened state, both of which share the
-      // bare name ambiguously. See the module docstring.
+      // bare name ambiguously. See the top of this file.
       {.target = "Duke Sucellus#Post-quest, Awake", .hp_share = 1.0},
   }};
 }

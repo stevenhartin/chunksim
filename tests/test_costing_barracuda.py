@@ -156,7 +156,7 @@ def test_a_method_names_the_knob_that_would_correct_it() -> None:
 
 def test_nothing_outside_the_trials_is_claimed() -> None:
     """A Sailing map holds shipwrecks and courier tasks too; this must answer
-    for the trials alone and leave the rest to `costing/salvage.py` and to
+    for the trials alone and leave the rest to `costing/salvage` and to
     whatever prices the rest."""
     challenges = {"Salvage at a ~|small shipwreck|~": {"Primary": True}}
 

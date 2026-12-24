@@ -54,7 +54,7 @@
 // So the Farming rate is the lap rate this module already has, times fifty. The
 // laps come from the same place the Thieving rates do - the *stated* juice an
 // hour times the sq'irks a juice - so the two halves cannot disagree about how
-// fast the garden is run, which is `costing/barbarian.py`'s rule.
+// fast the garden is run, which is `costing/barbarian`'s rule.
 //
 // **Which garden is not a choice, and that is the pleasant part.** The herb
 // payout is flat, so the best Farming rate is simply the fastest lap - and the

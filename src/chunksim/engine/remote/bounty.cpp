@@ -13,7 +13,7 @@
 //     kills  = quantity / rarity
 //     damage = kills x hitpoints        (which is also the experience the damage pays)
 //
-// `costing/bounty.py` is the consumer and carries the model; this module only
+// `costing/bounty` is the consumer and carries the model; this module only
 // reads.
 //
 // **Experience is a property of the monster, not the task.** All nine Albatross

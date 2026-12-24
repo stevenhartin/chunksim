@@ -135,7 +135,7 @@ def test_every_entry_says_why() -> None:
 
 def test_the_pheasant_four_are_not_here_for_the_events_cadence() -> None:
     """**The tempting reason is the wrong one**, which is why the entries say
-    so. `costing/forestry.py` already states 30 events an hour force-spawned,
+    so. `costing/forestry` already states 30 events an hour force-spawned,
     so "nothing publishes how often" would be false; and upstream puts the
     feather at `1/2` on the event's own table, a coin flip rather than a rare
     roll. What settles it is that a costume piece is not made twice."""

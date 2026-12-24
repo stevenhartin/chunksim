@@ -1,6 +1,6 @@
 // Which challenges are valid, given what the unlocked chunks provide.
 //
-// Port of `derive/challenges.py`, itself a port of the core of upstream's
+// Port of `derive/challenges`, itself a port of the core of upstream's
 // `calcChallenges`/`calcChallengesWork` (worker.js): a fixed point in which a
 // valid challenge's `Output` becomes an item source that may validate more.
 //

@@ -44,7 +44,7 @@ class TestTheGuessedTerm:
 
 class TestTheWholeRangeLoses:
     def test_even_the_ceiling_is_six_times_under_the_slowest_band(self) -> None:
-        """**`costing/toymouse.py`'s argument, and the reason a guess closes
+        """**`costing/toymouse`'s argument, and the reason a guess closes
         this row.** The slowest Crafting band on either cached map is 37,462;
         nothing in the plausible range can decide a band, so the invented term
         cannot change an answer."""

@@ -1,4 +1,4 @@
-"""Tests for `cli/unlock.py`: what one candidate chunk adds, and saving it.
+"""Tests for `cli/unlock`: what one candidate chunk adds, and saving it.
 
 `project`, `cached_map`, `simulatable` and `derived_entries` come from
 `conftest.py`, so the cache under test is a temporary one rather than the

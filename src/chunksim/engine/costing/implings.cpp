@@ -24,7 +24,7 @@
 // differs from the overworld figure and is much lower for the good ones (a magpie
 // is 44 there against 216 in Gielinor); the catch chances are ordinary
 // `{{Skilling success chart}}` curves. The one number from outside is the
-// butterfly-net interval, which `costing/gathering.py` fits against ruby harvest
+// butterfly-net interval, which `costing/gathering` fits against ruby harvest
 // and sapphire glacialis.
 //
 // **No published figure checks the total**, which is worth knowing before
@@ -71,7 +71,7 @@ const Lut<int> kSpawnPoints = {
 // manifesting", so this is the whole cycle of one point.
 constexpr double kInvisibleSeconds = 120.0;
 // The tier whose implings the 51 fixed spawns keep topped up, so its supply is
-// not counted - see the module docstring.
+// not counted - see the top of this file.
 constexpr const char* kUnlimitedTier = "Low-tier";
 // Hunter level each impling needs, from the calculator's own rows. Held here
 // rather than read back out of `Tables.experience`, which keys on name alone
@@ -91,7 +91,7 @@ const Lut<int> kLevels = {
 };
 // The loop whose interval this is caught at - an impling is netted like a
 // butterfly, which is the one thing the two really do share, and
-// `costing/gathering.py` fits that interval against two butterflies.
+// `costing/gathering` fits that interval against two butterflies.
 constexpr const char* kPuroPuroLoop = "Butterfly net";
 // The level the export's own challenge names: "after reaching 17 Hunter". The
 // challenge itself carries `Level: 1`, because what gates it is the realm
@@ -169,7 +169,7 @@ std::optional<Caught> puro_puro_rate(const Tables& tables, int level, double rol
 // `valid` on a map that holds the realm - which is also the whole of "not a
 // training method until you unlock Puro-Puro".
 //
-// Merged by `costing/inputs.py` rather than produced inside
+// Merged by `costing/inputs` rather than produced inside
 // `gathering.priced_methods`, because this module imports that one and the
 // dependency has to run one way. It also keeps the generic node walk free of
 // a method that is not a node.

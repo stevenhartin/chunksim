@@ -1,5 +1,5 @@
 // Phosani's Nightmare: one continuous fight, with two mechanics that steal
-// real time from it - see the module docstring for why they are the only two
+// real time from it - see the top of this file for why they are the only two
 // modelled.
 //
 // **Only the solo variant is priceable at all.** `The Nightmare` is team
@@ -22,7 +22,7 @@
 // states is the *physical* combat portion alone, and the library's ttk formula
 // prices whatever `hitpoints` says against her real defence, however that
 // number is actually made up of physical hits and totem bursts in the real
-// fight. Splitting `hp_share` across four sub-phases the way `costing/hydra.py`
+// fight. Splitting `hp_share` across four sub-phases the way `costing/hydra`
 // does needs exactly the number this project does not have. So there is one
 // `Phase`, `hp_share=1.0`, priced as a plain damage race against the library's
 // full stat block - the same posture every other single-key boss in this
@@ -41,7 +41,7 @@
 // **Per the person who asked for this module**: most of the fight's mechanics
 // (Flower Power, spores, husks, parasites, Grasping Claws) are dodged rather
 // than fought, and cost attention rather than clock time against a player who
-// knows the fight - `costing/hydra.py`'s ceiling caveat applies to all of them
+// knows the fight - `costing/hydra`'s ceiling caveat applies to all of them
 // identically and none is scripted. Two mechanics are different in kind: both
 // genuinely stop the player's damage landing on Phosani's own health bar for a
 // real stretch of time, which is exactly the `reduced_dps_fraction=0.0` shape
@@ -87,12 +87,12 @@ namespace {
 // phases, and the sleepwalkers those phases spawn - two, three, then four.
 double downtime_seconds();
 
-// Guessed - see the module docstring. Walking to and charging all four
+// Guessed - see the top of this file. Walking to and charging all four
 // totems, once per vented phase.
 constexpr double kTotemSecondsPerPhase = 20.0;
 // Vented phases: three, all identical - phases 1 through 3.
 constexpr int kVentedPhases = 3;
-// Guessed - see the module docstring. One sleepwalker: the target-switch,
+// Guessed - see the top of this file. One sleepwalker: the target-switch,
 // the walk, the kill-click. Real damage from a leaked sleepwalker is a
 // survivability cost, not a time one, and is not what this prices.
 constexpr double kSleepwalkerSecondsPerKill = 2.5;
@@ -114,7 +114,7 @@ double downtime_seconds() {
 FightScript script() {
   return {"Phosani's Nightmare", {
       // Full fight: Priced against the library's full 3200 hitpoints as one continuous fight - see
-      // the module docstring on why this is not split into the page's four phases. Downtime carries
+      // the top of this file on why this is not split into the page's four phases. Downtime carries
       // three totem ('pillar') phases and nine sleepwalker kills; phase four's desperation
       // sleepwalkers are deliberately excluded, since the boss's own strategy guide says to ignore
       // them.

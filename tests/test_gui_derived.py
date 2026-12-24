@@ -324,7 +324,7 @@ def test_unlocking_a_chunk_writes_a_map_of_its_own_kind(
     envelope = cache.read_cache(saved["open"], tmp_path)
     assert envelope["kind"] == cache.EDITED
     assert set(envelope["data"]["chunks"]["unlocked"]) == {LUMBRIDGE, NORTH}
-    # One job, recorded on the run as well as the batch - see `batch.py`.
+    # One job, recorded on the run as well as the batch - see `batch`.
     assert cache.read_batch(saved["name"], tmp_path, kind=cache.EDITED)["batch_id"]
 
 
@@ -843,7 +843,7 @@ def test_mahogany_plank_traces_to_the_sawmill() -> None:
     """The feature's own worked example, against the real export: a
     mahogany plank has exactly one route on a real map - chop the logs, then
     the sawmill - which this project only found by asking this question by
-    hand first (see `costing/estimate.py`'s `item_routes` docstring)."""
+    hand first (see `costing/estimate`'s `item_routes` docstring)."""
     from chunksim.gui.server import _state_at
     from chunksim.gui.cache import data_root
 

@@ -1,6 +1,6 @@
 // What a drinkable boost takes off a level requirement.
 //
-// Port of `derive/boosts.py`. **Items are the caller's**: reachable items are
+// Port of `derive/boosts`. **Items are the caller's**: reachable items are
 // `ChallengeResult::available_items`, never `SourceIndex::items`, which omits
 // anything that has to be made. The table's `~monsters`-style suffixes are the
 // exception, and read the index.

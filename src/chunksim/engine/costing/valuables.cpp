@@ -3,7 +3,7 @@
 // **This module is a transcription, and saying so is the point.** Nothing about
 // the burgling loop is charted - not the chest, the wardrobe or the jewellery
 // case - so there is no success curve to build a rate out of the way
-// `costing/pyramid_plunder.py` does. What the wiki publishes instead is the
+// `costing/pyramid_plunder` does. What the wiki publishes instead is the
 // answer directly, as a level-to-experience table, and the honest thing is to
 // carry it rather than to dress a fit up as a derivation.
 //

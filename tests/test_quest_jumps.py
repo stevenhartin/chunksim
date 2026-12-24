@@ -1,6 +1,6 @@
-"""`derive/quest_jumps.py`'s own two functions, against small hand-built
+"""`derive/quest_jumps`'s own two functions, against small hand-built
 registries, plus a real-export check that both registered entries actually
-fire the way their own comments in `quest_jumps.py` claim.
+fire the way their own comments in `quest_jumps` claim.
 
 **Why hand-built tests pass their own jumps rather than testing against the
 real registry directly**: `quest_jump_sections`/`quest_jump_candidates` are
@@ -218,7 +218,7 @@ def test_dragon_slayer_one_jump_opens_crandor(real_export: ChunkInfo) -> None:
     step 6 is valid, chunk 11314's section 3 opens - and, via the
     already-ported "11314-3 to 11314-2" Agility-shortcut `ConnectsSections`
     challenge, so does section 2, which is what actually resolves the
-    quest's own step 7 (see `quest_jumps.py`'s own comment for the full
+    quest's own step 7 (see `quest_jumps`'s own comment for the full
     chain). Every rollable chunk unlocked, so this is purely testing the
     jump's section-forcing half, not chunk-level candidacy."""
     chunk_ids = {chunk_id: True for chunk_id in real_export.sections}
@@ -247,7 +247,7 @@ def test_pandemonium_jump_offers_the_shipyard_as_a_candidate(real_export: ChunkI
     """The registered entry, against the real export: once Pandemonium
     step 4 is valid and chunk 12078's section 1 is reachable, chunk 8234
     (the Shipyard) - otherwise permanently unrollable, see
-    `quest_jumps.py`'s own comment - appears as an eligible roll candidate,
+    `quest_jumps`'s own comment - appears as an eligible roll candidate,
     specifically *via the jump* rather than via any ordinary connectivity
     that happens to also be available (see `_SHIPYARD_CLUSTER`'s own
     comment for why the whole cluster, not just 8234, must be excluded).
@@ -465,7 +465,7 @@ def test_sins_of_the_father_jump_offers_icyene_graveyard_as_a_candidate(
 
     `14898` must also be excluded even though it is not one of `14641`'s
     own declared refs: `sections['14642']['2'] == ['14641', '14898']` is a
-    *bare* ref, which upstream (and this port, see `graph.py`'s own note)
+    *bare* ref, which upstream (and this port, see `graph`'s own note)
     reads as "that chunk is a `chunk_ids` member", not "its own section is
     reachable" - so leaving `14898` unlocked in the "every rollable chunk"
     ceiling fixture would satisfy `14642-2` all by itself, regardless of

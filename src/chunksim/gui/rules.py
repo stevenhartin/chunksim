@@ -2,7 +2,7 @@
 
 **A missing rule key is not the same as a rule turned off**, and that is the
 whole reason this module exists. `_category_gate_met` skips a gate whose
-category the map does not mention at all (`derive/challenges.py:1300`) but
+category the map does not mention at all (`derive/challenges:1300`) but
 refuses one the map sets to `False`, so an empty `rules` is *maximally
 permissive*. Measured on the real export, three chunks unlocked:
 
@@ -24,12 +24,12 @@ project is entitled to give; inventing a house default would be exactly the
 guess the rest of the codebase refuses.
 
 **103 keys: 99 flags, all off, and four amounts that are strings.** The amounts
-are strings upstream and stay strings here - `model/rates.py` parses them and a
+are strings upstream and stay strings here - `model/rates` parses them and a
 silent int would change what `"1/0"` means.
 
 Two things a later reader will be tempted to "fix" and should not:
 
-- **`Rare Drop Amount` is `"1000"` here** where `derive/sources.py:191-196`
+- **`Rare Drop Amount` is `"1000"` here** where `derive/sources:191-196`
   falls back to `"0"`. Both are right. This is what upstream *seeds*; that is
   what this project assumes when the key is **missing entirely**, which is a
   different question about a different map.

@@ -6,13 +6,13 @@
 // the tree, and on a map where the tree is the whole cost that omission is not a
 // rounding error: Firemaking 1 -> 99 read **35.2 hours** with the logs free.
 //
-// `costing/training.py` has always known how to charge for that: an option
+// `costing/training` has always known how to charge for that: an option
 // carries `material_seconds_per_xp` and `effective_xp_per_hour` composes the two
 // halves exactly. What it lacked was *supply*. Three things state what one action
 // consumes against the XP that action pays, and the export states neither half
 // (0 of its 2,710 primary challenges carry a quantity anywhere in `Items`):
 //
-// - a `{{Recipe}}`, via `costing/recipe_rates.py` - the most specific, because it
+// - a `{{Recipe}}`, via `costing/recipe_rates` - the most specific, because it
 //   describes the actual variant and its ticks;
 // - `infobox_spell`, via `inputs.spell_material_costs` - 190 of 214 casts;
 // - **`Module:Skill calc/<Skill>`, which is this module** - 1,500 rows across
@@ -54,7 +54,7 @@
 // **Which skills, and why it is a set rather than a branch.** Gathering skills
 // are excluded because they consume nothing - their calculator rows carry no
 // materials at all (Woodcutting, Mining, Thieving: 0 of 118 rows) - and because
-// `costing/gathering.py` already prices them from the node. Prayer is excluded
+// `costing/gathering` already prices them from the node. Prayer is excluded
 // because `inputs._prayer_methods` already charges the bone, and Magic because
 // the spell layer above is measured against the export's own `Cast` challenges
 // where this would be a second, blunter answer to the same question. Farming is

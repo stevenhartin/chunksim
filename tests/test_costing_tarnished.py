@@ -29,7 +29,7 @@ class TestThePublishedTerms:
 
     def test_the_low_end_of_the_stated_range(self) -> None:
         """`skill1exp = 200-250`, and nothing states the distribution - so the
-        conservative end, `costing/pyramid.py`'s rule. The high end is carried
+        conservative end, `costing/pyramid`'s rule. The high end is carried
         so a reader can see what it would cost."""
         assert (ta.EXPERIENCE, ta.EXPERIENCE_HIGH) == (200.0, 250.0)
         assert ta.EXPERIENCE_HIGH / ta.EXPERIENCE == pytest.approx(1.25)
@@ -127,7 +127,7 @@ class TestItIsWiredIn:
     ) -> None:
         """**A key that matches nothing is silently inert.** Upstream must
         also still mark the item consumed, since charging a drop it does not
-        eat would be the mistake `costing/spells.py`'s quest-reward exemption
+        eat would be the mistake `costing/spells`'s quest-reward exemption
         describes."""
         crafting = real_export.challenges["Crafting"]
         for task in ta.TASKS:

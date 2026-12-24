@@ -1,4 +1,4 @@
-// Bosses `costing/dps_bridge.py` cannot price as one damage race.
+// Bosses `costing/dps_bridge` cannot price as one damage race.
 //
 // **A straight kill time is `hitpoints / dps`, and most bosses are exactly
 // that.** A phased boss is not: the Alchemical Hydra swaps its whole stat block
@@ -8,9 +8,9 @@
 // `FightScript` is the shape that names all of that; `dps_bridge._scripted_kill`
 // is what turns one into a real `KillEstimate`.
 //
-// ### Why this is not another `costing/encounter.py`
+// ### Why this is not another `costing/encounter`
 //
-// `encounter.py` already has the right vocabulary for "a fight costs more than
+// `encounter` already has the right vocabulary for "a fight costs more than
 // its damage race" - `Mechanic.uptime`/`idle_seconds` - and its own docstring
 // says a standalone boss should be able to use it. It is not reused directly
 // for two reasons:
@@ -45,7 +45,7 @@
 // prices the mean kill as a sum of its phases' means; it cannot say "phase 3
 // usually goes badly" or "a third of attempts die in phase 2 and restart",
 // because nothing here tracks state across phases beyond total elapsed time.
-// That is the same ceiling `costing/tzhaar.py` states for the Inferno's wave
+// That is the same ceiling `costing/tzhaar` states for the Inferno's wave
 // ordering, for the same reason: expressing it needs the sequence back, and the
 // day a boss's answer turns on getting the order right is the day this stops
 // being enough.
@@ -59,10 +59,10 @@
 // states "75% damage reduction" outright). **`reduced_seconds` almost never
 // is** - nothing publishes how long a vent-lure or a totem-break actually
 // takes in practice - so it is this project's own figure, exactly as
-// `costing/tzhaar.py`'s `PER_WAVE_SECONDS` is, and every script says so beside
+// `costing/tzhaar`'s `PER_WAVE_SECONDS` is, and every script says so beside
 // the constant rather than once here.
 //
-// Pure: no `osrs_dps` import here or in a per-boss module - `dps_bridge.py`
+// Pure: no `osrs_dps` import here or in a per-boss module - `dps_bridge`
 // stays the one module allowed that import, and a `FightScript` is inert data
 // until `dps_bridge._scripted_kill` prices it against a loadout.
 #pragma once
@@ -148,7 +148,7 @@ struct Phase {
 // `name` is the bare export/library name the boss is asked about under -
 // `Alchemical Hydra`, never a `#`-suffixed key, which is reserved for a
 // `Phase.target`. `dps_bridge.SCRIPTS` composes these from each boss's own
-// module (`costing/hydra.py` today) and is checked by name inside
+// module (`costing/hydra` today) and is checked by name inside
 // `dps_bridge.best_kill`, before its ordinary version resolution.
 struct FightScript {
   const char* name;

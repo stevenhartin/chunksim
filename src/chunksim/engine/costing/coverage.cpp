@@ -13,9 +13,9 @@ namespace {
 // was the wrong word by the definition three lines up: `published` means a
 // guide decided the number, and an inferred rate is this project's own
 // arithmetic with one term borrowed or recovered rather than read. The
-// distinction it *does* carry is provenance, which `costing/gathering.py`
+// distinction it *does* carry is provenance, which `costing/gathering`
 // keeps in its own field and `gathering_overhead` prints - not the report's
-// status column. Inert until `costing/brimhaven.py`, the first module to put
+// status column. Inert until `costing/brimhaven`, the first module to put
 // it on a `ComputedMethod`.
 const gathering::Names kModelledMatches{"modelled", "computed", "confirmed", "inferred"};
 // The one that is an admission rather than a measurement.

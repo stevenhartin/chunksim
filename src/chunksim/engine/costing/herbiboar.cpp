@@ -5,7 +5,7 @@
 // interval, and no tool tier. What there is, is a *rate of trails per hour* and a
 // published experience figure that rises with Hunter level, and those two
 // multiplied are the whole method. So it stays out of `gathering.PROFILES`
-// entirely and is produced here, the way `costing/implings.py` is: beside the
+// entirely and is produced here, the way `costing/implings` is: beside the
 // gathering walk, not inside it.
 //
 // **The experience half is read and the rate half is stated.** The `Herbiboar`

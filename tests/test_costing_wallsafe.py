@@ -25,7 +25,7 @@ class TestTheChartIsThePagesOwnProse:
     def test_it_is_the_plain_series(self) -> None:
         # The stethoscope's is `low2=16 high2=192` and is charted beside it;
         # Martin Thwait's shop needs Agility 50, so it is an item this map may
-        # not hold - `costing/pickpocket.py`'s split.
+        # not hold - `costing/pickpocket`'s split.
         assert ws.CURVE == (8.0, 160.0)
         assert ws.attempt_chance(99) < success_chance(99, 16.0, 192.0)
 

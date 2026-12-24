@@ -12,7 +12,7 @@
 //     pay          experience a catch  depends on **Cooking**
 //
 // **Throughput is the Fishing model's own roll, read a second time**, exactly as
-// `costing/barbarian.py` reads the barbarian cascade. The gathering tables carry
+// `costing/barbarian` reads the barbarian cascade. The gathering tables carry
 // a `Sacred eel` curve (`low` 0, `high` 60, `confirmed`), and
 // `gathering.success_chance` at level 87 gives **21.09%** and at 99 **23.83%** -
 // which is the wiki's own published pair to two decimal places. At Fishing's
@@ -33,7 +33,7 @@
 // (3 scales and 9).
 //
 // **So the bands are Cooking's and the Fishing level is handed in.** That is the
-// opposite assignment to `barbarian.py`, where which fish you catch depends on
+// opposite assignment to `barbarian`, where which fish you catch depends on
 // Fishing and the rate is therefore flat in Strength - and it is the same
 // question answered from the other side. Fishing enters only as a scale factor
 // and is worth **13% across its entire range**, so a map whose Fishing is

@@ -27,14 +27,14 @@ struct CombatTarget {
 // **`chunk_info` is optional and should not be**, which is the honest state
 // of this seam: without it `farmable_providers` resolves no numbered squares
 // and a map holding `9551` rather than `Fight Caves` reads Tz-Kih as
-// farmable. Every production caller passes one - `costing/inputs.py` does -
+// farmable. Every production caller passes one - `costing/inputs` does -
 // and the default exists so the hand-built fixtures in
 // `tests/test_combat_xp.py` need not carry an export to ask about two
 // monsters. See `instanced.place_ids`.
 //
 // Reachability is `reachable_providers`, the same gate every other bucket is
 // held to, and a monster whose kill rate is only a default is passed over -
-// see the module docstring on why a guessed rate must not be multiplied by
+// see the top of this file on why a guessed rate must not be multiplied by
 // real hitpoints.
 std::optional<CombatTarget> best_target(const Derived& derived, const Heuristics& heuristics, const OMap<double>& caps,
                                         const ChunkInfo& info) {

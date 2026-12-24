@@ -9,8 +9,8 @@
 // and the magnitudes only where reaching zero would kill the argument. Two edges
 // and one `"???"` appeared between two fetches a week apart; neither meant this
 // module was wrong, and a test that failed on them would have said it was. Two upstream passes consume
-// it: `findConnectedSections` (worker.js, ported in `sections.py`) and
-// `selectAllNeighborsCanvas` (index.js:3033-3079, ported in `neighbours.py`).
+// it: `findConnectedSections` (worker.js, ported in `sections`) and
+// `selectAllNeighborsCanvas` (index.js:3033-3079, ported in `neighbours`).
 // This module is the shared substrate, and is shaped for a third consumer that
 // does not exist yet: a search answering "fewest chunk unlocks to reach X".
 //
@@ -19,7 +19,7 @@
 // back to the node that lists it. `requirements(n)` is what `n` declares;
 // `dependents(n)` is the reverse index - the edges naming `n`, whose `source` is
 // the node `n` opens up. A frontier expansion from the unlocked set walks
-// `dependents`; `neighbours.py`'s eligibility test walks `requirements`. **125 of
+// `dependents`; `neighbours`'s eligibility test walks `requirements`. **125 of
 // the real export's 6,016 edges have no declared reverse**, so collapsing the two
 // into one undirected adjacency would invent 125 crossings the game lacks.
 //
@@ -53,7 +53,7 @@
 // **Nothing is filtered to grid adjacency here.** 37 of the 6,016 edges are not
 // `±1`/`±256` steps (deltas up to 4,857 - boats, stairs, teleports), and one is a
 // same-chunk self-loop. `selectAllNeighborsCanvas` only ever *proposes* grid-
-// adjacent candidates, so `neighbours.py` applies that filter itself; a path
+// adjacent candidates, so `neighbours` applies that filter itself; a path
 // search needs the rest, so the graph is a deliberate superset of what the
 // neighbour walk traverses.
 //
@@ -67,7 +67,7 @@
 // tempting one: `codeItems` is where most of the export's odds and ends live.
 // Resolving the gate here, once, at the only place that knows the key format, is
 // what makes that class of mistake structurally unrepeatable. This module
-// deliberately does **not** interpret a limit - that is `neighbours.py`'s `Tasks`
+// deliberately does **not** interpret a limit - that is `neighbours`'s `Tasks`
 // check; it only knows *where* the gate is.
 //
 // **Shaped for the later search.** The intended cost model is 0 to move within a
@@ -84,7 +84,7 @@
 // section would be double-charged by a naive edge-cost formulation. The standard
 // fix is a per-chunk super-node (0-cost internal edges to each of its sections,
 // 1-cost into the entry node); this shape supports it, but baking it in now would
-// change the node set and leak into `neighbours.py`.
+// change the node set and leak into `neighbours`.
 //
 // **Seams, deliberately not implemented.** (i) `chunks[id].Connect` and
 // `chunks[id].Sections[n].Connect` (835 top-level + 228 nested) are the
@@ -100,7 +100,7 @@
 // or connectivity. If it ever becomes a gate here it is node metadata, not edge
 // metadata.
 //
-// `sections.py` is deliberately unchanged by this module's introduction. Its
+// `sections` is deliberately unchanged by this module's introduction. Its
 // `_any_connection_open` parses the same ref format and is honest duplication, and
 // `unlocked_sections`' fixed point is a reachability closure over `dependents` -
 // but rewiring `findConnectedSections`, which every other derivation module sits

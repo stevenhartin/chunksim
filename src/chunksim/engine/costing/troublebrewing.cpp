@@ -1,7 +1,7 @@
 // Trouble Brewing's Cooking, which is a woodcutting loop wearing a hat.
 //
 // **A minigame nothing tabulates, whose Cooking rate is nonetheless countable.**
-// `costing/stated.py` carried the whole activity as one invented figure - 15,000
+// `costing/stated` carried the whole activity as one invented figure - 15,000
 // an hour, applied to each of the eight skills the export lists a challenge for -
 // and its own docstring said what to do about that: "a `GUESS` here is a
 // placeholder for a page nobody has read yet, and the way to retire one is to go
@@ -29,7 +29,7 @@
 // scrapey bark carries `ticks = ""`, and no page times walking to a hopper. So
 // rather than invent two numbers this prices the parts it can and lets the rest
 // be free - which makes the result an **arithmetic ceiling** rather than an
-// estimate, the same standing `stated.py` gives Guardians of the Rift's 7,500.
+// estimate, the same standing `stated` gives Guardians of the Rift's 7,500.
 // A real player is slower. Nothing here is quoted as though they were not.
 //
 // ### The ceiling, and a published figure that sits above it
@@ -58,7 +58,7 @@
 // provenance is about how well the *rate* is known, not how well the mechanics
 // are.
 //
-// **The other seven skills stay in `stated.py`.** Their challenges say
+// **The other seven skills stay in `stated`.** Their challenges say
 // `Participate in ~|Trouble Brewing|~ **for <skill> xp**` where Cooking's says
 // none of that, because brewing the rum is the minigame and the rest are
 // side-effects of running about doing it. Nothing here counts those.
@@ -135,7 +135,7 @@ double xp_per_hour(const Tables& tables, const ChunkInfo& info, int level, const
 // this moves with Cooking - the deposit pays 100 whoever does it - so there
 // is no curve to band. What moves it is the chop chance, which is a fact
 // about the player's *Woodcutting* and their axe at the moment they are
-// asked, exactly as `sacredeel.py` takes a Fishing level for a Cooking rate.
+// asked, exactly as `sacredeel` takes a Fishing level for a Cooking rate.
 Methods methods(const Tables& tables, const ChunkInfo& info, const Nested& valid, const SourceTable& available,
                 int woodcutting) {
   Offers out;

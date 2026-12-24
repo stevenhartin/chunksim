@@ -574,7 +574,7 @@ def test_agility_and_thieving_join_the_wiki_tables_structurally() -> None:
     training = config["training"]
 
     assert training["Access the ~|Falador Rooftop Course|~"]["Agility"]["value"] == 35_000.0
-    # **A shortcut is priced by `costing/shortcuts.py`, not by this table** -
+    # **A shortcut is priced by `costing/shortcuts`, not by this table** -
     # it needs the failure experience and the success curve, which a
     # `SkillRow` cannot carry - so the list alone leaves it unrated.
     assert "Access the Yanille climbing rocks ~|shortcut|~" not in training
@@ -703,7 +703,7 @@ def test_an_archery_ticket_is_five_ranged_experience() -> None:
 def test_default_shop_prices_fill_the_shop_the_scrape_cannot_reach() -> None:
     """`~|Castle Wars Ticket Exchange|~`'s wiki page is a hand-written stock
     table rather than a `{{Shop}}` infobox, which is the only shape
-    `remote/stores.py`'s Bucket query reads - so nothing here ever comes from
+    `remote/stores`'s Bucket query reads - so nothing here ever comes from
     a re-scrape and the floor has to be right by itself."""
     from engine.costing.heuristics import DEFAULT_SHOP_PRICES
 
@@ -865,7 +865,7 @@ def test_the_giants_foundry_is_no_longer_pinned_by_hand() -> None:
     topped by a bronze platebody. They were then pinned to the five alloy
     tiers of Jagex's release patch notes, which took it to 144.5h.
 
-    `costing/foundry.py` supersedes those. The patch notes are a *summary* -
+    `costing/foundry` supersedes those. The patch notes are a *summary* -
     they describe five tiers where a player picks two metals and a ratio out
     of fifteen pairs and 27 splits, and the tier is the thing being chosen
     against, so a tier model cannot express that a lower-scoring alloy can be
@@ -893,7 +893,7 @@ def test_the_giants_foundry_charges_28_bars_and_says_so_consistently() -> None:
     be filled with 28 bars worth of metal", and Jagex's alloy-tier table gives
     the average experience a sword. Those two are what `material_seconds_per_xp`
     is built from - bars per sword over experience per sword - and they are
-    still needed now that `costing/foundry.py` owns the *rate*, because a
+    still needed now that `costing/foundry` owns the *rate*, because a
     module supplies what a method pays and not what it consumes.
 
     **Bars rather than the family's smithed members**, which the crucible also
@@ -1046,7 +1046,7 @@ def test_the_rifts_rate_has_already_paid_for_its_own_essence() -> None:
 
     # Tithe Farm is the third and for the same reason: its seeds come out of
     # the minigame, so the published figure has already paid for them.
-    # A spell is the fourth: `costing/spells.py` charges the challenge's own
+    # A spell is the fourth: `costing/spells` charges the challenge's own
     # `Items`, so adding the runes again would bill half of it twice.
     assert _ALL_INCLUSIVE_SOURCES == {
         RECIPE_SOURCE,

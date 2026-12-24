@@ -114,7 +114,7 @@ class TestTheBosses:
 
     def test_the_gauntlet_is_priced_by_variant_not_by_place(self) -> None:
         """Both Hunllefs share the one `Gauntlet Lobby` chunk but need
-        different durations - `costing/gauntlet.py`'s reason for a
+        different durations - `costing/gauntlet`'s reason for a
         monster-level dispatch rather than the place-level one every other
         entry here uses."""
         assert "Gauntlet Lobby" in instanced.RUN_ONLY_PLACES

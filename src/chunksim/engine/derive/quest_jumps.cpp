@@ -42,7 +42,7 @@ const std::vector<QuestJump>& known_quest_jumps() {
     // neighbours (7978/8233/8235/8490), which are themselves part of the
     // same disconnected ocean region - reachable only by already owning a
     // boat, which requires completing this very quest. A genuine circular
-    // dependency, confirmed via `runs/completion.py`'s own end-to-end
+    // dependency, confirmed via `runs/completion`'s own end-to-end
     // simulation getting permanently stuck on it, not a porting gap.
     //
     // `landing_section` is deliberately `None` here, unlike Dragon Slayer
@@ -156,7 +156,7 @@ const std::vector<QuestJump>& known_quest_jumps() {
     // the base plans and key", `Chunks: ["11324"]`) - 11324 is a genuine
     // walkable chunk (`chunkinfo['sections']['11324'] == {'0': ['???']}`),
     // not a named area, and its only declared section connection is the
-    // unresolved placeholder - confirmed via `graph.py`'s own accounting
+    // unresolved placeholder - confirmed via `graph`'s own accounting
     // that every `"???"`-only section has no connection-based way in at
     // all. Grid-adjacency alone cannot save it either: `eligible_neighbours`
     // requires *both* grid-adjacency *and* a resolved own-section
@@ -214,7 +214,7 @@ const std::vector<QuestJump>& known_quest_jumps() {
     // `10559-1` (a tight two-chunk loop, each declaring the other as its
     // *only* land-section requirement), and both chunks' remaining sections
     // (`W1`-`W6`) resolve only into the same disconnected ocean network
-    // `runs/completion.py` already found permanently unreachable elsewhere
+    // `runs/completion` already found permanently unreachable elsewhere
     // (10557, 10814, 10302, 10303, 10560, 10815 among them) - not a new
     // kind of gap, the same one, reached from a different quest.
     //
@@ -330,7 +330,7 @@ const std::vector<QuestJump>& known_quest_jumps() {
     // candidate once step 9 is valid; unlocking it makes `14642`'s section
     // `2` reachable via the export's own *unmodified* `connected_sections`
     // (a bare ref in a `sections` list means chunk-set membership, not a
-    // specific section - see `graph.py`'s own note on bare refs - so
+    // specific section - see `graph`'s own note on bare refs - so
     // `14641` alone satisfies `14642-2`'s `['14641', '14898']`
     // requirement with no jump needed for the pair's other half); `14898`
     // then appears as an *ordinary* neighbour (via `14642-2`) with no

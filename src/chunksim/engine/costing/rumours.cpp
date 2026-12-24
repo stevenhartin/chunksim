@@ -11,7 +11,7 @@
 // nothing here is fitted and nothing is approximated.
 //
 // **What no page states is how many rumours an hour**, and that is the whole
-// difference between this module and `costing/herbiboar.py`, where a published
+// difference between this module and `costing/herbiboar`, where a published
 // 137,000/hr anchored the pace. Here the throughput is the entire answer and
 // nothing constrains it: a rumour is assigned, travelled to, caught and returned,
 // and none of those four is tabulated anywhere.

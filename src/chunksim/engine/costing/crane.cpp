@@ -33,14 +33,14 @@
 //
 // A repaired crane takes 30 to 60 seconds to break again, and there is a seven
 // tick floor between attempts on different cranes. Neither binds: **the regime is
-// world-hopped**, the same answer `costing/wintertodt.py` gives for the same
+// world-hopped**, the same answer `costing/wintertodt` gives for the same
 // question - hop to a world whose crane is already broken rather than stand
 // waiting for this one. The seven ticks are shorter than the ten an attempt takes
 // anyway, so switching never costs more than staying.
 //
 // That makes the figure below a *ceiling* in the one way this cannot check: it
 // assumes a broken crane is always a hop away, and prices no hop. The hop itself
-// is why `costing/wintertodt.py` carries `GAMES_PER_HOUR` rather than a pure tick
+// is why `costing/wintertodt` carries `GAMES_PER_HOUR` rather than a pure tick
 // count; here the crane's own 30-60 second timer is long against the ~20 seconds
 // a repair takes, so a player really is hopping most cycles.
 //
@@ -81,7 +81,7 @@ constexpr double kPlanksPerRepair = 3.0;
 constexpr const char* kNailItem = "Nails[+]";
 constexpr const char* kPlankItem = "Plank[+]";
 // Upstream files one task name under both skills, each requiring the other at
-// 30 - see the module docstring on why that forces materials into the rate.
+// 30 - see the top of this file on why that forces materials into the rate.
 constexpr const char* kTask = "Repair a crane at ~|Port Piscarilius|~";
 const std::vector<const char*> kSkills = {"Construction", "Crafting"};
 // What the band is called wherever a rate is shown.

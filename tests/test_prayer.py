@@ -1,10 +1,10 @@
-"""Tests for `remote/prayer.py` and `costing/prayer.py`.
+"""Tests for `remote/prayer` and `costing/prayer`.
 
 The wikitext here is copied from the live pages - the oak altar's "normal"
 base, the teak page's third percentage that is not a multiplier, the jogre
 page's `<br>[[File:` name. Every one of them broke a simpler parser first.
 
-No test touches the network; `fetch_wiki_transclusions` is `api.py`'s.
+No test touches the network; `fetch_wiki_transclusions` is `api`'s.
 """
 
 from __future__ import annotations
@@ -311,7 +311,7 @@ def test_burners_are_their_own_challenges() -> None:
 
 
 def test_a_bone_with_no_route_is_dropped_rather_than_free() -> None:
-    """The same reading `recipe_rates.py` takes of an unpriceable material: a
+    """The same reading `recipe_rates` takes of an unpriceable material: a
     free bone would make the rarest remains in the game the fastest Prayer
     training on the map."""
     bones = (Bone(name="Ourg bones", experience=140.0, level=1),)

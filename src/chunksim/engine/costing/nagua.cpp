@@ -20,7 +20,7 @@
 // ### Where the kill rate comes from, and the one substitution
 //
 // `kills_per_hour` answers from a money-making guide, from `costing/
-// dps_bridge.py`, or - failing both - from `DEFAULT_KPH`, which for a Slayer
+// dps_bridge`, or - failing both - from `DEFAULT_KPH`, which for a Slayer
 // monster is a flat 60. Nobody has measured the nagua: on all three cached maps
 // the answer is that default, and 60 kills an hour is **750** Runecraft an hour
 // against the page's own "roughly 2,500 to 3,400 Runecraft experience per hour".
@@ -28,14 +28,14 @@
 // of both.
 //
 // So where the rate is only a default, the page's own figure is used instead -
-// **recovered rather than stated**, `costing/strut.py`'s move: 2,500 experience
+// **recovered rather than stated**, `costing/strut`'s move: 2,500 experience
 // an hour at 12.5 a kill is `PUBLISHED_KILLS_PER_HOUR`, 200, and the top of the
 // band divides out to 272. That is this project's own layering applied to one
 // number - `defaults < scraped < computed` - and it means the moment either a
 // guide or the DPS model covers the nagua, the map's own gear takes over with
 // nothing here edited.
 //
-// The **low end** of the published band is spent, for `costing/pyramid.py`'s
+// The **low end** of the published band is spent, for `costing/pyramid`'s
 // reason: it is quoted as a range over "mid-game stats and utilising the boosts
 // from moonlight potions", and the bottom of a hedged range is the honest read.
 // The provenance says which happened - `CONFIRMED` off a measured kill rate,
@@ -46,7 +46,7 @@
 //
 // **No material cost.** The essence is what the kills drop, so the hour is
 // already fully spent - charging the killing again would bill it twice,
-// `costing/gotr.py`'s trap. And no combat experience is credited either: it is
+// `costing/gotr`'s trap. And no combat experience is credited either: it is
 // enormous (80,000-110,000 an hour, the page's real subject) but
 // `training.effective_xp_per_hour` credits gathering only into the **same**
 // skill, and combat experience does nothing for a Runecraft climb.

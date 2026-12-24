@@ -1,6 +1,6 @@
 """Tests for the two farming modules: the crop table, and the schedule.
 
-`remote/farming.py` parses the wiki calculator's Lua; `costing/farming.py`
+`remote/farming` parses the wiki calculator's Lua; `costing/farming`
 turns it into a day's work. The fixtures are trimmed from the real module,
 keeping the shape that broke the first parser - a `materials` table with a
 `name` of its own, sitting between the crop's `xp` and its `type`.

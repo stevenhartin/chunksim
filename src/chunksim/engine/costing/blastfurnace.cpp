@@ -14,7 +14,7 @@
 // both rows, so each page's own mechanic and its own headline are the same
 // arithmetic and there is nothing here to fit. `experience_per_tick` is the model
 // and `published_per_hour` is carried beside it as the check - the relationship
-// `costing/barracuda.py` describes, and `tests/test_costing_blastfurnace.py`
+// `costing/barracuda` describes, and `tests/test_costing_blastfurnace.py`
 // asserts it so a wiki rebalance fails a test rather than drifting quietly.
 //
 // ### The stove is the odd one, and the only one with a cadence
@@ -30,7 +30,7 @@
 // tick a click, two clicks a spadeful is 15,000/hr, and the slowest reading
 // anyone would defend is nearer 3,600 - against a Firemaking climb that is
 // 39,627 on the poorest cached map at the level the stove opens, and 126,720
-// where Wintertodt is reachable. That is `costing/toymouse.py`'s argument, and
+// where Wintertodt is reachable. That is `costing/toymouse`'s argument, and
 // it is why this is a `GUESS` that closes a row rather than a refusal: unlike
 // `Burn kindling (Chambers of Xeric)`, which is refused a few lines away in the
 // same skill, a guess here cannot decide a band.
@@ -48,22 +48,22 @@
 //
 // ### Both are ceilings, and the two depend on different things
 //
-// `costing/trawler.py`'s sense of the word: every term is published and the
+// `costing/trawler`'s sense of the word: every term is published and the
 // assumption on top is not checkable from anything the wiki states.
 //
 // - **The pump depends on other people.** "In order to receive experience, the
 //   Blast Furnace must be filled with Coke. In the event that the Blast Furnace
 //   is empty, experience gains will be halted until it is filled" - and the page
 //   draws its own conclusion, "achieving the maximum theoretical experience rate
-//   is unlikely". That is the same assumption `costing/wintertodt.py` makes about
+//   is unlikely". That is the same assumption `costing/wintertodt` makes about
 //   a world with people in it.
 // - **The pedals depend on an item, which is the stronger caveat.** Pedalling
 //   costs "0.5% energy per tick", so it runs 271-385 ticks unaided (303-532 in
 //   full graceful) and then stops; the 6,000 is quoted "up to" and only "with
 //   energy restoration items". A map may not hold those - the split
-//   `costing/pickpocket.py` makes between what a published figure is calibrated
+//   `costing/pickpocket` makes between what a published figure is calibrated
 //   on and what an estimate here may assume - and unlike the pickpockets there is
-//   no unaided figure published to fall back to, which is `costing/coxchest.py`'s
+//   no unaided figure published to fall back to, which is `costing/coxchest`'s
 //   reason for spending a tooled one.
 //
 // Both are `CONFIRMED` rather than `GUESS` because nothing in either is
@@ -71,7 +71,7 @@
 // Agility's slowest cached climb already runs at, so the pedals are coverage.
 //
 // **No Hitpoints experience**, which the pump's page names as the point of the
-// method and which this project has no way to represent - `costing/combat_xp.py`'s
+// method and which this project has no way to represent - `costing/combat_xp`'s
 // rates carry a Hitpoints share and this one would carry none. Worth knowing
 // before comparing the two.
 //

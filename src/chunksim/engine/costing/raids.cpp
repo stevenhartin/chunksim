@@ -1,6 +1,6 @@
 // All three raids at once, and the thing that actually decides the answer.
 //
-// `costing/theatre.py`, `costing/xeric.py` and `costing/tombs.py` each answer
+// `costing/theatre`, `costing/xeric` and `costing/tombs` each answer
 // about their own chest. This asks the question a chunk map actually has: **how
 // long is the whole raid collection log**, given that all three must be closed.
 //
@@ -94,7 +94,7 @@ namespace {
 // still wins the same way.
 //
 // **`overrides` is `Heuristics.run_seconds`, keyed exactly as
-// `PUBLISHED_RAID_SECONDS`** - `costing/inputs.py`'s `_raid_run_seconds`
+// `PUBLISHED_RAID_SECONDS`** - `costing/inputs`'s `_raid_run_seconds`
 // populates it at the same four modes/levels this function already reads
 // a published figure for (Chambers Normal, Chambers Challenge, Theatre
 // Normal, Tombs at `GUIDE_RAID_LEVEL`), so a real per-map figure lands in
@@ -178,7 +178,7 @@ Sym activity_for(Sym item) {
   return raid != nullptr ? *raid : kNoSym;
 }
 
-// **Summed, because all three logs must close.** See the module docstring.
+// **Summed, because all three logs must close.** See the top of this file.
 double Comparison::hours() const {
   std::vector<double> all;
   for (const RaidAnswer& answer : answers) all.push_back(answer.hours());

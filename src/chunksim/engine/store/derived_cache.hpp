@@ -60,7 +60,7 @@
 // without `_zstd` falls back to plain pickle, and the suffix in the key records
 // which was used so the two can never be confused for one another.
 //
-// **Scope.** `cli.py`'s commands and `unlock.py` read and write, always. A
+// **Scope.** `cli.py`'s commands and `unlock` read and write, always. A
 // simulation's states are governed by `CacheBehaviour` (`--cache-behaviour`),
 // which defaults to keeping every one of them; `RollCache` is the implementation
 // of `simulate.StateCache` that applies it. The sizing to keep in mind is

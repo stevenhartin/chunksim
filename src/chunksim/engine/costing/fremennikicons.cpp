@@ -1,7 +1,7 @@
 // Three Fremennik icons the wiki leaves untimed, and the fourth that is not.
 //
 // **One of four is published and three are blank** - the mirror of
-// `costing/gnomecooking.py`, where three of four are. Chiselling a Fremennik
+// `costing/gnomecooking`, where three of four are. Chiselling a Fremennik
 // ring into an icon is one action with four rings:
 //
 //     Seers icon        4 ticks   400 xp   <- Seers ring
@@ -10,10 +10,10 @@
 //     Berserker icon    -         400 xp   <- Berserker ring
 //
 // so `recipe_rates.rate_for` refused three and priced the fourth, which is the
-// accident of wiki coverage `costing/oneoff.py` describes deciding which of
+// accident of wiki coverage `costing/oneoff` describes deciding which of
 // several identical challenges counts as a method.
 //
-// **Named rather than ruled**, for `costing/chisel.py`'s reason: resemblance is
+// **Named rather than ruled**, for `costing/chisel`'s reason: resemblance is
 // not evidence across a corpus where hundreds of recipes are untimed. What makes
 // this family safe is that it is closed and exactly uniform - four rings, one
 // chisel, the same Crafting 80 and the same 400 experience, and upstream carries

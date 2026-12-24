@@ -14,7 +14,7 @@
 //
 // ### `GROW_SECONDS` is published, not guessed
 //
-// Unlike `costing/gauntlet.py`'s `PREP_SECONDS` or `costing/tzhaar.py`'s
+// Unlike `costing/gauntlet`'s `PREP_SECONDS` or `costing/tzhaar`'s
 // `PER_WAVE_SECONDS`, this is not this project's own figure: the
 // [[hespori seed]]'s own farming recipe states `time = 1,920 minutes (3x640
 // min = 32 hours)` outright, and the boss's own page: "wait 22-32 hours for it
@@ -25,7 +25,7 @@
 //
 // ### Where the correction happens
 //
-// **Not a `FightScript` and not a `costing/raids.py`-style chest fix** - the
+// **Not a `FightScript` and not a `costing/raids`-style chest fix** - the
 // fight is ordinary and the drops are already priced. This module is instead
 // applied by `costing/dps_bridge.enrich` directly to the `Rate` that
 // `price_monsters` already computed for `Hespori`: the ordinary combat-only
@@ -53,7 +53,7 @@ namespace {
 
 constexpr const char* kHespori = "Hespori";
 // Published on the hespori seed's own farming recipe: "1,920 minutes
-// (3x640 min = 32 hours)". See the module docstring on why this is not an
+// (3x640 min = 32 hours)". See the top of this file on why this is not an
 // invented figure the way most other overhead constants in this subpackage
 // are.
 constexpr double kGrowSeconds = 32.0 * 3600.0;

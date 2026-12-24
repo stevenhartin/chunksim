@@ -46,7 +46,7 @@ namespace {
 // north-west, south-west - the page's own order, slowest last.
 const std::vector<double> kHouseSeconds = {60.0, 65.0, 70.0, 80.0, 85.0, 90.0};
 // The same six with the Piscarilius teleport after each hand-in. Not spent -
-// see the module docstring - but it is what checks the page's "48 to 55".
+// see the top of this file - but it is what checks the page's "48 to 55".
 const std::vector<double> kHouseSecondsTeleported = {50.0, 55.0, 60.0, 70.0, 75.0, 80.0};
 // "Successfully picking the lock grants 750 Thieving experience."
 constexpr double kLockpickExperience = 750.0;

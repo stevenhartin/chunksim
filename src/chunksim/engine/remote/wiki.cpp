@@ -1,6 +1,6 @@
 // Parse the handful of OSRS wiki structures the estimator needs.
 //
-// Pure: no network (that is `api.py`) and no disk (that is `cache.py`), so every
+// Pure: no network (that is `api`) and no disk (that is `cache.py`), so every
 // case here is testable on a fixture string. What it reads, and why each one:
 //
 // - `{{Quest details |length = Medium}}` - the only place quest length exists.
@@ -19,7 +19,7 @@
 //   this is only wanted for the amount; the master's own page does not carry the
 //   table, its `/Slayer assignments` subpage does.
 // - `{{Infobox Monster |slayxp = 150}}` - slayer XP per kill, as a cross-check
-//   on the third-party sheet `slayer.py` reads.
+//   on the third-party sheet `slayer` reads.
 // - **`MediaWiki:Kartographer-map-version`** - the current map-tile render, as
 //   one bare string. Barely a parse, and it is here anyway because the check it
 //   does is the point: see `map_tile_version`.
@@ -34,7 +34,7 @@
 // `{{SCP|Quest}}` or `[[Slayer task/X|Y]]` is part of the value, not a
 // separator, and infobox values contain both constantly. Values are returned
 // raw and uninterpreted: mapping `Medium` onto a number of hours is
-// `heuristics.py`'s job, because that mapping is a guess a user may correct and
+// `heuristics`'s job, because that mapping is a guess a user may correct and
 // this is a transcription that they may not.
 //
 // Assignment rows are matched **by pattern, not by column position** - the task

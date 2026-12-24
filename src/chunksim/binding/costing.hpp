@@ -1,4 +1,4 @@
-// `costing/` as Python sees it: plain data out, for the shadow comparison.
+// `costing/` as Python sees it: plain data out.
 #pragma once
 #include "binding/convert.hpp"
 #include "costing/as_dict.hpp"

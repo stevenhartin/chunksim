@@ -12,7 +12,7 @@
 // stats changes between them, only the interruption for a Judge fight does -
 // and `Yama#Phase 3` covers the last, matching the library's own
 // `hitpoints=2500` on both keys (each carries the whole bar, exactly the
-// `fightscripts.Phase` convention `hydra.py`/`hueycoatl.py` already use: a key
+// `fightscripts.Phase` convention `hydra`/`hueycoatl` already use: a key
 // is "the whole fight as if only this stat block existed", and `hp_share`
 // slices it).
 //
@@ -26,8 +26,8 @@
 // [[Judge of Yama]] carries no drop table of its own in the export -
 // everything Yama's kill can yield comes off her own table - so the Judge
 // phase is priced purely as required downtime between the two health segments,
-// the same "small target killed several times over" shape `hueycoatl.py`'s
-// body-segment phase and `sire.py`'s lung phase both are: `hp_share=2.0`
+// the same "small target killed several times over" shape `hueycoatl`'s
+// body-segment phase and `sire`'s lung phase both are: `hp_share=2.0`
 // against the Judge's own `hitpoints=400`, one phase pricing both fights.
 // **The bare `Judge of Yama` key, not `Judge of Yama (A Kingdom Divided)`** -
 // the library carries both, and the second is a different, quest-only
@@ -47,7 +47,7 @@
 // accuracy roll ever produces) while the alternation requirement changes
 // nothing about the total damage needed, only which of the player's own
 // prayers is briefly unprotected - so this phase is a **ceiling in the slow
-// direction**, the same caveat `costing/nightmare.py` states for its own
+// direction**, the same caveat `costing/nightmare` states for its own
 // unmodelled totems.
 //
 // **The brief 50% damage-resistance window right at each threshold** ("After
@@ -73,7 +73,7 @@ constexpr const char* kYama = "Yama";
 
 // No money-making guide publishes a kills-per-hour figure for Yama; unlike the raid/wave-minigame
 // activities, she has a real `osrs_dps` stat block for every segment, so this is priced from combat
-// maths directly rather than anchored to a guide. See the module docstring for what the Judge phase
+// maths directly rather than anchored to a guide. See the top of this file for what the Judge phase
 // does not model.
 FightScript script() {
   return {kYama, {
@@ -84,7 +84,7 @@ FightScript script() {
       // Judge of Yama (x2): A separate 400-hitpoint target, fought once at each threshold - carries
       // no drop table of its own. Priced by the ordinary accuracy formula, which is a ceiling in
       // the slow direction: real kills always land as guaranteed maximum hits, which this project
-      // has no path to express. See the module docstring.
+      // has no path to express. See the top of this file.
       {.target = "Judge of Yama", .hp_share = 2.0},
       // Yama (final phase): The published 33.3% remainder, at her raised final-phase defence.
       {.target = "Yama#Phase 3", .hp_share = 1.0 / 3.0},

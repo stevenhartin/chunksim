@@ -44,7 +44,7 @@ class TestWhichLapIsPriced:
         assert sb.PRICED_LAP[0] == "Run recommended route"
 
     def test_it_takes_the_slow_end_of_the_band(self) -> None:
-        """`costing/pyramid.py`'s rule for a hedged published range."""
+        """`costing/pyramid`'s rule for a hedged published range."""
         name, fast, slow = sb.PRICED_LAP
         assert sb.LAP_SECONDS == slow
         assert fast < slow
@@ -149,7 +149,7 @@ class TestItIsWiredIn:
         """**A key that matches nothing is silently inert.** The quest and the
         `Ring of Charos` are upstream's to enforce and are not compared here -
         a challenge reaching this module is one the derivation already called
-        valid, which is `costing/wintertodt.py`'s rule."""
+        valid, which is `costing/wintertodt`'s rule."""
         entry = real_export.challenges["Agility"].get(sb.TASK)
         assert isinstance(entry, dict)
         assert entry.get("Primary") is True

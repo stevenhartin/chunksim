@@ -387,7 +387,7 @@ def test_repricing_refuses_to_cross_a_rate_basis(tmp_path: Path) -> None:
     same rates, same overrides - so nothing in the stamp's digests would notice
     the substitution. Repricing one would overwrite a real answer with a
     different quantity, under a stamp that looked correct: the "two
-    computations, one key, last writer wins" shape `costing/inputs.py` exists
+    computations, one key, last writer wins" shape `costing/inputs` exists
     to prevent. See `timeline.FINAL_BASIS`.
     """
     from chunksim.gui.timeline import PER_STEP_BASIS
@@ -1029,7 +1029,7 @@ def test_the_uber_sentinel_holds_only_what_a_roll_could_reach(
 
     The export lists 2,234 chunks and only 1,172 have a `sections` entry; the
     rest are unwalkable squares and named areas - the Abyss, Ape Atoll Dungeon,
-    a player-owned house. `derive/neighbours.py` requires a sections entry
+    a player-owned house. `derive/neighbours` requires a sections entry
     before a chunk is a candidate at all, and no fetched map holds a single
     non-numeric id, so unlocking them built a state no player can be in. It
     showed, too: on the real export it made 11,135 tasks valid against the

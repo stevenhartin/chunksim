@@ -2,7 +2,7 @@
 //
 // **The export carries no durations, rates or XP figures at all**, so every hour
 // `chunksim estimate` spends comes from `heuristics/overrides.json`, a default in
-// `heuristics.py`, or this. It reads the OSRS wiki (quest pages, the money-making
+// `heuristics`, or this. It reads the OSRS wiki (quest pages, the money-making
 // guides, each slayer master's assignment table, the superiors page) and one
 // published Google Sheet, and hands the lot to `heuristics.build_config`.
 //
@@ -11,7 +11,7 @@
 // *Refresh Rates* must produce the same file, and two copies of a sixteen-step
 // sequence would not stay the same for long.
 //
-// `api.py` still owns every socket and `heuristics.py` every judgement about what
+// `api` still owns every socket and `heuristics` every judgement about what
 // a number means; this is only the order they go in, and the reporting of what
 // came back. Nothing here decides a rate.
 //

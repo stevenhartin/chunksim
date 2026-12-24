@@ -21,7 +21,7 @@
 // `osrs_dps` gives them identical `hitpoints=600` and an identical
 // `StatBlock`, matching the wiki's "similar but different standard drops"
 // framing exactly: cosmetically distinct, mechanically twins. That makes this
-// the third shape `costing/fightscripts.py`'s `Phase` docstring names - "one
+// the third shape `costing/fightscripts`'s `Phase` docstring names - "one
 // small target, killed several times over" - except the two "times" are two
 // different monsters rather than one killed again: `hp_share=2.0` against
 // `Eldric`'s own key prices the whole encounter (both titans, 1,200

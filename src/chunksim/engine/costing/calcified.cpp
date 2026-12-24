@@ -30,7 +30,7 @@
 // successful mines an hour, which is roughly twenty deposits. The rate this
 // module states is the *action's*, and `training.effective_xp_per_hour` is what
 // turns that into an honest figure - it charges a method for the time to obtain
-// what it consumes, and `costing/yields.py` already prices a calcified deposit
+// what it consumes, and `costing/yields` already prices a calcified deposit
 // as a weighted yield off the rock rather than refusing it as a random drop.
 //
 // So 2,000/hr is the ceiling of a method whose real cost is the mining behind

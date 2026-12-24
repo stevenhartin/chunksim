@@ -1,6 +1,6 @@
 """What an override *path* means, as opposed to where it is stored.
 
-`costing/estimate.py` records which entries a priced number was read off, as
+`costing/estimate` records which entries a priced number was read off, as
 paths into the override file (`monsters/Abyssal demon`). This module is what
 turns one of those back into something a person can look at and change: which
 layer each value came from, what the layers underneath say, and whether a

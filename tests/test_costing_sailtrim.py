@@ -140,7 +140,7 @@ class TestNothingHereIsInvented:
         """The cadence, the seven payouts and the seven levels are all
         published. It is a ceiling - an hour at sea taking every gust - but a
         ceiling with no invented number in it, which is
-        `costing/blastfurnace.py`'s standing."""
+        `costing/blastfurnace`'s standing."""
         bands = sailtrim.methods(_valid(*_BY_TIER))["Sailing"]
         assert {b.match for b in bands} == {CONFIRMED}
 

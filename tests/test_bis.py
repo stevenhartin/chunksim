@@ -595,7 +595,7 @@ def test_a_real_completed_bis_item_is_never_shown_as_active(
     real_state: tuple[MapState, dict[str, bool]], real_derived: Derived
 ) -> None:
     """Opt-in oracle: unlike skill-level `activeTasks` (sparse - see
-    `active_tasks.py`'s module docstring), `completedChallenges.BiS` is
+    `active_tasks`'s module docstring), `completedChallenges.BiS` is
     well-populated on the cached map (70 real entries).
 
     Regression guard for a real reported bug: `Black cape` shows as a

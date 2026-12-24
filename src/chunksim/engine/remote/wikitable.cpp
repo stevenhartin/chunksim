@@ -7,8 +7,8 @@
 // `split("|")` reads a level out of half a template and looks like it worked, so
 // the depth counter here is the difference between a rate and a plausible number.
 //
-// Nothing about any particular skill lives here; `remote/skill_tables.py` and
-// `remote/combat.py` own what their tables *mean*.
+// Nothing about any particular skill lives here; `remote/skill_tables` and
+// `remote/combat` own what their tables *mean*.
 #include <algorithm>
 
 #include "model/pycompat.hpp"

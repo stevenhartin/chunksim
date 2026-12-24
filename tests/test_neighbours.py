@@ -358,8 +358,8 @@ def test_the_real_maps_neighbours_satisfy_the_numbering_invariants(
     held = {int(chunk) for chunk in unlocked if chunk.isdigit()}
     # Grid-adjacency is only a property of *ordinary* candidacy - a
     # quest-jump or object-link candidate is offered precisely because it
-    # is *not* grid-adjacent to anything held (see quest_jumps.py's and
-    # object_links.py's own docstrings), so those are excluded here rather
+    # is *not* grid-adjacent to anything held (see quest_jumps's and
+    # object_links's own docstrings), so those are excluded here rather
     # than the invariant weakened for every candidate.
     grid_neighbour_ids = {
         int(n.chunk_id)

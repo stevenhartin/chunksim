@@ -27,7 +27,7 @@
 // consumes that sack and outputs the *table* - so `estimate._route_hours` meets
 // its `task:` branch with `made != item` and refuses twice over: nothing states
 // how long opening a sack takes, and `1/7` is not `Always`. Both refusals are
-// right, and both are the ones `costing/valeoffering.py` and `costing/yields.py`
+// right, and both are the ones `costing/valeoffering` and `costing/yields`
 // already stand in for. So this is the same flat `{item: seconds}` the walk reads
 // before it tries any route, for the same reason: the pace behind the share is
 // computed rather than defaulted, and routing a fractional quantity is what put
@@ -35,7 +35,7 @@
 //
 // ### The pace is inherited, and it is the one number here that is invented
 //
-// `costing/rumours.py` prices the *experience* of a rumour exactly - the payout
+// `costing/rumours` prices the *experience* of a rumour exactly - the payout
 // is a stated formula - and admits that `RUMOURS_PER_HOUR` is a guess, because no
 // page tabulates assignment, travel, catch or return. This module spends that
 // guess and adds nothing to it: every other term is published. **The one number
@@ -58,7 +58,7 @@
 // armour pieces, the two quetzal whistle blueprints, the huntsman's kit, the
 // `Quetzin` pet, `Quetzal feed` and an empty bird nest - which no costing layer
 // ever asks about. The remaining twenty already route (logs, herbs, raw meat,
-// blessed bone shards, coins). This is `valeoffering.py`'s "two items,
+// blessed bone shards, coins). This is `valeoffering`'s "two items,
 // hand-picked, because two is what the export needs" arriving a second time, and
 // it is a measurement rather than a preference: widening it would price ten
 // things nobody asks for and change nothing.

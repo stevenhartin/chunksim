@@ -89,7 +89,7 @@ class TestTheBands:
 class TestTheBrazierIsRefusedRatherThanGuessed:
     """**48 experience a kindling is published and nothing times the burn.**
     That gap decides bands here, which is what separates it from
-    `costing/toymouse.py`, whose whole plausible range loses to everything."""
+    `costing/toymouse`, whose whole plausible range loses to everything."""
 
     def test_the_payout_is_published_and_the_cadence_is_not(self) -> None:
         assert cox.KINDLING_EXPERIENCE == 48.0

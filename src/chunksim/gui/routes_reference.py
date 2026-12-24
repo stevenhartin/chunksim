@@ -205,7 +205,7 @@ def _cached_upstream_asset(
     all of either. A chunk's masks arrive when you first shade that chunk, and
     stay; the second visit is a disk read.
 
-    This is the GUI reaching the network, which `api.py` otherwise owns alone -
+    This is the GUI reaching the network, which `api` otherwise owns alone -
     so it does not: the fetch is an `api` function passed in, and the bytes go
     to disk through `cache.py`. The only thing decided here is *when*.
 

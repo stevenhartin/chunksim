@@ -122,7 +122,7 @@ def test_sections_of_is_empty_for_a_chunk_with_no_sections_entry() -> None:
 
 def test_a_non_grid_adjacent_edge_is_kept() -> None:
     """38 real edges are boats/stairs/teleports, not grid steps. The graph is a
-    deliberate superset of what `neighbours.py` traverses."""
+    deliberate superset of what `neighbours` traverses."""
     graph = _graph(sections={"100": {"0": ["1123"]}})
 
     assert [edge.target for edge in graph.requirements(Node("100", "0"))] == [Node("1123", "0")]

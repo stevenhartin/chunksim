@@ -1,9 +1,9 @@
 // How fast a made thing is made, from the wiki's own per-action numbers.
 //
-// **The rate this replaces was a guess by association.** `heuristics.py` joins a
+// **The rate this replaces was a guess by association.** `heuristics` joins a
 // training method to a money-making guide by *name*, which reaches 225 of 2,657
 // methods and, when it reaches, is still only evidence that someone wrote a guide
-// with a similar title. `remote/recipes.py` brings back the two numbers that
+// with a similar title. `remote/recipes` brings back the two numbers that
 // actually decide a rate - experience per action and the action's tick cost - for
 // 3,889 recipes across thirteen skills, and this module turns them into an hourly
 // figure:
@@ -17,7 +17,7 @@
 // it produces, so the two meet on a full string with no fuzz anywhere. Measured
 // against the real export: 93% of Cooking's primary methods, 94% of Herblore's,
 // 95% of Fletching's and Runecraft's, 91% of Crafting's. Contrast
-// `heuristics.py`, whose joins really do span two vocabularies and need a
+// `heuristics`, whose joins really do span two vocabularies and need a
 // `contained` tier - here there is nothing to be fuzzy about, and a name that
 // does not match exactly is a method this module declines to price.
 //
@@ -25,7 +25,7 @@
 // Woodcutting, Firemaking and Farming join at ~0% because a fishing spot is not a
 // recipe: the wiki records no `{{Recipe}}` for it, so there are no ticks and no
 // materials to read. Reporting a 0% join as coverage of the skill would read as
-// this module having failed at something it never attempted. **`costing/gathering.py`
+// this module having failed at something it never attempted. **`costing/gathering`
 // is the model of their own they were waiting for**, and it is where a log's or an
 // ore's cost now comes from - including the cost of the ones this module's recipes
 // consume, which is the join between the two halves.
@@ -82,7 +82,7 @@ struct ActionRate {
   double xp_per_hour = 0;
   double experience = 0;
   // **A float, because not every action is tick-gated.** Cleaning a herb
-  // costs 18/28 of a tick - see `costing/herblore.py` - and truncating that
+  // costs 18/28 of a tick - see `costing/herblore` - and truncating that
   // to an `int` made it free, which in the item walk is the fastest method
   // in the game.
   double ticks = 0;
@@ -204,7 +204,7 @@ class RecipeBook {
   //
   // `valid` is this map's reachable set, and it is here for one reason: which
   // lectern a map can build decides whether a teleport has a tablet route at
-  // all (`costing/lectern.py`). Omitted, no teleport joins - which is the
+  // all (`costing/lectern`). Omitted, no teleport joins - which is the
   // conservative answer and the one a caller with no derivation to hand
   // should get.
   OMap<std::pair<Sym, double>> challenge_experience(const Nested& valid) const;
@@ -229,8 +229,8 @@ class RecipeBook {
   // every-rollable-chunk map, 37 primary challenges are valid under more than
   // one skill and 13 of them reach this; those two are the ones no other layer
   // already answers for, the rest being the ten `with superheat item` smelts
-  // (`costing/spells.py` prices the Magic copies) and an avernic tread
-  // (`costing/oneoff.py`).
+  // (`costing/spells` prices the Magic copies) and an avernic tread
+  // (`costing/oneoff`).
   std::pair<std::vector<ActionRate>, RecipeCoverage> computed_rates(const Nested& valid, const Collect& collect) const;
   // The winning recipe behind one task's `ActionRate`, re-run rather than
   // recovered.
@@ -260,9 +260,9 @@ class RecipeBook {
   // Two families are checked before the `Output` join, both because their key
   // is not an `Output` at all. Upstream names a knife action's output `Marlin
   // loot`, a bundle the wiki has no page for, so that join runs on the fish
-  // going in (`costing/fishcutting.py`). And upstream names a teleport
+  // going in (`costing/fishcutting`). And upstream names a teleport
   // `Cast ~|camelot teleport|~` where the only repeatable form of that cast is
-  // `Camelot teleport (tablet)` at a lectern (`costing/lectern.py`) - a cast
+  // `Camelot teleport (tablet)` at a lectern (`costing/lectern`) - a cast
   // that moves you is not a method, so the tablet is not a fallback here but
   // the answer.
   std::optional<Join> joined(const OMap<Join>& joins, Sym task, const Nested& valid) const;
@@ -309,7 +309,7 @@ std::optional<double> ticks_for(const RecipeRow& recipe, const OMap<double>& sta
 // Seconds of gathering for one action's materials, or `None` if any has
 // no route.
 //
-// `None` propagates deliberately: see the module docstring on why an
+// `None` propagates deliberately: see the top of this file on why an
 // unpriceable input drops the method rather than falling back to ticks.
 std::optional<double> material_seconds(const RecipeRow& recipe, const Collect& collect);
 // `task` without upstream's `(alt)` marker.
@@ -349,7 +349,7 @@ void refuse_dropped(OMap<OMap<Rate>>& training, const OMap<Sym>& dropped, const 
 //
 // **`defaults < scraped < computed < modelled < overrides`, and the middle
 // step used to run the other way.** A recipe now outranks a money-making
-// guide, which is the same layering `dps_bridge` and `gathering.py` already
+// guide, which is the same layering `dps_bridge` and `gathering` already
 // used: where this project can compute an answer for the method in front of
 // it, that answer beats a figure someone published about their own account.
 //
@@ -369,7 +369,7 @@ void refuse_dropped(OMap<OMap<Rate>>& training, const OMap<Sym>& dropped, const 
 // Three guards keep the flip from reaching further than that:
 //
 // - **`REPLACEABLE` is a whitelist**, so this overwrites the floor and the
-//   scrape's two join tiers and nothing else. `gathering.py`'s `modelled`
+//   scrape's two join tiers and nothing else. `gathering`'s `modelled`
 //   rate still wins, because a success curve really does measure the same
 //   thing as a guide and is the better-informed of the two.
 // - **A hand pin outranks everything**, as it does everywhere else - `pinned`

@@ -38,7 +38,7 @@
 //   interface rather than the destination.
 //
 //   A lectern is still the *other* answer and a better one where it applies:
-//   `costing/lectern.py` prices making tablets, which pays the same experience
+//   `costing/lectern` prices making tablets, which pays the same experience
 //   and spends no runes.
 // - **Combat** is priced here too, and the figure is the **base experience a
 //   cast pays whether or not it lands**. That is a real method - splashing is
@@ -49,13 +49,13 @@
 //
 //   **What it deliberately does not count is damage experience.** A cast that
 //   hits also pays `2 x damage`, and that depends on the target, the gear and
-//   the gates - which is `costing/combat_xp.py`'s question and is answered there
+//   the gates - which is `costing/combat_xp`'s question and is answered there
 //   far better than a bare speed could. So this is a *floor* on casting the
 //   spell, correct for splashing and conservative for fighting, and it never
 //   competes with the combat answer because `training_bands` takes the maximum.
 //
 //   This module used to refuse the kind outright on the grounds that
-//   `combat_xp.py` "already prices it". That is true of the *skill* and false of
+//   `combat_xp` "already prices it". That is true of the *skill* and false of
 //   these *challenges*: `combat_xp` keys its rates on `monster_stats/<monster>`,
 //   so all 56 combat `Cast ...` methods read `unpriced` while Magic itself was
 //   covered - the model having an answer to a different question.
@@ -92,7 +92,7 @@ namespace chunksim::costing::spells {
 namespace {
 
 // The `infobox_spell` types whose stated speed is the whole cost of a cast.
-// See the module docstring for why `Teleport` is refused rather than
+// See the top of this file for why `Teleport` is refused rather than
 // approximated, and for what a `Combat` figure here does and does not claim.
 const Names kPricedKinds = {"Utility", "Combat", "Teleport"};
 // `Pay-to-play Magic training`'s own observation, and the only published
@@ -146,7 +146,7 @@ const std::vector<const char*> kSackSuffixes = {
 // five ticks - it is neither instant nor on a cooldown, and its infobox
 // simply leaves `speed` blank where every other Combat and Utility spell in
 // the book fills it. The other five spells whose cadence the wiki omits are
-// not this: they are in `costing/oneoff.py`, because their wait belongs to a
+// not this: they are in `costing/oneoff`, because their wait belongs to a
 // drop table or a growth clock rather than to the cast.
 const Lut<double> kStatedTicks = {
   {"Cast ~|monster inspect|~", 5.0},
@@ -312,7 +312,7 @@ void apply(OMap<OMap<Rate>>& training, const OMap<double>& computed, const std::
 //
 // **Narrower than it was, because the kind is priced now.** This used to be
 // the whole answer for a teleport, on the since-disproved grounds that a
-// bare cast is not a training method - see the module docstring. What it
+// bare cast is not a training method - see the top of this file. What it
 // still does is stop a *guide about making tablets* standing in for a map
 // that can build no lectern; the computed cast rate survives it and is what
 // such a map actually has.

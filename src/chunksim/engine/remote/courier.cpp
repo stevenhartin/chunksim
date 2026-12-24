@@ -16,7 +16,7 @@
 //
 // **The notice board is always the cargo location or the destination**, on all 439
 // rows, which is what makes a task's usability a property of one sailing leg
-// rather than of a route. `costing/courier.py` is the consumer and its docstring
+// rather than of a route. `costing/courier` is the consumer and its docstring
 // carries the model; this module only reads.
 //
 // Seven rows state no experience - deliveries whose figure the wiki has not filled
@@ -125,7 +125,7 @@ Value CourierTables::as_dict(Arena& arena) const {
 //
 // **The experience, not the level.** Both are in the payload and the level is
 // derived from the experience by a curve this project already holds
-// (`model/experience.py`), so storing the level would be storing an answer where
+// (`model/experience`), so storing the level would be storing an answer where
 // the question is cheaper to keep - and an experience total survives a curve
 // change that a level does not.
 //

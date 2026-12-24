@@ -23,7 +23,7 @@
 // Not published, and therefore what makes every rate here a `GUESS`:
 // `BETWEEN_FLOORS_TICKS`, `BETWEEN_LAPS_SECONDS`, `MISTAKE_FACTOR`, and - for
 // the looting regime - `COFFIN_DETOUR_TICKS` and `COFFINS_PER_FLOOR`. That is
-// `costing/tempoross.py`'s rule: one invented factor makes the product invented,
+// `costing/tempoross`'s rule: one invented factor makes the product invented,
 // however many of the others are read off a page.
 //
 // ### Tick-perfect is not a rate, and the gap is not one term
@@ -52,7 +52,7 @@
 // really is mostly overhead.
 //
 // **So the published column is the oracle rather than the source**, the
-// relationship `costing/barracuda.py` describes:
+// relationship `costing/barracuda` describes:
 // `tests/test_costing_sepulchre.py` pins both the table and the ratios, so the
 // day the wiki's figures move the next run fails a test instead of letting the
 // two drift silently.
@@ -69,8 +69,8 @@
 // is a function of both: which floors you can run decides how many coffins a lap
 // holds, and your Thieving level decides how often one opens. The bands carry the
 // *Thieving* level, because that is what upstream gates the challenge on, and the
-// Agility level is handed in - the same split `costing/wintertodt.py` makes for
-// its solo regime and `costing/sacredeel.py` for its Fishing.
+// Agility level is handed in - the same split `costing/wintertodt` makes for
+// its solo regime and `costing/sacredeel` for its Fishing.
 //
 // **A lap always runs to the deepest floor the map holds**, which is the
 // activity every guide describes and is *not* the best coffin rate a player
@@ -104,7 +104,7 @@ constexpr const char* kThieving = "Thieving";
 constexpr double kTickSeconds = 0.6;
 // Floor -> `(Agility level, experience for the floor, looting xp/hr,
 // no-looting xp/hr)`, off the main page's `Experience rates` table. **The two
-// hourly columns are the oracle, not the source** - see the module docstring.
+// hourly columns are the oracle, not the source** - see the top of this file.
 const std::map<int, Floor> kFloors = {
   {1, {52, 575.0, 30000.0, 40000.0}},
   {2, {62, 925.0, 40000.0, 50000.0}},
@@ -132,7 +132,7 @@ const std::map<int, std::vector<double>> kFloorTimes = {
 constexpr double kBetweenFloorsTicks = 6.0;
 // Seconds between one lap and the next: the timer runs out, you are put back
 // in the lobby and you start again. **Invented**, and it is what makes a
-// shallow lap cost something - see the note on depth in the module docstring.
+// shallow lap cost something - see the note on depth in the top of this file.
 constexpr double kBetweenLapsSeconds = 20.0;
 // What a real run costs over the tick-perfect one. **Invented, and calibrated
 // rather than fitted**: the tick-perfect table assumes "no mistakes made", and
@@ -161,7 +161,7 @@ constexpr double kCoffinXp = 200.0;
 // The `Coffin opening success chance` chart's **plain** series - no lockpick.
 // The page charts two better ones, a lockpick and the strange old lockpick,
 // and neither is an item this project may assume a map holds. Same split
-// `costing/pickpocket.py` makes between what a published figure is calibrated
+// `costing/pickpocket` makes between what a published figure is calibrated
 // on and what an estimate here is allowed to spend.
 constexpr Ends kCoffinCurve = {-60.0, 190.0};
 // The export's own challenge per floor. Upstream spells the ordinal out.
@@ -191,7 +191,7 @@ double floor_seconds(int floor) {
 // The last floor the map can reach, or `0` for none.
 //
 // **Read off upstream's own `Access the Nth floor` challenges rather than
-// off an Agility level**, for `costing/wintertodt.py`'s reason: the export
+// off an Agility level**, for `costing/wintertodt`'s reason: the export
 // census `chunksim training` runs with no map infers no level at all, and a
 // model comparing `1 < 52` there reports a genuinely priced method as
 // unpriced. Upstream already states the gate, once, per floor.

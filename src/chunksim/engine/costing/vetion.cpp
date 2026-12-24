@@ -12,7 +12,7 @@
 // fight are not two alternatives to pick the faster of. That refusal is
 // correct; it just means the item walk fell all the way back to the wiki's
 // own `kills_per_hour` for want of anyone having written the phases down, the
-// same gap `costing/hydra.py` and `costing/grotesque_guardians.py` closed for
+// same gap `costing/hydra` and `costing/grotesque_guardians` closed for
 // their own bosses.
 //
 // ### The fight, off `[[Vet'ion]]`/`[[Calvar'ion]]`
@@ -35,7 +35,7 @@
 // - `HELLHOUND_HP_SHARE`/`GREATER_HELLHOUND_HP_SHARE` name that explicitly
 // rather than leaving it implicit at the phase's own default.
 //
-// **No `Phase.styles` restriction, on the same reasoning `royal_titans.py`
+// **No `Phase.styles` restriction, on the same reasoning `royal_titans`
 // gives.** Both bosses are "highly resistant to any combat style other than
 // crush" - `dcrush=-10` against `dstab`/`dslash` in the hundreds - which is a
 // weakness `dps_bridge`'s ordinary style search already finds on the strength
@@ -47,7 +47,7 @@
 // ### The one guessed number
 //
 // **`HELLHOUND_DELAY_SECONDS` is this project's own figure**, in the same
-// shape `costing/grotesque_guardians.py`'s `TRANSITION_SECONDS` is. Only
+// shape `costing/grotesque_guardians`'s `TRANSITION_SECONDS` is. Only
 // Vet'ion's own page states a mechanic for it - "Vet'ion will gain 90% damage
 // resistance after falling below half health but before the skeletal
 // hellhounds spawn" - but the fight is otherwise identical on both pages
@@ -67,7 +67,7 @@
 // stance on avoidable or bugged mechanics.
 //
 // Pure: `FightScript`/`Phase` construction only, no `osrs_dps` import -
-// `dps_bridge.py` registers both into `SCRIPTS`.
+// `dps_bridge` registers both into `SCRIPTS`.
 #include "costing/activities.hpp"
 #include "costing/fightscripts.hpp"
 
@@ -82,7 +82,7 @@ constexpr double kFormHpShare = 0.5;
 // Each hellhound (or greater hellhound) is fully depleted, once per hound.
 constexpr double kHellhoundHpShare = 1.0;
 constexpr double kGreaterHellhoundHpShare = 1.0;
-// Guessed - see the module docstring on why it is charged for both bosses
+// Guessed - see the top of this file on why it is charged for both bosses
 // despite only Vet'ion's page stating the mechanic.
 constexpr double kHellhoundDelaySeconds = 3.0;
 constexpr const char* kTransitionNote = "Vet'ion gains 90% damage resistance between falling below half health "

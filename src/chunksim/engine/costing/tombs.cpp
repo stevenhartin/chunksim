@@ -8,7 +8,7 @@
 //
 // ### Points are damage here, and that is the contrast worth keeping
 //
-// `costing/xeric.py` had to take its point total from a guide because the
+// `costing/xeric` had to take its point total from a guide because the
 // Chambers' points come mostly from braziers and grubs. The Tombs states the
 // opposite outright: "room points are awarded per damage dealt to every NPC in
 // the raid. For most NPCs, 1 damage dealt equates to 1 room point", and then

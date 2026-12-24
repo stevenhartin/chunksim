@@ -1,4 +1,4 @@
-"""`costing/rumours.py`: an exact formula and one invented constant."""
+"""`costing/rumours`: an exact formula and one invented constant."""
 
 from __future__ import annotations
 

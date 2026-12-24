@@ -1,13 +1,13 @@
 // The Fortis Colosseum: eleven waves of a fixed roster, then Sol Heredit,
 // then a chest that pays out on however far the run got.
 //
-// **The same shape `costing/tzhaar.py` is, with one real difference.** Both
+// **The same shape `costing/tzhaar` is, with one real difference.** Both
 // are a wave schedule the export files as a monster with a drop table -
 // `Rewards Chest (Fortis Colosseum)` is absent from `drops` entirely, exactly
 // like `Chest (Barrows)` and `Lunar Chest` - but unlike the Fight Caves and
 // the Inferno, the Colosseum publishes a real money-making guide with a real
 // `kph`, so `RUN_SECONDS` here is a guide figure rather than
-// `costing/tzhaar.py`'s own maintainer's band.
+// `costing/tzhaar`'s own maintainer's band.
 //
 // ### The roster is a floor, not the whole schedule
 //
@@ -21,7 +21,7 @@
 // `Jaguar warrior` on waves 1-6, an extra `Serpent shaman` on waves 4-6 and
 // 10-11, more of everything else. How many of those a run fights depends on
 // how long the run takes, which is what this model computes - the same
-// circularity `costing/tzhaar.py`'s `ZUK_ROOM` states for wave 69's repeating
+// circularity `costing/tzhaar`'s `ZUK_ROOM` states for wave 69's repeating
 // spawns - so this counts only the guaranteed base roster and calls the
 // result a **ceiling on the speed**, not an expectation, for the same reason.
 //
@@ -41,8 +41,8 @@
 // ### The chest: progressive, but this model prices the full clear
 //
 // A real run can bank loot and stop after any wave; this module only answers
-// for reaching wave 12; matching `costing/theatre.py`'s and
-// `costing/xeric.py`'s own convention of pricing the guide's own assumed
+// for reaching wave 12; matching `costing/theatre`'s and
+// `costing/xeric`'s own convention of pricing the guide's own assumed
 // scenario rather than a strategy choice.
 //
 // **`item_seconds` takes `overrides`, the same seam `raids.item_seconds` and
@@ -50,9 +50,9 @@
 // DPS-modelled `Encounter` from this map's own gear and levels, but nothing
 // in this module ever spent it before this - `PUBLISHED_SECONDS` alone priced
 // every chest reward regardless of account, the exact "150/hour default"
-// shape `costing/brimstone.py`'s own docstring names, just with a guide
+// shape `costing/brimstone`'s own docstring names, just with a guide
 // figure standing in for the missing model instead of `DEFAULT_KPH`.
-// `costing/inputs.py`'s `_colosseum_run_seconds` is `_tzhaar_run_seconds`'s
+// `costing/inputs`'s `_colosseum_run_seconds` is `_tzhaar_run_seconds`'s
 // own twin: it feeds the sequencer's answer in as `overrides[FORTIS_COLOSSEUM]`
 // and floors it at `RUN_SECONDS` - a real published pace, not a looser
 // deadline the way Chambers Challenge's own guide entry is, so a computed run
@@ -76,7 +76,7 @@
 // [[Dizana's quiver]]"** - so it costs exactly one full clear, not an
 // expected-runs division by a rate.
 //
-// **The pet is two rolls, not one, for `costing/tzhaar.py`'s exact reason.**
+// **The pet is two rolls, not one, for `costing/tzhaar`'s exact reason.**
 // "A flat 1/200 chance for the pet Smol Heredit is rolled" on every completed
 // run, and the guaranteed quiver "can later be given to Minimus for... another
 // 1/200 chance". A player keeps their first quiver to close that collection
@@ -97,10 +97,10 @@ namespace {
 
 // Upstream's own challenge for the chest's loot.
 constexpr const char* kLootTask = "Fortis Colosseum loot*";
-// Sol Heredit's own key - see the module docstring on why he needs no
+// Sol Heredit's own key - see the top of this file on why he needs no
 // script.
 constexpr const char* kFinalBoss = "Sol Heredit";
-// The eleven regular waves' *guaranteed* roster - see the module docstring
+// The eleven regular waves' *guaranteed* roster - see the top of this file
 // on why the 40-second reinforcement timer is excluded. Every count here is
 // `Fortis Colosseum/Strategies`' own wave-breakdown list, summed by monster.
 constexpr int kWaves = 11;
@@ -113,19 +113,19 @@ const Lut<int> kWaveRoster = {
   {"Manticore", 11},
   {"Shockwave Colossus", 3},
 };
-// Guessed - see `costing/tzhaar.py`'s `PER_WAVE_SECONDS` for the same
+// Guessed - see `costing/tzhaar`'s `PER_WAVE_SECONDS` for the same
 // shape: nothing publishes how long the pre-wave modifier choice, the
 // arena reset and the walk to spawns cost, and one constant across eleven
 // waves stands in for eleven unknowns.
 constexpr double kPerWaveSeconds = 8.0;
 // Share of a run spent attacking. Guessed, one number across the whole run
-// for `costing/tzhaar.py`'s own reason.
+// for `costing/tzhaar`'s own reason.
 constexpr double kUptime = 0.75;
 // What a run costs where no map has priced its own.
 constexpr double kRunSeconds = kPublishedSeconds;
 // `Sunfire fanatic helm`/`cuirass`/`chausses`, `Tonalztics of ralos
 // (uncharged)`, `Echo crystal` (at least one) - the guide's own summed
-// wave-by-wave arithmetic for a full clear. See the module docstring for
+// wave-by-wave arithmetic for a full clear. See the top of this file for
 // the cross-check against `[[Rewards Chest (Fortis Colosseum)]]`'s own
 // cumulative figures.
 constexpr double kArmourPieceChance = 0.04155461736811242;

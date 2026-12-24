@@ -88,7 +88,7 @@ class TestTheEssenceIsMostOfTheAnswer:
     def test_the_bands_are_folded_rather_than_declared(self) -> None:
         """`Heuristics.material_seconds_per_xp` is one number per task and the
         cost per experience moves with the band, since `xp_per_essence` rises
-        while an essence keeps costing the same - `costing/crane.py`'s
+        while an essence keeps costing the same - `costing/crane`'s
         reason."""
         bands = ourania.methods(_VALID, lambda item, qty: 2.4)["Runecraft"]
         assert [round(b.xp_per_hour) for b in bands][:3] == [8_336, 9_339, 10_067]
@@ -100,7 +100,7 @@ class TestReachability:
         assert ourania.methods({"Runecraft": {}}) == {}
 
     def test_no_route_to_an_essence_is_no_rate(self) -> None:
-        """`costing/crane.py`'s refusal: tick-math over an input nothing can
+        """`costing/crane`'s refusal: tick-math over an input nothing can
         price is a made-up number, and here it would be the whole method."""
         assert ourania.methods(_VALID, lambda item, qty: None) == {}
 

@@ -5,18 +5,18 @@
 // bones whatever else is true. Nobody has 6,000 bones. What decides how fast
 // Prayer goes is how long it takes to *get* one, and that is a question this
 // project already answers for every other material: the item walk in
-// `costing/estimate.py` prices the cheapest route to an item off the map's own
+// `costing/estimate` prices the cheapest route to an item off the map's own
 // drop tables. So Prayer is priced the way a recipe is - an action cost plus what
-// its input costs - and `costing/prayer.py` is almost entirely the arithmetic
+// its input costs - and `costing/prayer` is almost entirely the arithmetic
 // joining the two.
 //
 //     xp_per_hour = experience_per_bone * 3600 / (offering_seconds + collect_seconds)
 //
 // **Prayer has no burying challenge**, which is why this is a module and not a
-// rate in `heuristics.py`. The export's six `Primary: true` Prayer methods offer
+// rate in `heuristics`. The export's six `Primary: true` Prayer methods offer
 // fish at a shrine and shards at a libation bowl; the thing every player does from
 // level 1 is not modelled at all. So the rate reaches `training_options` through
-// `Heuristics.computed`, the same door `costing/combat_xp.py` uses for the five
+// `Heuristics.computed`, the same door `costing/combat_xp` uses for the five
 // combat skills, and for the same reason: the export has no task to join a rate
 // to because the game needs no task, it needs a bone.
 //

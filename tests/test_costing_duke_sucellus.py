@@ -1,5 +1,5 @@
 """Duke Sucellus's version fix and preparation-phase doubling - see
-`costing/duke_sucellus.py` for the citations behind each figure."""
+`costing/duke_sucellus` for the citations behind each figure."""
 
 from __future__ import annotations
 

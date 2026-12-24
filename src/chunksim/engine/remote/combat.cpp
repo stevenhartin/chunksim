@@ -16,10 +16,10 @@
 //   a non-zero one (Mithril dragon +5%, King Black Dragon +7.5%, Khazard warlord
 //   **-75%**). Only those are kept: a stored zero for the other thousand would be
 //   a thousand rows saying nothing.
-// - **The same query's `combat_level`**, added for `costing/larran.py`'s own
+// - **The same query's `combat_level`**, added for `costing/larran`'s own
 //   need rather than this module's: Larran's key drop chance is a function of
 //   the killed monster's combat level, and this is the one table both this
-//   project and `costing/larran.py` already read for the same monster names.
+//   project and `costing/larran` already read for the same monster names.
 //   Checked live: Abyssal demon reads `124`, matching the wiki's own infobox.
 // - **The three spellbook pages**, for Magic. A cast pays base xp *whether or not
 //   it hits*, and on the numbers that dominates: Fire Surge is 50.5 xp a cast
@@ -43,18 +43,18 @@
 // rune]]` - so the quantity and the item are both there and both machine-readable,
 // which is the pair the chunk export states nowhere. That makes casting the one
 // family where a per-action material cost can be computed rather than hand-entered
-// (see `costing/inputs.py`'s `hand_material_costs`, which is the hand version and
+// (see `costing/inputs`'s `hand_material_costs`, which is the hand version and
 // which this does not replace).
 //
 // **Only the first `white-space:nowrap` span is read, and that restriction is the
 // filter.** The wiki puts a spell's consumed runes in that span and its *required
 // equipment* in a `plinkp-template` span after it, so reading the whole field
 // charges Iban Blast for a staff and the Dark Lure for a book - the same "an axe is
-// not a material" error `costing/estimate.py` refuses through the `*` marker.
+// not a material" error `costing/estimate` refuses through the `*` marker.
 // Measured over all 201 spells the restriction leaves 17 items, every one of them
 // genuinely consumed: fifteen runes, `Unpowered orb` and the Ape Atoll `Banana`.
 //
-// Pure parsing; `remote/api.py` fetches.
+// Pure parsing; `remote/api` fetches.
 #include <algorithm>
 
 #include "model/json.hpp"
@@ -92,7 +92,7 @@ std::string titled(std::string_view text) {
 // the Alchemist's Playground`, `3 [[RuneScape clock|ticks]] (6 on autocast)`
 // - and in every one of those the first figure is the manual cast, which is
 // the one a player training the spell is making. An autocast is a *combat*
-// cadence and belongs to `combat_xp.py`, not here.
+// cadence and belongs to `combat_xp`, not here.
 //
 // A page stating no speed, or one whose value does not begin with a number,
 // returns `None` rather than a default: an unknown duration priced at zero
@@ -154,8 +154,8 @@ std::string spell_query() { return "bucket('infobox_spell').select('page_name','
 //
 // `combat_level` is `0.0` for a monster the wiki does not state one for -
 // a fair few `infobox_monster` rows carry hitpoints but not a level - and a
-// reader (`costing/larran.py`) must treat that as *unknown*, not "level
-// zero", the same rule `remote/stores.py`'s `ShopPrice.stock` follows.
+// reader (`costing/larran`) must treat that as *unknown*, not "level
+// zero", the same rule `remote/stores`'s `ShopPrice.stock` follows.
 OMap<costing::MonsterStats> parse_monster_stats(const BucketRows& rows) {
   OMap<costing::MonsterStats> out;
   const auto number = [](const Dict& row, std::string_view key) {
@@ -181,7 +181,7 @@ OMap<costing::MonsterStats> parse_monster_stats(const BucketRows& rows) {
 // number on the row" gets a level from one page and a coin price from the
 // other, and both look plausible.
 //
-// See the module docstring for why a max-hit column is the filter and
+// See the top of this file for why a max-hit column is the filter and
 // `type: Combat` is not.
 std::vector<costing::AttackSpell> parse_attack_spells(const Pages& pages) {
   std::vector<std::pair<std::string, std::string_view>> ordered;
@@ -217,13 +217,13 @@ std::vector<costing::AttackSpell> parse_attack_spells(const Pages& pages) {
 // The items one cast consumes, from `infobox_spell`'s rendered `cost`.
 //
 // Reads only the first `white-space:nowrap` span, which is what separates a
-// consumed rune from required equipment - see the module docstring. A repeated
+// consumed rune from required equipment - see the top of this file. A repeated
 // item is summed rather than overwritten, since nothing promises the wiki
 // lists each only once.
 OMap<int> parse_cost(std::string_view cost) {
   // The consumed half of a spell's `cost`. The wiki wraps the runes in this span
   // and the required equipment in a sibling one, so this is what tells a material
-  // from a tool - see the module docstring.
+  // from a tool - see the top of this file.
   //
   // One entry inside it: an optional `<sup>` quantity, then a file link whose
   // `link=` target is the item. A missing `<sup>` means one, which 8 of the 201
@@ -263,7 +263,7 @@ std::optional<double> parse_cadence(std::string_view text) {
 // `pages` is the same pages' wikitext, for the cast speed the Bucket does not
 // carry. Omitted, every `SpellCost` comes back untimed, which is a supported
 // way to run: the rune costs are what this fed before a rate needed the
-// duration, and `costing/spells.py` refuses an untimed spell rather than
+// duration, and `costing/spells` refuses an untimed spell rather than
 // guessing at one.
 OMap<SpellCost> parse_spell_costs(const BucketRows& rows, const Pages& pages) {
   OMap<SpellCost> out;

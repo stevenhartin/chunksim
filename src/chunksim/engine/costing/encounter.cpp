@@ -13,9 +13,9 @@
 // A `Stage` is a name, a duration and optionally some points. Three things build
 // one and they are deliberately not subclasses:
 //
-// - **`FightPlan`** names a target `costing/dps_bridge.py` can price and how many
+// - **`FightPlan`** names a target `costing/dps_bridge` can price and how many
 //   of them a room holds. Its duration is the fight, adjusted by whatever
-//   `costing/mechanics.py` says about that target - see `Mechanic` for why a
+//   `costing/mechanics` says about that target - see `Mechanic` for why a
 //   time-to-kill is not a room's duration.
 // - **`PuzzlePlan`** names a duration outright, for a room where nothing is
 //   killed: a solved puzzle, a supply run, a walk between chambers. Most raid
@@ -67,7 +67,7 @@ double Encounter::points() const {
 // **All or nothing, and that is the point.** A raid missing one room's
 // duration is not a raid that takes slightly less time; reporting the sum of
 // what happened to price would be a number with a hole in it, and the hole
-// would be invisible. `costing/crane.py`'s refusal, one layer up.
+// would be invisible. `costing/crane`'s refusal, one layer up.
 //
 // **`attackers` divides the time-to-kill and nothing else**, which is what a
 // party is: `kill_seconds` answers for one player, and three of them put a
