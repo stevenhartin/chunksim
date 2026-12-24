@@ -16,6 +16,15 @@ void rate(MaterialStep& node, double actions_per_hour, double per_hour) {
   node.per_hour = per_hour;
   for (MaterialStep& child : node.children) rate(child, actions_per_hour, per_hour * child.quantity);
 }
+// `root` with `per_hour` filled at every node, at the option's own rate: one
+// action pays `xp_per_hour` over the hours it takes, and the climb is priced on
+// `effective_xp_per_hour`.
+void rate_material_tree(MaterialStep& root, const TrainingOption& option) {
+  const double per_action = option.xp_per_hour * root.hours;
+  if (per_action <= 0) return;
+  const double actions = option.effective_xp_per_hour() / per_action;
+  rate(root, actions, actions * root.quantity);
+}
 
 }  // namespace
 
@@ -62,10 +71,7 @@ std::optional<MaterialStep> method_materials(const Reference& reference, const M
   }
   for (const TrainingOption& option : training_options(derived, *reference.info, priced, skill)) {
     if (option.task != task) continue;
-    if (const double per_action = option.xp_per_hour * out.hours; per_action > 0) {
-      const double actions = option.effective_xp_per_hour() / per_action;
-      rate(out, actions, actions * out.quantity);
-    }
+    rate_material_tree(out, option);
     break;
   }
   return out;

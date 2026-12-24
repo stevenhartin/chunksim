@@ -426,6 +426,27 @@ double corrected(Sym name, double seconds, bool& known) {
   return known ? (*correction)(seconds) : seconds;
 }
 
+// How long a target takes in each kind of run, whose scaling differs.
+struct RunKills {
+  KillSeconds theatre, chambers, challenge, tombs, waves;
+};
+// Every run those kills can finish, never quicker than the pace somebody has published for it.
+OMap<double> floored_runs(const RunKills& kills) {
+  OMap<double> found;
+  const auto floored = [&](const char* place, const std::optional<Encounter>& run, double floor) {
+    if (run) found[intern(place)] = std::max(run->seconds(), floor);
+  };
+  const auto published = [](const char* raid) { return *raids::published_seconds().find(intern(raid)); };
+  floored(raids::kTheatre, theatre::run(kills.theatre), published(raids::kTheatre));
+  floored(raids::kChambers, xeric::run(xeric::Mode::Normal, kills.chambers), published(raids::kChambers));
+  floored(raids::kChallengeMode, xeric::run(xeric::Mode::Challenge, kills.challenge), xeric::kChallengeWorldRecordSeconds);
+  floored(raids::kTombs, tombs::run(kills.tombs), published(raids::kTombs));
+  for (const char* variant : {tzhaar::kFightCaves, tzhaar::kInferno})
+    floored(variant, tzhaar::run(variant, kills.waves), tzhaar::run_seconds(variant, {}));
+  floored(colosseum::kFortisColosseum, colosseum::run(kills.waves), colosseum::kPublishedSeconds);
+  return found;
+}
+
 }  // namespace
 
 struct Index {
@@ -1150,22 +1171,11 @@ OMap<double> Session::run_seconds() {
       return kill ? std::optional(kill->ttk) : std::nullopt;
     };
   };
-  OMap<double> found;
-  const auto floored = [&](const char* place, const std::optional<Encounter>& run, double floor) {
-    if (run) found[intern(place)] = std::max(run->seconds(), floor);
-  };
-  const auto published = [](const char* raid) { return *raids::published_seconds().find(intern(raid)); };
-  floored(raids::kTheatre, theatre::run(killing(RaidInputs{.party_size = theatre::kPartySize})), published(raids::kTheatre));
-  floored(raids::kChambers, xeric::run(xeric::Mode::Normal, killing(RaidInputs{})), published(raids::kChambers));
-  floored(raids::kChallengeMode, xeric::run(xeric::Mode::Challenge, killing(RaidInputs{.challenge_mode = true})),
-          xeric::kChallengeWorldRecordSeconds);
-  floored(raids::kTombs, tombs::run(killing(RaidInputs{.toa_invocation_level = tombs::kGuideRaidLevel})),
-          published(raids::kTombs));
-  const KillSeconds kill_seconds = killing(std::nullopt);
-  for (const char* variant : {tzhaar::kFightCaves, tzhaar::kInferno})
-    floored(variant, tzhaar::run(variant, kill_seconds), tzhaar::run_seconds(variant, {}));
-  floored(colosseum::kFortisColosseum, colosseum::run(kill_seconds), colosseum::kPublishedSeconds);
-  return found;
+  return floored_runs({.theatre = killing(RaidInputs{.party_size = theatre::kPartySize}),
+                       .chambers = killing(RaidInputs{}),
+                       .challenge = killing(RaidInputs{.challenge_mode = true}),
+                       .tombs = killing(RaidInputs{.toa_invocation_level = tombs::kGuideRaidLevel}),
+                       .waves = killing(std::nullopt)});
 }
 
 std::string library_version() {

@@ -58,6 +58,9 @@ struct Assignment {  // one master who can send you there
   double wait, count;
   Sym master, task;
 };
+// The quickest way `kills` of a task-only monster can be arranged: no master, no way.
+std::pair<double, const Assignment*> on_task(const std::vector<Assignment>& masters, double kills, double kills_per_hour);
+
 struct RaidItem {
   double seconds;
   Sym activity = kNoSym;

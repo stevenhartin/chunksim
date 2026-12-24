@@ -35,6 +35,7 @@
 #include <variant>
 #include <vector>
 
+#include "costing/dps_bridge.hpp"
 #include "derive/challenges.hpp"
 #include "derive/sources.hpp"
 #include "model/build.hpp"
@@ -92,6 +93,9 @@ template <class T> constexpr bool is_record = [] {
     return all_public<T>() && std::is_aggregate_v<T> && !std::is_empty_v<T>;
   else return false;
 }();
+
+// Declared everywhere and laid out in one file: handed back and forth, never looked into.
+template <class T> constexpr bool is_opaque = std::is_same_v<std::remove_cv_t<T>, costing::dps_bridge::Fights>;
 
 template <class T> nb::object to_py(const T& value);
 template <class T> std::shared_ptr<T> from_py(nb::handle object);
@@ -167,7 +171,10 @@ template <class T> consteval bool crosses() {
   else if constexpr (is_map<U>) return crosses<typename U::key_type>() && crosses<typename U::mapped_type>();
   else if constexpr (is_a<U, std::optional> || is_a<U, std::vector> || is_a<U, std::deque> || is_set<U> || is_array<U>) return crosses<typename U::value_type>();
   else if constexpr (is_span<U>) return crosses<typename U::element_type>();
-  else if constexpr (is_a<U, std::shared_ptr>) return requires { sizeof(typename U::element_type); };
+  else if constexpr (is_a<U, std::shared_ptr>) {
+    if constexpr (is_opaque<typename U::element_type>) return true;
+    else return requires { sizeof(typename U::element_type); };
+  }
   else if constexpr (is_a<U, std::variant>) return false;
   else if constexpr (std::is_class_v<U>) return requires { sizeof(U); } && !std::is_same_v<U, std::filesystem::path>;
   else return false;
@@ -240,7 +247,12 @@ template <class T> nb::object to_py(const T& value) {
   }
   else if constexpr (is_a<U, std::shared_ptr>) {
     if (!value) return nb::none();
-    return wrap<std::remove_cv_t<typename U::element_type>>(value);
+    using E = std::remove_cv_t<typename U::element_type>;
+    if constexpr (is_opaque<E>) {
+      static const auto* cls = new nb::object(held_class(typeid(U), "Opaque", nb::none()));
+      return (*cls)(nb::cast(new Held{value, &typeid(std::shared_ptr<const E>)}, nb::rv_policy::take_ownership));
+    } else if constexpr (is_omap<E> || is_map<E> || is_a<E, std::vector>) return to_py<E>(*value);  // shared to save a copy, not to be one thing
+    else return wrap<E>(value);
   }
   else if constexpr (is_wrapper<U>()) return to_py<std::remove_cvref_t<decltype(value.[:fields<U>()[0]:])>>(value.[:fields<U>()[0]:]);
   else if constexpr (is_record<U> && crosses_all<U>()) {
@@ -273,6 +285,7 @@ template <class T> std::shared_ptr<T> from_py(nb::handle object) {
   PyObject* o = object.ptr();
   const auto refuse = [&] { throw Mismatch(std::string("cannot read ") + std::define_static_string(display_string_of(^^U)) + " from " + nb::cast<std::string>(nb::str(object.type()))); };
   if constexpr (std::is_same_v<U, Value>) return std::make_shared<U>(binding::to_value(object, arena()));
+  else if constexpr (std::is_same_v<U, Arena>) return std::shared_ptr<U>(std::shared_ptr<void>(), &arena());  // no test has one to pass
   else if constexpr (std::is_same_v<U, Dict>) {
     if (object.is_none()) return std::make_shared<U>();
     if (!PyMapping_Check(o) || PyTuple_Check(o) || PyList_Check(o) || PyUnicode_Check(o)) refuse();
@@ -373,7 +386,11 @@ template <class T> std::shared_ptr<T> from_py(nb::handle object) {
   else if constexpr (is_a<U, std::shared_ptr>) {
     using E = std::remove_cv_t<typename U::element_type>;
     if (object.is_none()) return std::make_shared<U>();
-    return std::make_shared<U>(from_py<E>(object));
+    if constexpr (is_opaque<E>) {
+      const Held* held = held_in(object);
+      if (held == nullptr || *held->type != typeid(std::shared_ptr<const E>)) refuse();
+      return std::make_shared<U>(std::static_pointer_cast<const E>(held->pointer));
+    } else return std::make_shared<U>(from_py<E>(object));
   }
   else if constexpr (is_wrapper<U>()) {
     auto out = std::make_shared<U>();
@@ -495,6 +512,8 @@ template <info F> nb::object call(nb::handle self, const nb::args& args, const n
       constexpr const char* name = std::define_static_string(identifier_of(p));
       if (at >= args.size() && kwargs.contains(name)) given[at] = nb::object(kwargs[name]), ++named;
     }
+    if constexpr (std::is_same_v<std::remove_cvref_t<typename [:type_of(p):]>, Arena>)
+      if (!given[at].is_valid()) given[at] = nb::none();
     ++at;
   }
   if (named != kwargs.size()) throw Mismatch("a keyword names no parameter");
@@ -606,12 +625,26 @@ template <class T> nb::object constructor() {
   return out;
 }
 
+// What a held one says of itself, read when asked; a record's fields are copied out instead.
+template <class T> void bind_members(nb::object cls) {
+  template for (constexpr info m : std::define_static_array(nonstatic_data_members_of(^^T, std::meta::access_context::unchecked()))) {
+    if constexpr (is_public(m) && has_identifier(m)) {
+      using F = std::remove_cvref_t<typename [:type_of(m):]>;
+      if constexpr (crosses<F>())
+        nb::setattr(cls, std::define_static_string(identifier_of(m)), helper("prop")(nb::cpp_function([](nb::handle self) {
+          return to_py<F>((*from_py<T>(self)).[:m:]);
+        })));
+    }
+  }
+}
+
 template <class T> nb::object wrapped_class() {
   static nb::object* cls = nullptr;
   if (cls == nullptr) {
     nb::object construct = nb::none();
     if constexpr (is_ours<T>()) construct = constructor<T>();
     cls = new nb::object(held_class(typeid(T), class_name<T>().c_str(), construct));
+    if constexpr (is_ours<T>()) bind_members<T>(*cls);
     bind_methods<T>(*cls);
   }
   return *cls;
@@ -661,7 +694,7 @@ template <info NS, info Stem, bool Whole> void walk(Module& into) {
         using T = typename [:m:];
         if constexpr (is_record<T>) {
           if constexpr (crosses_all<T>()) into.python.attr(name) = record_class<T>();
-        } else if constexpr (std::is_class_v<T> && std::is_copy_constructible_v<T>) into.python.attr(name) = wrapped_class<T>();
+        } else if constexpr (std::is_class_v<T> && (std::is_copy_constructible_v<T> || is_ours<T>())) into.python.attr(name) = wrapped_class<T>();
       }
     }
   }

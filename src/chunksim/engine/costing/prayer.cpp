@@ -134,28 +134,42 @@ std::vector<Offering> offerings(const ChunkInfo& info, const Derived& derived, c
   return found;
 }
 
-}  // namespace
-
-std::vector<ComputedMethod> methods(const ChunkInfo& info, const Derived& derived, const std::vector<Bone>& bones,
+struct Trained {
+  Sym bone = kNoSym;
+  std::string offering;
+  int level = 1;
+  double experience = 0, xp_per_hour = 0;
+};
+std::vector<Trained> prayer_methods(const ChunkInfo& info, const Derived& derived, const std::vector<Bone>& bones,
                                     const std::vector<Altar>& altars, const SkillLevels& levels, const Collect& collect) {
   const Offering best = offerings(info, derived, altars, levels).front();
-  std::vector<std::pair<const Bone*, ComputedMethod>> found;
+  std::vector<Trained> found;
   for (const Bone& bone : bones) {
     const auto collecting = collect(bone.name, 1.0);
     if (!collecting) continue;
     const double seconds = best.seconds + *collecting;
-    ComputedMethod made;
-    made.method = intern(str(bone.name) + " (" + best.name + ")");
-    made.xp_per_hour = seconds > 0 ? bone.experience * best.multiplier * 3600.0 / seconds : 0.0;
-    made.level = bone.level;
-    found.emplace_back(&bone, std::move(made));
+    const double experience = bone.experience * best.multiplier;
+    found.push_back({bone.name, best.name, bone.level, experience, seconds > 0 ? experience * 3600.0 / seconds : 0.0});
   }
-  std::ranges::stable_sort(found, [](const auto& a, const auto& b) {
-    if (a.second.xp_per_hour != b.second.xp_per_hour) return a.second.xp_per_hour > b.second.xp_per_hour;
-    return str(a.first->name) < str(b.first->name);
+  std::ranges::stable_sort(found, [](const Trained& a, const Trained& b) {
+    if (a.xp_per_hour != b.xp_per_hour) return a.xp_per_hour > b.xp_per_hour;
+    return str(a.bone) < str(b.bone);
   });
+  return found;
+}
+
+}  // namespace
+
+std::vector<ComputedMethod> methods(const ChunkInfo& info, const Derived& derived, const std::vector<Bone>& bones,
+                                    const std::vector<Altar>& altars, const SkillLevels& levels, const Collect& collect) {
   std::vector<ComputedMethod> out;
-  for (auto& [_, made] : found) out.push_back(std::move(made));
+  for (const Trained& found : prayer_methods(info, derived, bones, altars, levels, collect)) {
+    ComputedMethod made;
+    made.method = intern(str(found.bone) + " (" + found.offering + ")");
+    made.xp_per_hour = found.xp_per_hour;
+    made.level = found.level;
+    out.push_back(std::move(made));
+  }
   return out;
 }
 

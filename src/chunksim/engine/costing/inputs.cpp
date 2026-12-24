@@ -261,8 +261,9 @@ std::pair<Heuristics, RecipeCoverage> recipe_priced(const Reference& reference, 
   Gathered base = gathered(state, derived, reference.heuristics, blobs);
   Heuristics heuristics = std::move(base.heuristics);
   lay(heuristics.harvest_yield, farming::harvest_yields(info, valid));
-  MaterialWalk walked(set_up(reference, state, derived, heuristics, levels, reference.book.challenge_experience(valid)));
-  heuristics.monsters = walked.setup.heuristics.monsters;
+  const auto walk = material_seconds(reference, state, derived, heuristics, levels, reference.book.challenge_experience(valid));
+  MaterialWalk& walked = *walk;
+  heuristics.monsters = walked.heuristics().monsters;
   const Collect seconds = [&](Sym item, double quantity) { return walked.seconds(item, quantity); };
 
   // **The order is part of the answer**, as it is in `gathered` - and these are

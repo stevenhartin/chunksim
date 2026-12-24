@@ -76,26 +76,29 @@ std::vector<std::string_view> raw_names(const Dict& challenge, std::string_view 
   return out;
 }
 
+// Upstream's name for a node the wiki files under another.
+const Lut<const char*> kAliases{
+    {"rocks (barronite)", "Barronite rocks"},
+    {"crystals (ancient essence)", "Ancient essence crystals"},
+    {"kharidian cactus (healthy)", "Kharidian cactus"},
+    {"al-kharid warrior", "Al Kharid warrior"},
+    {"guard (h.a.m. storeroom)", "Guard (H.A.M. Storerooms)"},
+    {"underground pass", "Cage (Underground Pass, slave)"},
+    {"chest (chaos druid tower)", "Chest (blood runes)"},
+    {"ore stall", "Ore stall (Mor Ul Rek)"},
+};
+// The tasks whose own fields name nothing the wiki does.
+const Lut<const char*> kTaskNodes{{"Unlock the ~|paladin|~ door", "Door (Ardougne Castle)"}};
+// Where a challenge names its node, most telling first.
+constexpr const char* kNameFields[] = {"Output", "Objects", "NPCs", "Monsters"};
+
 JoinKeys join_keys(const Dict& challenge, const Families& families, std::string_view skill, std::string_view task) {
-  // Upstream's name for a node the wiki files under another.
-  static const Lut<const char*> aliases{
-      {"rocks (barronite)", "Barronite rocks"},
-      {"crystals (ancient essence)", "Ancient essence crystals"},
-      {"kharidian cactus (healthy)", "Kharidian cactus"},
-      {"al-kharid warrior", "Al Kharid warrior"},
-      {"guard (h.a.m. storeroom)", "Guard (H.A.M. Storerooms)"},
-      {"underground pass", "Cage (Underground Pass, slave)"},
-      {"chest (chaos druid tower)", "Chest (blood runes)"},
-      {"ore stall", "Ore stall (Mor Ul Rek)"},
-  };
-  // The tasks whose own fields name nothing the wiki does.
-  if (task == "Unlock the ~|paladin|~ door")
-    return {{"Door (Ardougne Castle)", low("Door (Ardougne Castle)")}};
+  if (const char* const* node = kTaskNodes.find(intern(task))) return {{*node, low(*node)}};
   std::vector<std::string> keys;
   const auto each = [&keys](auto&& visit) {
     for (std::size_t i = 0, held = keys.size(); i < held; ++i) visit(std::string(keys[i]));
   };
-  for (const char* field : {"Output", "Objects", "NPCs", "Monsters"})
+  for (const char* field : kNameFields)
     for (const std::string_view name : raw_names(challenge, field)) {
       if (const std::vector<Sym>* members = families.find(intern(py::strip(name))))
         for (const Sym member : *members) keys.push_back(str(member));
@@ -124,7 +127,7 @@ JoinKeys join_keys(const Dict& challenge, const Families& families, std::string_
       for (const std::string& stem : stems) keys.push_back(stem + suffix);
   }
   each([&](const std::string& key) {
-    if (const char* const* found = aliases.find(low(key))) keys.emplace_back(*found);
+    if (const char* const* found = kAliases.find(low(key))) keys.emplace_back(*found);
   });
   if (!skill.empty())
     each([&](const std::string& key) {
@@ -135,6 +138,33 @@ JoinKeys join_keys(const Dict& challenge, const Families& families, std::string_
   for (std::string& key : keys)
     if (!key.empty() && seen.insert(intern(key)).second) out.push_back({key, low(key)});
   return out;
+}
+
+// The first key `find` answers for, as `(key, answer)`.
+template <class Find>
+auto first_of(const JoinKeys& keys, Find&& find) {
+  std::pair<const JoinKey*, decltype(find(Sym{}))> out{nullptr, {}};
+  for (const JoinKey& key : keys)
+    if (const auto found = find(key.lower)) return std::pair{&key, found};
+  return out;
+}
+
+Sym loop_for(const Tables& tables, Sym skill, Sym key) {
+  const OMap<Sym>* loops = tables.skill_loops.find(skill);
+  const Sym* found = loops == nullptr ? nullptr : loops->find(key);
+  return found == nullptr ? intern("") : *found;
+}
+
+// What one action pays and which loop it is: the calculator's row under any
+// key, before the infobox's under any.
+Paid experience_for(const Tables& tables, Sym skill, const JoinKeys& keys) {
+  const OMap<Paid>* by_name = tables.experience.find(skill);
+  if (const auto listed = first_of(keys, [&](Sym key) { return by_name == nullptr ? nullptr : by_name->find(key); }); listed.first)
+    return *listed.second;
+  if (const auto* info = tables.skill_info.find(skill))
+    if (const auto found = first_of(keys, [&](Sym key) { return info->find(key); }); found.first)
+      return {found.second->second, loop_for(tables, skill, found.first->lower)};
+  return {0.0, intern("")};
 }
 
 double geometric(double start, double end, double weight) {
@@ -231,7 +261,12 @@ std::vector<int> levels_from(int opens) {
   return out;
 }
 
-const std::vector<Curve>* Tables::curve(std::string_view name) const { return curves.find(low(name)); }
+// A node listed with no series has no chart, which is not the same as having an empty one.
+const std::vector<Curve>* series_of(const OMap<std::vector<Curve>>& curves, Sym name) {
+  const std::vector<Curve>* found = curves.find(name);
+  return found == nullptr || found->empty() ? nullptr : found;
+}
+const std::vector<Curve>* Tables::curve(std::string_view name) const { return series_of(curves, low(name)); }
 const Paid* Tables::paid(std::string_view skill, std::string_view name) const {
   const OMap<Paid>* held = experience.find(intern(skill));
   return held == nullptr ? nullptr : held->find(low(name));
@@ -383,41 +418,22 @@ Node::Node(const Tables& tables, const Families& families, const SkillProfile& p
            const Dict& challenge)
     : tables_(tables), profile_(profile), task_(task), skill_(skill) {
   const JoinKeys keys = join_keys(challenge, families, str(skill), str(task));
-  // The first key `find` answers for, as `(key, answer)`.
-  const auto first = [&keys](auto&& find) {
-    std::pair<const JoinKey*, decltype(find(Sym{}))> out{nullptr, {}};
-    for (const JoinKey& key : keys)
-      if (const auto found = find(key.lower)) return std::pair{&key, found};
-    return out;
-  };
+  const auto first = [&keys](auto&& find) { return first_of(keys, find); };
   const Value* stated_level = get(challenge, "Level");
   const bool levelled = stated_level != nullptr && stated_level->is_num();
   opens_ = levelled ? static_cast<int>(stated_level->num()) : 0;
   if (!keys.empty()) first_key_ = keys.front().text;
 
-  const OMap<Paid>* by_name = tables.experience.find(skill);
-  const OMap<Sym>* loops = tables.skill_loops.find(skill);
-  const auto loop_of = [loops](Sym key) -> Sym {
-    const Sym* found = loops == nullptr ? nullptr : loops->find(key);
-    return found == nullptr ? intern("") : *found;
-  };
-  kind_ = intern("");
-  if (const auto listed = first([&](Sym key) { return by_name == nullptr ? nullptr : by_name->find(key); }); listed.first) {
-    listed_experience_ = listed.second->experience;
-    kind_ = listed.second->kind;
-  } else if (const auto* info = tables.skill_info.find(skill)) {
-    if (const auto found = first([&](Sym key) { return info->find(key); }); found.first) {
-      listed_experience_ = found.second->second;
-      kind_ = loop_of(found.first->lower);
-    }
-  }
+  const Paid listed = experience_for(tables, skill, keys);
+  listed_experience_ = listed.experience;
+  kind_ = listed.kind;
   experience_ = listed_experience_;
   if (const auto paid = first([&](Sym key) { return profile.stated_experience.find(key); }); paid.first)
     experience_ = *paid.second;
   banded_pay_ = first([&](Sym key) { return profile.stated_experience_at.find(key); }).second;
   if (const auto loop = first([&](Sym key) { return profile.loop_at.find(key); }); loop.first) kind_ = intern(*loop.second);
 
-  if (const auto curve = first([&](Sym key) { return tables.curves.find(key); }); curve.first) {
+  if (const auto curve = first([&](Sym key) { return series_of(tables.curves, key); }); curve.first) {
     curve_node_ = curve.first->text;
     curves_ = curve.second;
   }
@@ -464,7 +480,7 @@ Node::Node(const Tables& tables, const Families& families, const SkillProfile& p
     respawn_key_ = respawn.first->text;
   if (const auto why = first([&](Sym key) { return profile.refuses.find(key); }); why.first) refusal_ = *why.second;
   else if (!profile.refused_kinds.empty())
-    if (const auto by_kind = first([&](Sym key) { return profile.refused_kinds.find(loop_of(key)); }); by_kind.first)
+    if (const auto by_kind = first([&](Sym key) { return profile.refused_kinds.find(loop_for(tables, skill, key)); }); by_kind.first)
       refusal_ = *by_kind.second;
 }
 

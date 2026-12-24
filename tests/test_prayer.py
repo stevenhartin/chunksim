@@ -11,20 +11,20 @@ from __future__ import annotations
 
 from typing import Any
 
-from chunksim.costing.prayer import (
+from engine.costing.prayer import (
     CHAOS_ALTAR_CHUNK,
     CHAOS_ALTAR_OBJECT,
     offerings,
     prayer_methods,
 )
-from chunksim.derive.active_tasks import TaskClassification
-from chunksim.derive.bis import BisResult
-from chunksim.derive.challenges import ChallengeResult
-from chunksim.derive.other_tasks import OtherTasks
-from chunksim.derive.pipeline import Derived
-from chunksim.derive.sources import SourceIndex
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.prayer import Altar, Bone, parse_altars, parse_bones
+from engine.derive.active_tasks import TaskClassification
+from engine.derive.bis import BisResult
+from engine.derive.challenges import ChallengeResult
+from engine.derive.other_tasks import OtherTasks
+from engine.derive.pipeline import Derived
+from engine.derive.sources import SourceIndex
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.prayer import Altar, Bone, parse_altars, parse_bones
 
 _BONES = """
 {{Prayer info

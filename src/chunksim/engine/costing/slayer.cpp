@@ -160,6 +160,13 @@ std::optional<std::pair<Sym, double>> best_of(const std::vector<Sym>& monsters, 
 }
 
 // How long this master's measured assignments take, on average.
+// A simulated kill rate against this map's own gear, else the sheet's.
+double task_kills_per_hour(const std::vector<Sym>& monsters, const Heuristics& heuristics, const SourceTable& reachable,
+                           double scraped) {
+  const auto modelled = best_of(monsters, heuristics, reachable);
+  return modelled ? modelled->second : scraped;
+}
+
 double typical_hours(const std::vector<TaskRate>& priced) {
   const double held = weight_of(priced);
   if (held <= 0) return 1.0;
@@ -253,6 +260,19 @@ double superior_table_chance(Sym task, const ChunkInfo& info, const Heuristics& 
         best = std::max(best, superior.spawn_rate * rate);
   }
   return best;
+}
+
+// The challenge each master's assignments are received in, joined on upstream's own `NPCs`.
+OMap<const Challenge*> master_tasks(const ChunkInfo& info) {
+  OMap<const Challenge*> by_master;
+  if (const Category* category = info.category(intern(kSkill)))
+    for (const ChalId id : category->members) {
+      const Challenge& challenge = info.at(id);
+      if (!challenge.defined || !str(challenge.name).starts_with(kMasterPrefix)) continue;
+      for (const Sym npc : names_in(challenge, "NPCs"))
+        if (!by_master.contains(npc)) by_master[npc] = &challenge;
+    }
+  return by_master;
 }
 
 }  // namespace
@@ -367,8 +387,8 @@ std::vector<MasterRate> master_rates(const ChunkInfo& info, const Heuristics& he
         unknown.push_back({task, share, rate == nullptr ? 0.0 : rate->count()});
         continue;
       }
-      const auto modelled = best_of(monsters, heuristics, in.reachable_monsters);
-      priced.push_back({task, share, rate->count(), rate->xp_per_kill, modelled ? modelled->second : rate->kills_per_hour});
+      priced.push_back({task, share, rate->count(), rate->xp_per_kill,
+                        task_kills_per_hour(monsters, heuristics, in.reachable_monsters, rate->kills_per_hour)});
     }
     w.total = py::sum(all);
     fill_defaulted(unknown, priced);
@@ -407,14 +427,7 @@ OMap<double> superior_table_items(const ChunkInfo& info) {
 }
 
 Methods methods(const std::vector<MasterRate>& rates, const ChunkInfo& info, const Nested& valid) {
-  OMap<const Challenge*> by_master;
-  if (const Category* category = info.category(intern(kSkill)))
-    for (const ChalId id : category->members) {
-      const Challenge& challenge = info.at(id);
-      if (!challenge.defined || !str(challenge.name).starts_with(kMasterPrefix)) continue;
-      for (const Sym npc : names_in(challenge, "NPCs"))
-        if (!by_master.contains(npc)) by_master[npc] = &challenge;
-    }
+  const OMap<const Challenge*> by_master = master_tasks(info);
   Offers out;
   for (const MasterRate& rate : rates) {
     const Challenge* const* task = by_master.find(rate.master);

@@ -307,11 +307,12 @@ std::optional<std::pair<int, double>> skill_info(std::string_view text, std::str
 // would have to guess which of a page's charts is about the skill being asked -
 // which the label says only sometimes, and which "first" says correctly 29
 // times out of 31.
+const std::map<std::string, std::string> kChartLabels = {
+    {"H.A.M. Member", "H.A.M Member pickpocket chance"}, {"Menaphite Thug", "Menaphite Thug pickpocket chance"}};
 Chart chart_for(const std::string& title, std::string_view text) {
-  static const std::map<std::string, std::string> labels = {{"H.A.M. Member", "H.A.M Member pickpocket chance"}, {"Menaphite Thug", "Menaphite Thug pickpocket chance"}};
   auto charts = parse_labelled_success_charts(text);
   if (charts.empty()) return {};
-  if (const auto wanted = labels.find(title); wanted != labels.end())
+  if (const auto wanted = kChartLabels.find(title); wanted != kChartLabels.end())
     for (auto& [label, curves] : charts)
       if (label == wanted->second) return curves;
   return charts[0].second;

@@ -217,7 +217,7 @@ void add_tithe(const ChunkInfo& info, const std::vector<SkillRow>& bands, Traini
     double rate = 0;
     for (const auto& [opens, paid] : steps)
       if (opens <= level->i) rate = paid;
-    if (rate != 0) rated[intern(task)][intern("Farming")] = rate_of(rate, "wiki:tithe", "computed");
+    if (rate != 0) rated[intern(task)][intern("Farming")] = rate_of(rate, costing::kTitheSource, "computed");
   }
 }
 
@@ -265,8 +265,11 @@ void shortcut_keys(const std::string& object, std::vector<std::string>& out) {
   std::ranges::move(keys, std::back_inserter(out));
 }
 
+// One shortcut attempt; see `costing/shortcuts.cpp`.
+constexpr double kShortcutTicks = 8.0;
+constexpr double kAttemptSeconds = kShortcutTicks * 0.6;
+
 double shortcut_rate(const ShortcutInfo& info) {
-  constexpr double kAttemptSeconds = 8.0 * 0.6;  // see `costing/shortcuts.cpp`
   double paid = info.experience;
   if (info.low && info.high) {
     const double chance = costing::gathering::success_chance(info.level, *info.low, *info.high);

@@ -4,18 +4,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from chunksim.model.experience import xp_for_level
+from engine.model.experience import xp_for_level
 
 import pathlib
+import re
 
 import pytest
 
-from chunksim.derive.active_tasks import SkillClassification, TaskClassification
-from chunksim.derive.bis import BisResult
-from chunksim.derive.challenges import ChallengeResult
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.model.summary import _mapping
-from chunksim.costing.estimate import (
+from engine.derive.active_tasks import SkillClassification, TaskClassification
+from engine.derive.bis import BisResult
+from engine.derive.challenges import ChallengeResult
+from engine.model.chunkinfo import ChunkInfo
+from engine.model.summary import _mapping
+from engine.costing.estimate import (
     DEFAULT_ACTION_SECONDS,
     DRILLABLE_ROUTES,
     SHOP_RESTOCK_CUTOFF_SECONDS,
@@ -27,18 +28,18 @@ from chunksim.costing.estimate import (
     material_seconds,
     priced_candidate,
 )
-from chunksim.costing import recipe_rates
-from chunksim.costing.training import training_options
-from chunksim.costing.levels import (
+from engine.costing import recipe_rates
+from engine.costing.training import training_options
+from engine.costing.levels import (
     TaskGate,
     goal_levels,
     infer_levels,
     reachable_providers,
     task_gated_monsters,
 )
-from chunksim.remote.stores import ShopPrice
-from chunksim.remote.combat import MonsterStats
-from chunksim.costing.heuristics import (
+from engine.remote.stores import ShopPrice
+from engine.remote.combat import MonsterStats
+from engine.costing.heuristics import (
     DEFAULT_XP_PER_HOUR,
     Heuristics,
     QuestRate,
@@ -46,13 +47,14 @@ from chunksim.costing.heuristics import (
     SlayerTask,
     Superior,
 )
-from chunksim.derive.other_tasks import CategoryTasks, OtherTasks, TaskGroup
-from chunksim.derive.pipeline import Derived, MapState
-from chunksim.derive.search import build_world_index
-from chunksim.costing.combat_xp import COMBAT_SKILLS
-from chunksim.costing.inputs import load_heuristics
-from chunksim.model.experience import xp_between
-from chunksim.derive.sources import SourceIndex
+from engine.derive.other_tasks import CategoryTasks, OtherTasks, TaskGroup
+from engine.derive.pipeline import Derived, MapState
+from engine.derive.search import build_world_index
+from engine.costing.as_dict import as_dict
+from engine.costing.combat_xp import COMBAT_SKILLS
+from engine.costing.inputs import load_heuristics
+from engine.model.experience import xp_between
+from engine.derive.sources import SourceIndex
 
 
 def _state(info: ChunkInfo, **overrides: Any) -> MapState:
@@ -110,7 +112,7 @@ def _walk_for(info: ChunkInfo, heuristics: Heuristics | None = None) -> Any:
     the one exception - see `test_a_spawn_in_a_chunk_this_map_never_opened_is_refused`,
     which passes its own `unlocked_chunks`/`reachable_sections` to exercise it.
     """
-    from chunksim.costing.estimate import _Walk
+    from engine.costing.estimate import _Walk
 
     world = build_world_index(info)
     return _Walk(
@@ -137,7 +139,7 @@ def _walk_with_chunks(
     """A `_Walk` with a *specific* unlocked-chunk/reachable-section set, for
     exercising `_location_reachable`/`_shop_reachable` rather than bypassing
     them."""
-    from chunksim.costing.estimate import _Walk
+    from engine.costing.estimate import _Walk
 
     world = build_world_index(info)
     return _Walk(
@@ -149,6 +151,14 @@ def _walk_with_chunks(
         unlocked_chunks=unlocked_chunks,
         reachable_sections=reachable_sections or {},
     )
+
+
+def _definition(module: Any, name: str) -> str:
+    """How the engine spells one function, signature and body."""
+    source = pathlib.Path(module.__file__).read_text()
+    found = re.search(rf"^( *)[^\n/=]*\b{name}\([^;{{]*\{{\n.*?^\1\}}", source, re.M | re.S)
+    assert found is not None, f"{name} is not defined in {module.__file__}"
+    return found.group(0)
 
 
 def _run(info: ChunkInfo, derived: Derived, heuristics: Heuristics, **kwargs: Any) -> Any:
@@ -232,34 +242,28 @@ def test_a_raid_named_provider_prices_by_its_run_not_default_kph() -> None:
     recognises a `RUN_ONLY_PLACES` member and substitutes the run's own
     published duration (1200s, 3/hr) instead; `_provider_knob` points the
     correction at `runs/<place>`, not `monsters/<place>`, to match."""
-    from chunksim.costing.estimate import _provider_kills_per_hour, _provider_knob
+    from engine.costing.item_walk import _provider_kills_per_hour, _provider_knob
 
     walk = _walk_for(ChunkInfo({}))
 
-    rate = _provider_kills_per_hour(walk, "Theatre of Blood")
-
-    assert rate.value == pytest.approx(3.0)
-    assert rate.source == "runs:Theatre of Blood"
-    assert _provider_knob("Theatre of Blood") == "runs/Theatre of Blood"
+    assert _provider_kills_per_hour(walk.inputs, "Theatre of Blood") == pytest.approx(3.0)
+    assert _provider_knob(walk.inputs, "Theatre of Blood") == "runs/Theatre of Blood"
     # An ordinary monster is untouched - this only substitutes for a place.
-    assert _provider_knob("Goblin") == "monsters/Goblin"
-    goblin_rate = _provider_kills_per_hour(walk, "Goblin")
-    assert goblin_rate.value == pytest.approx(150.0)
-    assert goblin_rate.source == "default:regular"
+    assert _provider_knob(walk.inputs, "Goblin") == "monsters/Goblin"
+    assert _provider_kills_per_hour(walk.inputs, "Goblin") == pytest.approx(150.0)
+    assert walk.heuristics.kills_per_hour("Goblin").source == "default:regular"
 
 
 def test_a_hand_override_still_beats_the_run_duration() -> None:
     """A `monsters/<place>` correction is still the top of the stack - this
     only substitutes for the *absence* of one, never overrides a real
     number somebody set."""
-    from chunksim.costing.estimate import _provider_kills_per_hour
+    from engine.costing.item_walk import _provider_kills_per_hour
 
     walk = _walk_for(ChunkInfo({}), Heuristics(monsters={"Theatre of Blood": Rate(5.0, "hand", "exact")}))
 
-    rate = _provider_kills_per_hour(walk, "Theatre of Blood")
-
-    assert rate.value == pytest.approx(5.0)
-    assert rate.source == "hand"
+    assert _provider_kills_per_hour(walk.inputs, "Theatre of Blood") == pytest.approx(5.0)
+    assert walk.heuristics.kills_per_hour("Theatre of Blood").source == "hand"
 
 
 def test_a_monster_only_reachable_inside_a_raid_is_not_priced_as_a_kill() -> None:
@@ -1814,9 +1818,7 @@ def test_a_task_wanting_a_kill_rather_than_an_item_is_priced_as_one_kill() -> No
 
 
 
-def test_every_kill_rate_lookup_is_gated_on_the_providers_set(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_every_kill_rate_lookup_is_gated_on_the_providers_set() -> None:
     """**The property that makes restricting the DPS pricing safe.**
 
     `dps_bridge.enrich` prices only `reachable_providers(derived)` rather than
@@ -1867,20 +1869,22 @@ def test_every_kill_rate_lookup_is_gated_on_the_providers_set(
             }
         ),
     )
-    asked: list[str] = []
-    original = Heuristics.kills_per_hour
 
-    def spy(self: Heuristics, monster: str) -> Rate:
-        asked.append(monster)
-        return original(self, monster)
+    def priced(**rates: float) -> Any:
+        monsters = {name.replace("_", " "): Rate(rate) for name, rate in rates.items()}
+        return _run(info, derived, Heuristics(monsters=monsters))
 
-    monkeypatch.setattr(Heuristics, "kills_per_hour", spy)
+    # A rate that was read moves the answer it was read for, so each monster's
+    # is moved in turn and the answer says which of them were asked about.
+    base = priced(General_Graardor=27.0)
+    asked = {
+        "General Graardor": priced(General_Graardor=54.0) != base,
+        "Corporeal Beast": priced(General_Graardor=27.0, Corporeal_Beast=9.0) != base,
+    }
 
-    _run(info, derived, Heuristics(monsters={"General Graardor": Rate(27.0)}))
-
-    assert asked, "nothing was priced at all, so this would prove nothing"
-    assert not set(asked) - reachable_providers(derived)
-    assert "Corporeal Beast" not in asked
+    assert asked["General Graardor"], "nothing was priced at all, so this would prove nothing"
+    assert not {name for name, read in asked.items() if read} - set(reachable_providers(derived))
+    assert not asked["Corporeal Beast"]
 
 
 def test_the_providers_set_is_the_three_source_branches() -> None:
@@ -2538,11 +2542,6 @@ def test_an_or_equivalent_item_is_priced_by_its_cheapest_member() -> None:
         }
     )
     walk = _walk_for(info)
-    object.__setattr__(
-        walk,
-        "item_families",
-        {"Air rune[+]": ["Air rune", "Dust rune", "Mist rune"]},
-    )
 
     family = _item_hours(walk, "Air rune[+]", quantity=6.0)
     dust = _item_hours(walk, "Dust rune", quantity=6.0)
@@ -2556,7 +2555,6 @@ def test_a_family_whose_members_are_all_unreachable_stays_unpriced() -> None:
     """Refused, not guessed - the same rule every other route follows."""
     info = ChunkInfo({"codeItems": {"itemsPlus": {"Nothing[+]": ["Nowhere"]}}, "chunks": {}})
     walk = _walk_for(info)
-    object.__setattr__(walk, "item_families", {"Nothing[+]": ["Nowhere"]})
 
     assert _item_hours(walk, "Nothing[+]") is None
 
@@ -2578,11 +2576,8 @@ class TestItemRoutes:
             }
         )
         walk = _walk_for(info)
-        object.__setattr__(
-            walk, "item_families", {"Air rune[+]": ["Air rune", "Dust rune", "Mist rune"]}
-        )
 
-        routes = item_routes(walk, "Air rune[+]", quantity=6.0)
+        routes = item_routes(walk, "Air rune[+]")
 
         assert [r.route for r in routes] == ["family", "family"]
         # Six dust runes a hop beats one air rune a hop - see the sibling
@@ -2647,7 +2642,7 @@ class TestItemRoutes:
         before. Only the real route may appear once one exists."""
         import dataclasses
 
-        from chunksim.remote.recipes import Recipe
+        from engine.remote.recipes import Recipe
 
         info = ChunkInfo(
             {
@@ -2675,7 +2670,7 @@ class TestItemRoutes:
     def test_a_recipe_still_prices_when_nothing_else_does(self) -> None:
         import dataclasses
 
-        from chunksim.remote.recipes import Recipe
+        from engine.remote.recipes import Recipe
 
         info = ChunkInfo({"chunks": {}, "challenges": {}})
         walk = _walk_for(info)
@@ -2757,7 +2752,7 @@ class TestPricedCandidate:
     def test_a_recipe_route_keeps_its_own_materials(self) -> None:
         import dataclasses
 
-        from chunksim.remote.recipes import Material, Recipe
+        from engine.remote.recipes import Material, Recipe
 
         info = ChunkInfo({"chunks": {"1": {"Spawn": {"Bar": 1}}}, "challenges": {}})
         walk = _walk_for(info)
@@ -3004,7 +2999,7 @@ def test_a_slayer_climb_pays_for_the_combat_climbs_beside_it(
 
 def _farming_plan() -> Any:
     """A one-crop schedule, shaped only to have a rate and a calendar."""
-    from chunksim.costing.farming import FarmingPlan, FarmingRun
+    from engine.costing.farming import Plan as FarmingPlan, Run as FarmingRun
 
     return FarmingPlan(
         runs=(
@@ -3023,7 +3018,7 @@ def test_the_farm_schedule_is_one_method_rather_than_the_whole_answer() -> None:
     With no minigame available nothing changes: the schedule wins every band
     and the calendar is charged for the whole climb, exactly as before.
     """
-    from chunksim.costing.estimate import _farming_bands
+    from engine.costing.estimate import _farming_bands
 
     plan = _farming_plan()
     bands, days = _farming_bands(plan, (), 0, 99)
@@ -3043,9 +3038,9 @@ def test_tithe_farm_is_preferred_above_its_level_though_it_is_slower() -> None:
     a player does. Measured on `verf-sim/run-001`: 64.0h over 145 calendar
     days becomes 138.0h over 12.2, buying 133 days for 74 hours.
     """
-    from chunksim.costing.estimate import _farming_bands
-    from chunksim.costing.heuristics import TITHE_SOURCE
-    from chunksim.costing.training import TrainingOption
+    from engine.costing.estimate import _farming_bands
+    from engine.costing.heuristics import TITHE_SOURCE
+    from engine.costing.training import TrainingOption
 
     plan = _farming_plan()
     tithe = TrainingOption(
@@ -3084,10 +3079,10 @@ def test_an_unrated_skill_is_rechecked_rather_than_refused_on_sight() -> None:
     floor is honest and an improving scrape fixes it; without the recheck, a
     skill stays refused after its numbers arrive.
     """
-    from chunksim.costing.estimate import UNRATED_SKILLS
-    from chunksim.costing.training import TrainingOption, training_bands
+    from engine.costing.estimate import UNRATED_SKILL
+    from engine.costing.training import TrainingOption, training_bands
 
-    assert "Sailing" in UNRATED_SKILLS
+    assert UNRATED_SKILL == "Sailing"
 
     # With a rate joined, the skill is priced by the ordinary walk rather than
     # held back - no edit to the set required.
@@ -3269,7 +3264,7 @@ def test_a_priced_item_records_the_knobs_its_number_came_off() -> None:
     result = _run(info, derived, heuristics)
 
     assert result.items[0].knobs == ("monsters/General Graardor",)
-    assert result.items[0].as_dict()["knobs"] == ["monsters/General Graardor"]
+    assert as_dict(result)["items"][0]["knobs"] == ["monsters/General Graardor"]
 
 
 def test_a_route_with_no_heuristic_behind_it_claims_none() -> None:
@@ -3312,21 +3307,11 @@ def test_every_knob_a_real_estimate_emits_names_a_real_override_branch(
     fixture reaches one at a time and would have missed all three. All three
     buckets that record knobs are swept, not just the items.
     """
-    from chunksim.costing.heuristics import CONFIG_BRANCHES
-    from chunksim.costing.inputs import estimate_answer
-    from chunksim.store.cache import data_root
-    from chunksim.store.cache import file_digest
-    from chunksim.store.derived_cache import Digests
-    from chunksim.store import cache as cache_module
+    from chunksim.gui.knobs import CONFIG_BRANCHES
+    from engine.costing.inputs import estimate_answer
 
-    state, unlocked = real_state
-    digests = Digests(
-        chunkinfo=file_digest(cache_module.chunkinfo_source(None, data_root())),
-        tasks_map=file_digest(
-            cache_module.blob_path(cache_module.TASKS_MAP_BLOB_NAME, data_root())
-        ),
-    )
-    answer = estimate_answer(state, unlocked, real_derived, digests)
+    state, _ = real_state
+    answer = estimate_answer(state, real_derived)
 
     priced: list[tuple[str, ...]] = [
         row.knobs
@@ -3371,7 +3356,7 @@ def test_a_quest_names_the_only_number_anyone_can_argue_with() -> None:
 
     (quest,) = result.tasks
     assert quest.knobs == ("quests/Cook's Assistant",)
-    assert quest.as_dict()["knobs"] == ["quests/Cook's Assistant"]
+    assert as_dict(result)["tasks"][0]["knobs"] == ["quests/Cook's Assistant"]
 
 
 def test_a_quest_whose_name_holds_a_separator_still_addresses_itself() -> None:
@@ -3406,8 +3391,8 @@ def test_a_band_carries_the_knob_its_producer_chose() -> None:
     """**Collected, not inferred.** Working the path out from what a band
     carries was wrong four separate ways - see `_skill_knobs` - and each was
     silent: the path was accepted, written, and moved no number."""
-    from chunksim.costing.estimate import _skill_knobs
-    from chunksim.costing.training import TrainingBand
+    from engine.costing.estimate import _skill_knobs
+    from engine.costing.training import TrainingBand
 
     def band(method: str, match: str, knob: str) -> TrainingBand:
         return TrainingBand(
@@ -3435,7 +3420,7 @@ def test_a_band_carries_the_knob_its_producer_chose() -> None:
 def test_a_training_knob_names_the_challenge_not_its_display_name() -> None:
     """`TrainingOption.method` is `activity_name(...)`, which is not a key
     anywhere - so a path built from it addresses nothing."""
-    from chunksim.costing.training import training_options
+    from engine.costing.training import training_options
 
     info = ChunkInfo(
         {
@@ -3519,7 +3504,7 @@ def test_a_consumed_secondary_beside_monsters_is_priced_off_it() -> None:
     (Bryophyta here) plus one default action, rather than falling to
     `DEFAULT_KPH["regular"]` for something that is not a walk-up monster.
     """
-    from chunksim.costing.estimate import _Walk
+    from engine.costing.estimate import _Walk
 
     info = ChunkInfo(
         {
@@ -3630,13 +3615,11 @@ def test_a_potion_dose_is_priced_off_another_dose() -> None:
 
     A dose is a dose, so `N` of them cost `N/M` of an `M`-dose potion.
     """
-    from chunksim.costing.estimate import _DOSE
+    from engine.costing.estimate import _DOSE
 
-    found = _DOSE.match("Attack potion(2)")
-    assert found is not None
-    assert (found.group("name"), found.group("dose")) == ("Attack potion", "2")
-    assert _DOSE.match("Attack potion") is None
-    assert _DOSE.match("Bucket of sand") is None
+    assert _DOSE("Attack potion(2)") == ("Attack potion", 2)
+    assert _DOSE("Attack potion") is None
+    assert _DOSE("Bucket of sand") is None
 
 
 def test_the_walk_carries_no_depth_budget() -> None:
@@ -3647,17 +3630,15 @@ def test_the_walk_carries_no_depth_budget() -> None:
     the game. Cycles are the visited set's job: a path that closes on itself
     is discarded, and the item still prices through any acyclic chain that
     reaches it."""
-    import inspect
+    from engine.costing import item_walk as module
 
-    from chunksim.costing import estimate as module
-    from chunksim.costing.estimate import _best_route, _dose_hours, _item_hours
-
-    assert not hasattr(module, "_MAX_DEPTH")
-    for walker in (_item_hours, _best_route, _dose_hours):
-        assert "depth" not in inspect.signature(walker).parameters
+    assert not hasattr(module, "MAX_DEPTH")
+    for walker in ("item_hours", "best_route", "dose_hours"):
+        parameters = _definition(module, walker).partition("{")[0]
+        assert "depth" not in parameters
         # And no visited set either: cycles are the fixpoint table's job, so
         # a `seen` parameter reappearing would mean the path search is back.
-        assert "seen" not in inspect.signature(walker).parameters
+        assert "seen" not in parameters
 
 
 def test_a_recipe_is_the_last_resort_route() -> None:
@@ -3672,16 +3653,14 @@ def test_a_recipe_is_the_last_resort_route() -> None:
     Tried only when every other route has failed, so nothing that already
     prices can change.
     """
-    import inspect
+    from engine.costing import item_walk
 
-    from chunksim.costing.estimate import _best_route, _recipe_hours
-
-    # `_best_route` is `_item_hours` past its guard and subtree memo - the
+    # `best_route` is `item_hours` past its guard and subtree memo - the
     # route ordering lives there now.
-    source = inspect.getsource(_best_route)
-    assert "if best is None:" in source, "the recipe route must be a last resort"
-    assert source.index("_route_hours") < source.index("_recipe_hours")
-    assert "output_quantity" in inspect.getsource(_recipe_hours), "one chisel makes four"
+    source = _definition(item_walk, "best_route")
+    assert "if (best == nullptr) best = recipe_hours(" in source, "the recipe route must be a last resort"
+    assert source.index("leaf_route(") < source.index("task_hours(") < source.index("recipe_hours(")
+    assert "output_quantity" in _definition(item_walk, "recipe_hours"), "one chisel makes four"
 
 
 def test_a_stated_duration_reaches_the_walk_before_the_default_does() -> None:
@@ -3694,21 +3673,20 @@ def test_a_stated_duration_reaches_the_walk_before_the_default_does() -> None:
     default charged 0.6s a fragment. Blood runes on the second cache went
     25,802/hr to 31,316 and soul runes 32,035 to 38,880."""
     import dataclasses
-    import inspect
 
-    from chunksim.costing import chisel
-    from chunksim.costing.estimate import _recipe_hours, _setup
+    from engine.costing import chisel
+    from engine.costing import estimate as module
 
-    source = inspect.getsource(_setup)
-    assert "recipe_rates.stated_ticks" in source, "one merge, not three copies"
-    assert source.index("stated_ticks") < source.index("by_output[key]"), (
+    source = _definition(module, "by_output")
+    assert "book.stated_ticks()" in source, "one merge, not three copies"
+    assert source.index("stated_ticks") < source.index("(*out)[key]"), (
         "the durations must be applied before the corpus is flattened"
     )
 
     # And the walk spends the zero rather than reading it as a missing figure,
     # which is the whole difference between a stated duration and an unknown.
-    from chunksim.costing.estimate import DEFAULT_ACTION_SECONDS
-    from chunksim.remote.recipes import Recipe
+    from engine.costing.estimate import DEFAULT_ACTION_SECONDS
+    from engine.remote.recipes import Recipe
 
     def _priced(ticks: float | None) -> Any:
         recipe = Recipe(
@@ -3719,7 +3697,7 @@ def test_a_stated_duration_reaches_the_walk_before_the_default_does() -> None:
             _walk_for(ChunkInfo({"chunks": {}, "sections": {}, "challenges": {}})),
             recipes={"thing": (recipe,)},
         )
-        return _recipe_hours(walk, "Thing", 4.0, amortise=False)
+        return _item_hours(walk, "Thing", 4.0, amortise=False)
 
     free, unknown = _priced(float(chisel.CHISEL_TICKS)), _priced(None)
     assert free is not None and free.hours == 0.0
@@ -3843,8 +3821,8 @@ class TestTheFixpointWalk:
         walk = _walk_for(self._chain_info())
 
         assert _item_hours(walk, "Deep 0") is not None
-        assert not walk.fixpoint.reads, "an acyclic chain reads no beliefs"
-        assert ("Deep 0", 1.0, False, False) in walk.fixpoint.settled
+        assert not walk.memo.reads, "an acyclic chain reads no beliefs"
+        assert ("Deep 0", 1.0, False, False) in walk.settled
 
     def test_settled_answers_are_shared_across_questions(self) -> None:
         """The table is the memo: the second question reads what the first
@@ -3852,26 +3830,22 @@ class TestTheFixpointWalk:
         walk = _walk_for(self._chain_info())
         _item_hours(walk, "Deep 0")
 
-        before = dict(walk.fixpoint.settled)
+        before = dict(walk.settled)
         again = _item_hours(walk, "Deep 3")
 
         assert again == before[("Deep 3", 1.0, False, False)]
 
     def test_replacing_walk_fields_that_move_answers_resets_the_caches(self) -> None:
-        """`dataclasses.replace` shares field references, so the two sites
-        that swap `recipes`/`made_experience` must hand the new walk a fresh
-        fixpoint - settled answers embed experience credits and corpus
-        routing."""
-        import inspect
+        """The walks `set_up` makes share one memo, so what moves an answer
+        has to come before the first of them or start a fresh one - settled
+        answers embed experience credits and corpus routing."""
+        from engine.costing import estimate as module
 
-        from chunksim.costing import estimate as module
-
-        source = inspect.getsource(module)
-        for site in ("recipes=by_output", "made_experience=made_experience"):
-            at = source.index(site)
-            window = source[at : at + 200]
-            assert "fixpoint=_Fixpoint()" in window, site
-            assert "leaf_routes={}" in window, site
+        source = _definition(module, "set_up")
+        first = source.index("make_memo()")
+        assert source.index("w.recipes = ") < first
+        assert source.index("w.made_experience = ") < first
+        assert "if (!w.made_experience.empty()) memo = make_memo();" in source[first + 1 :]
 
 
 class TestTheTraceFlag:
@@ -3959,12 +3933,11 @@ class TestTheTraceFlag:
 class TestKillFactsMatchKillHours:
     """**Two expressions of one arithmetic, pinned against each other.**
 
-    The leaf scan prices kill routes off hoisted `_KillFact`s - gates, drop
-    rates and master waits resolved once per item - while `_kill_hours` stays
-    as the live path for superiors and any direct caller. If the two ever
-    disagree, a tie against a live route resolves differently and the winner
-    changes silently, which is exactly the class of bug an exact optimisation
-    must not have.
+    The leaf scan picks a winner off `fact_hours` and only then writes the
+    answer out, working the hours again as it does. If the two ever disagree,
+    a tie against a live route resolves differently and the winner changes
+    silently, which is exactly the class of bug an exact optimisation must
+    not have.
     """
 
     def _info(self) -> ChunkInfo:
@@ -3977,7 +3950,7 @@ class TestKillFactsMatchKillHours:
         )
 
     def test_an_ungated_kill_agrees_to_the_float(self) -> None:
-        from chunksim.costing.estimate import _fact_hours, _fact_priced, _kill_facts, _kill_hours
+        from engine.costing.item_walk import KillFact, _fact_hours
 
         walk = _walk_for(
             self._info(), Heuristics(monsters={"Goblin": Rate(60.0, "mmg:x", "exact")})
@@ -3985,27 +3958,21 @@ class TestKillFactsMatchKillHours:
         walk = __import__("dataclasses").replace(walk, available=frozenset({"Goblin"}))
 
         for quantity in (1.0, 3.0, 40.0):
-            live = _kill_hours(walk, "Goblin", "Goblin mail", quantity)
-            facts, _ = _kill_facts(
-                walk, "Goblin mail", walk.world.item_sources.get("Goblin mail", ())
-            )
-            assert live is not None and len(facts) == 1
-            hours, _, _key = _fact_hours(facts[0], quantity)
+            live = _item_hours(walk, "Goblin mail", quantity)
+            assert live is not None and len(item_routes(walk, "Goblin mail")) == 1
+            chance, per_kill = walk.engine.drop_rates("Goblin", "Goblin mail")
+            fact = KillFact(0, "Goblin", chance, per_kill, 60.0, None)
+            hours, _ = _fact_hours(fact, quantity, False)
             assert hours == live.hours, "not approx - the tie-break needs the bits"
-            assert _fact_priced(facts[0], quantity, "") == live
 
     def test_a_source_that_cannot_price_is_dropped_once(self) -> None:
-        """Unreachable monsters produce no fact, matching `_kill_hours`'
-        `None` - and none of the per-quantity work it used to pay."""
-        from chunksim.costing.estimate import _kill_facts, _kill_hours
+        """Unreachable monsters produce no fact, and so no route and no answer
+        - and none of the per-quantity work it used to pay."""
 
         walk = _walk_for(self._info())  # nothing in `available`
 
-        assert _kill_hours(walk, "Goblin", "Goblin mail") is None
-        facts, live = _kill_facts(
-            walk, "Goblin mail", walk.world.item_sources.get("Goblin mail", ())
-        )
-        assert facts == () and live == ()
+        assert _item_hours(walk, "Goblin mail") is None
+        assert item_routes(walk, "Goblin mail") == ()
 
 
 class TestMaterialAliases:
@@ -4093,14 +4060,14 @@ class TestAnItemPackIsAHundred:
     """
 
     def test_a_pack_yields_a_hundred(self) -> None:
-        from chunksim.costing.estimate import PACK_UNITS, _pack_units
+        from engine.costing.estimate import PACK_UNITS, _pack_units
 
         challenge = {"Items": ["Amylase pack*"], "Output": "Amylase crystal"}
 
         assert _pack_units(challenge) == PACK_UNITS == 100.0
 
     def test_an_ordinary_challenge_yields_one(self) -> None:
-        from chunksim.costing.estimate import _pack_units
+        from engine.costing.estimate import _pack_units
 
         challenge = {"Items": ["Iron ore*", "Coal*"], "Output": "Steel bar"}
 
@@ -4110,7 +4077,7 @@ class TestAnItemPackIsAHundred:
         """Six `Open a ... pack*` challenges name a table instead - `Herb pack
         loot`, `Seed pack loot`. Those are rolls, and dividing one by a hundred
         would claim an open hands over a hundred of whatever came out."""
-        from chunksim.costing.estimate import _pack_units
+        from engine.costing.estimate import _pack_units
 
         challenge = {"Items": ["Herb pack*"], "Output": "Herb pack loot"}
 
@@ -4122,7 +4089,7 @@ class TestAnItemPackIsAHundred:
         sells a stack under one name; reusing it here would say a pack costs a
         tenth of a mark, where the truth is that it costs ten and holds a
         hundred."""
-        from chunksim.costing.estimate import _pack_units
+        from engine.costing.estimate import _pack_units
 
         assert _pack_units({"Items": ["Bucket pack*"], "Output": "Bucket"}) == 100.0
         assert _pack_units({"Items": [], "Output": "Amylase pack"}) == 1.0
@@ -4138,7 +4105,7 @@ def test_every_item_pack_upstream_carries_is_the_same_shape(
     23 when this was written. Six more name a loot table instead and are the
     reason `_pack_units` looks at the `Output`.
     """
-    from chunksim.costing.estimate import _pack_units
+    from engine.costing.estimate import _pack_units
 
     units: list[str] = []
     loot: list[str] = []
@@ -4173,13 +4140,13 @@ class TestAGatedKillIsPricedAsOne:
     """
 
     def test_all_three_routes_go_through_one_function(self) -> None:
-        """`_task_hours` is the single answer, so the drop, superior and
+        """`on_task` is the single answer, so the drop, superior and
         kill-goal routes cannot disagree about what being assigned costs."""
-        import chunksim.costing.estimate as module
+        from engine.costing import estimate, item_walk
 
-        source = pathlib.Path(module.__file__).read_text()
         # The kill-goal branch, the drop branch and the superior branch.
-        assert source.count("_task_hours(walk,") >= 3
+        source = "".join(pathlib.Path(module.__file__).read_text() for module in (estimate, item_walk))
+        assert source.count(" on_task(*") >= 3
 
     def test_the_gate_carries_its_place(self) -> None:
         """Without it the join to a location-keyed master is a prefix match,
@@ -4193,7 +4160,7 @@ class TestAGatedKillIsPricedAsOne:
 def test_the_pooled_herb_scan_matches_asking_one_herb_at_a_time(
     real_state: tuple[Any, dict[str, bool]], real_derived: Any, real_export: ChunkInfo
 ) -> None:
-    """**`_pooled_yields` is `_drop_rates`' second component, in one scan**, and
+    """**`pooled_yield` is `drop_rates`' second component, in one scan**, and
     the two must not drift apart.
 
     It exists because the herb pool asked every (provider, herb) pair
@@ -4202,24 +4169,26 @@ def test_the_pooled_herb_scan_matches_asking_one_herb_at_a_time(
     provider reads as a slower Herblore, never as an error. So this asserts
     them equal over the real export, for every provider, rather than sampling.
     """
-    from chunksim.costing import herbs
-    from chunksim.costing.estimate import _drop_rates, _pooled_yields, material_walk
-    from chunksim.derive.search import build_world_index
+    from engine.costing import herbs
+    from engine.costing.item_walk import ItemWalk, make_memo
+    from engine.derive.search import build_world_index
 
     state, _ = real_state
     heuristics, _scraped = load_heuristics(state.chunk_info)
-    walk = material_walk(
+    walked = material_seconds(
         state, real_derived, build_world_index(real_export), heuristics
     )
+    walk = ItemWalk(walked.inputs, make_memo())
     grimy = herbs.herb_items(real_derived.source_index.items)
     assert grimy, "the real map reaches no herbs; this asserts nothing"
-    wanted = frozenset(grimy)
 
     checked = 0
-    for provider in walk.available:
-        pooled = _pooled_yields(walk, provider, wanted)
+    for provider in walked.inputs.available:
+        each = []
         for herb in grimy:
-            one = (_drop_rates(walk, provider, herb) or (0.0, 0.0))[1]
-            assert pooled.get(herb, 0.0) == one, (provider, herb)
+            one = (walk.drop_rates(provider, herb) or (0.0, 0.0))[1]
+            assert walk.pooled_yield(provider, [herb]) == one, (provider, herb)
+            each.append(one)
             checked += 1
+        assert walk.pooled_yield(provider, grimy) == sum(each), provider
     assert checked, "no provider was walked"

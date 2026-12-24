@@ -7,14 +7,14 @@ milliseconds without a `ChunkInfo` anywhere near them.
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Callable
 
 import pytest
 
-from chunksim.costing.heuristics import Rate
-from chunksim.costing import recipe_rates
-from chunksim.costing.recipe_rates import (
-    ACTION_OVERHEAD_SECONDS,
+from engine.costing.heuristics import Rate
+from engine.costing import recipe_rates
+from engine.costing.recipe_rates import (
     COMPUTED_MATCH,
     TICK_SECONDS,
     ActionRate,
@@ -34,8 +34,12 @@ from chunksim.costing.recipe_rates import (
     with_aliases,
     variant_candidates,
 )
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.recipes import Material, Recipe
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.recipes import Material, Recipe
+
+
+#: What a single-input action's share of a bank trip costs.
+ACTION_OVERHEAD_SECONDS = recipe_rates.TRIP_SECONDS / recipe_rates.CARRY_SLOTS
 
 
 def _recipe(output: str, **kwargs: object) -> Recipe:
@@ -50,7 +54,7 @@ def _recipe(output: str, **kwargs: object) -> Recipe:
         "materials": (),
         "variant": "",
     }
-    return Recipe(**{**defaults, **kwargs})  # type: ignore[arg-type]
+    return Recipe(**{**defaults, **kwargs})
 
 
 def _keyed(computed: dict[str, ActionRate]) -> dict[tuple[str, str], ActionRate]:
@@ -747,16 +751,28 @@ def test_an_untimed_recipe_offers_no_credit() -> None:
     """`rate_for` refuses an untimed recipe, so crediting one would pay
     experience for a route the walk never took."""
     info = ChunkInfo(
-        {"challenges": {"Herblore": {"Clean a ~|grimy x|~": {"Primary": True, "Output": "X"}}}}
+        {"challenges": {"Herblore": {"Mix a ~|raw x|~": {"Primary": True, "Output": "X"}}}}
     )
     untimed = Recipe(
         page="X", output="X", output_quantity=1.0, skill="Herblore",
         level=1, experience=10.0, ticks=None,
-        materials=(Material(name="Grimy x", quantity=1.0),),
+        materials=(Material(name="Raw x", quantity=1.0),),
     )
 
     assert challenge_experience(info, {"Herblore": [untimed]}) == {}
-    assert challenge_experience(info, {"Herblore": [untimed]}, stated_ticks={"X": 0.6})
+    # The engine states its own durations rather than being handed them: a yew
+    # tree is the one the wiki left blank in a family it times everywhere else.
+    stated = ChunkInfo(
+        {
+            "challenges": {
+                "Construction": {
+                    "Plant a ~|yew tree|~": {"Primary": True, "Output": "Yew tree (Construction)"}
+                }
+            }
+        }
+    )
+    yew = dataclasses.replace(untimed, output="Yew tree (Construction)", skill="Construction")
+    assert challenge_experience(stated, {"Construction": [yew]})
 
 
 def test_a_method_whose_inputs_have_no_route_keeps_no_scraped_rate() -> None:
@@ -851,9 +867,7 @@ class TestTheItemsDecideWhenTheOutputIsWrong:
         }
 
     def test_the_task_takes_the_recipe_its_items_own(self) -> None:
-        output, found = recipe_rates._joined(
-            "Mix a ~|divine magic potion|~", self.MAGIC, self._corpus(), {}, {}
-        ) or ("", ())
+        output, found = recipe_rates._joined("Mix a ~|divine magic potion|~", self.MAGIC, self._corpus(), {}, {})
 
         assert output.lower() == "divine magic potion(3)"
         assert found[0].materials[0].name == "Magic potion(3)"
@@ -1288,7 +1302,7 @@ class TestTheCraftingHandAliases:
         """The whole of the argument, against the shipped corpus: if a game
         update splits the family by metal or crest this fails rather than
         letting one variant stand for ninety-six."""
-        from chunksim.costing.inputs import load_reference
+        from engine.costing.inputs import load_reference
 
         rows = load_reference(None, None).recipes["Crafting"]
         helms = {
@@ -1321,7 +1335,7 @@ class TestTheCraftingHandAliases:
     ) -> None:
         """**`cape` is a generic word**, so the check that matters is that
         exactly one primary challenge in the whole export offers it."""
-        from chunksim.costing.recipe_rates import join_keys
+        from engine.costing.recipe_rates import join_keys
 
         for key in ("cape", "snelm", "toy horsey"):
             offering = [

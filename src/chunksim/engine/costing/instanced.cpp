@@ -134,8 +134,8 @@ bool is_run_only(Sym place) {
 // missed.
 std::unordered_set<Sym> place_ids(const ChunkInfo& info) {
   std::unordered_set<Sym> found;
+  for (const char* place : kRunOnlyPlaces) found.insert(intern(place));  // a monster may name one the export has no square for
   for (const auto& [chunk, body] : info.chunks()) {
-    if (is_run_only(chunk)) found.insert(chunk);
     if (body.as_dict() == nullptr) continue;
     const Value* name = get(*body.as_dict(), "Name");
     if (name != nullptr && name->is_str() && is_run_only(name->s)) found.insert(chunk);

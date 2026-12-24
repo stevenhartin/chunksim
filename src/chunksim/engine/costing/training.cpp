@@ -53,10 +53,13 @@ double computed_material(const OMap<double>& table, const ComputedMethod& option
 // whole thing, so charging the rune's essence again would bill the same work
 // twice. It is the one activity here where "gather" and "train" are not two
 // steps that could be timed apart.
+const std::unordered_set<Sym>& all_inclusive_sources() {
+  static const std::unordered_set<Sym> sources{intern("recipe"), intern(kGotrSource), intern(kTitheSource),
+                                               intern("spell")};
+  return sources;
+}
 double material_cost(const Heuristics& heuristics, Sym name, const Rate& rate) {
-  static const std::unordered_set<Sym> all_inclusive{intern("recipe"), intern("wiki:gotr"), intern("wiki:tithe"),
-                                                     intern("spell")};
-  if (all_inclusive.contains(rate.source)) return 0.0;
+  if (all_inclusive_sources().contains(rate.source)) return 0.0;
   const double* found = heuristics.material_seconds_per_xp.find(name);
   return found == nullptr ? 0.0 : *found;
 }

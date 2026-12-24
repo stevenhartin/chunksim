@@ -68,6 +68,7 @@
 // answer: a default announces itself as a default, while a wrong join reads as
 // evidence and will be believed. The lower number is the honest one.
 #pragma once
+#include <map>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -86,6 +87,9 @@ inline constexpr double kTasksBeforePoints = 5.0;
 inline constexpr double kMultiTargetKph = 1000.0;
 inline constexpr double kDefaultSlayerXpPerHour = 7000.0;
 inline constexpr double kDefaultSuperiorSpawnRate = 1.0 / 200;
+// Rates a guide states for a whole minigame, its materials included.
+inline constexpr const char* kGotrSource = "wiki:gotr";
+inline constexpr const char* kTitheSource = "wiki:tithe";
 
 struct Rate {
   double value = 0;
@@ -206,8 +210,9 @@ struct Heuristics {
 
 // The average multiple of a task's points the streak bonuses are worth.
 double streak_factor();
+double streak_factor(const std::map<int, double>& bonuses);  // task interval -> multiple
 // What a task is about: the marked span, or all of it.
-std::string activity_name(std::string_view task_name);
+std::string activity_name(std::string_view task);
 
 // `overrides` laid over `scraped`, branch by branch. New dicts live in `arena`.
 const Dict* merge(const Dict& scraped, const Dict& overrides, Arena& arena);
