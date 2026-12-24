@@ -109,7 +109,8 @@ class ChunkInfo:
         if name.startswith("_"):
             raise AttributeError(name)
         if branch := self._BRANCHES.get(name):
-            return self.data.get(branch, {})
+            held = self.data.get(branch)
+            return held if isinstance(held, dict) else {}
         return getattr(self._compiled, name)
 
 
@@ -136,6 +137,16 @@ SAME = {
     "experience": ("set",),
     "bucket_rows": ("rows",),
     "costs": ("spell_costs",),
+    "linked_experience": ("linked",),
+    "experience": ("set",),
+    "base_payload": ("base",),
+    "start_time_ms": ("start_ms",),
+    "base_held": ("base",),
+    "batch_dir": ("batch",),
+    "template": ("name",),
+    "clue_complete_amount": ("amount",),
+    "rare_drop_amount": ("amount",),
+    "secondary_primary_amount": ("amount",),
 }
 # The engine takes a struct where the tests pass keywords: which one, and as what.
 GATHERED = {
@@ -145,6 +156,8 @@ GATHERED = {
     "store.cache.write_player": ("player", "store.cache.Player"),
     "derive.bis.compute_bis": ("in", "derive.bis.BisInputs"),
     "derive.sections.unlocked_sections": ("options", "derive.sections.SectionOptions"),
+    "store.cache.write_player": ("player", "store.cache.Player"),
+    "store.cache.write_sim_run": ("run", "store.cache.SimRun"),
 }
 
 

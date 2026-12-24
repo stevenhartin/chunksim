@@ -617,13 +617,13 @@ RowList parse_darts(std::string_view text) {
 // below have no published rate at all: the guide says the rates before 91
 // are "much lower" and declines to quote one, so they are refused rather
 // than given the level-71 figure.
+const std::map<int, std::string> kPlunderByLevel = {{71, "Sixth room of Pyramid Plunder"}, {81, "Seventh room of Pyramid Plunder"}, {91, "Eighth room of Pyramid Plunder"}};
 RowList parse_plunder(std::string_view text) {
-  static const std::map<int, std::string> rooms = {{71, "Sixth room of Pyramid Plunder"}, {81, "Seventh room of Pyramid Plunder"}, {91, "Eighth room of Pyramid Plunder"}};
   RowList out;
   for (const Cells& cells : rows(table_with(section_about(text, "Pyramid Plunder"), {"XP/hour"}))) {
     const auto level = number(cells[0]), rate = cells.size() > 1 ? number(cells[1]) : std::nullopt;
-    const auto room = level ? rooms.find(static_cast<int>(*level)) : rooms.end();
-    if (room != rooms.end() && rate.value_or(0) != 0) out.push_back({room->second, room->first, 0, rate});
+    const auto room = level ? kPlunderByLevel.find(static_cast<int>(*level)) : kPlunderByLevel.end();
+    if (room != kPlunderByLevel.end() && rate.value_or(0) != 0) out.push_back({room->second, room->first, 0, rate});
   }
   return out;
 }
@@ -651,6 +651,7 @@ RowList parse_gotr(std::string_view text) {
 }
 
 // What one full sack pays at each seed's level.
+constexpr double kTitheSackMultiplier = 1610.0;
 std::vector<std::pair<int, double>> tithe_tiers(std::string_view minigame) {
   // Experience one full 100-fruit sack pays, as a multiple of the fruit's
   // *harvest* experience. **Derived from the Rewards section's own stated
@@ -671,7 +672,6 @@ std::vector<std::pair<int, double>> tithe_tiers(std::string_view minigame) {
   //
   // The minigame's own page, read for the mechanics the training guide omits -
   // see `parse_tithe`.
-  constexpr double kSackMultiplier = 1610.0;
   static const Regex seed("\\[\\[(?:Golovanova|Bologano|Logavano) seed\\]\\]s?\\s*\\(\\{\\{SCP\\|Farming\\|(\\d{1,2})\\}\\}\\)");
   static const Regex bonus("(\\d{1,3}) times the harvest experience rate[^.]{0,80}?([\\d,]{3,}),\\s*([\\d,]{3,}),\\s*(?:or|and)\\s*([\\d,]{3,})\\s*experience", text::kDotAll);
   std::vector<int> levels;
@@ -682,7 +682,7 @@ std::vector<std::pair<int, double>> tithe_tiers(std::string_view minigame) {
   if (multiple <= 0) return {};
   std::ranges::sort(levels);
   std::vector<std::pair<int, double>> out;
-  for (std::size_t at = 0; at < 3; ++at) out.emplace_back(levels[at], kSackMultiplier * (text::must((*stated)[at + 2]) / multiple));
+  for (std::size_t at = 0; at < 3; ++at) out.emplace_back(levels[at], kTitheSackMultiplier * (text::must((*stated)[at + 2]) / multiple));
   return out;
 }
 
@@ -930,7 +930,7 @@ std::vector<ShortcutInfo> parse_agility_info(std::string_view text, const std::s
 // is deliberately the only fetch subcommand that reads a chunkinfo, and
 // taking the union of the wiki's list and upstream's `Objects` would make
 // this a second. Worth doing the day this list stops being eight rows.
-constexpr const char* kExtraShortcutPages[] = {"A wooden log", "Boulder (Mountain Camp)", "Broken bridge (Lighthouse)", "House window", "Pipe (Underground Pass)", "Rocks (Troll arena)", "Trellis", "Winch"};
+const std::vector<std::string> kExtraShortcutPages = {"A wooden log", "Boulder (Mountain Camp)", "Broken bridge (Lighthouse)", "House window", "Pipe (Underground Pass)", "Rocks (Troll arena)", "Trellis", "Winch"};
 
 }  // namespace
 
@@ -1075,7 +1075,7 @@ std::vector<std::string> shortcut_pages(std::string_view text) {
     for (const Cells& cells : rows(table))
       if (cells.size() >= 3)
         if (const auto found = link.match(cells[2])) add(py::strip((*found)[1]));
-  for (const char* page : kExtraShortcutPages) add(page);
+  for (const std::string& page : kExtraShortcutPages) add(page);
   return out;
 }
 

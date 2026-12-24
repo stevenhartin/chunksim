@@ -12,6 +12,15 @@ namespace {
 constexpr const char* kRegions[] = {"misthalin", "karamja", "asgarnia", "fremennik_province", "kandarin", "kharidian_desert",
                                     "morytania", "tirannwn", "wilderness", "kourend", "varlamore", "ocean"};
 
+// The chunks a list in the export names. Anything that is not a name is dropped.
+OMap<bool> members(const Dict& from, std::string_view name) {
+  OMap<bool> out;
+  if (const Value* listed = get(from, name); listed != nullptr && listed->as_list() != nullptr)
+    for (const Value& chunk : *listed->list)
+      if (chunk.is_str()) out[chunk.s] = true;
+  return out;
+}
+
 // Port of the "Random Start" pool (index.js:3345-3393, inside `pickCanvas`).
 std::vector<Sym> bootstrap_pool(const MapState& state) {
   const Dict& options = mapping(*state.settings, "rollingChunksOptions");
@@ -19,13 +28,6 @@ std::vector<Sym> bootstrap_pool(const MapState& state) {
   const auto chosen = [&](const char* name) {
     const Value* value = get(options, name);
     return value != nullptr && value->is_true();
-  };
-  const auto members = [](const Dict& from, const char* name) {
-    OMap<bool> out;
-    if (const Value* listed = get(from, name); listed != nullptr && listed->as_list() != nullptr)
-      for (const Value& chunk : *listed->list)
-        if (chunk.is_str()) out[chunk.s] = true;
-    return out;
   };
   const bool any = std::ranges::any_of(kRegions, chosen);
   OMap<bool> pool;

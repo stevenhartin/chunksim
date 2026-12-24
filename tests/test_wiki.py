@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.remote.wiki import (
+from engine.remote.wiki import (
     mmg_rates,
     monster_slayer_xp,
     parse_amount,

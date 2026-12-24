@@ -27,21 +27,24 @@
 #include "remote/text.hpp"
 
 namespace chunksim {
-namespace {
-using text::Fields, text::Regex;
-
-// A line template's named arguments, the last of a repeated name winning.
-Fields arguments(std::string_view body) {
-  Fields out;
-  for (const std::string_view part : text::split(body, "|"))
-    if (const auto pair = text::partition(part, '=')) out[std::string(py::strip(pair->first))] = py::strip(pair->second);
-  return out;
-}
-int whole(const std::string& digits) { return static_cast<int>(text::must(digits)); }
-
-}  // namespace
+using text::arguments, text::Fields, text::Regex, text::whole;
 
 namespace courier_page {
+namespace {
+
+// The page carrying the task table.
+constexpr std::string_view kTasksPage = "Courier tasks";
+// The page carrying both coordinate tables.
+constexpr std::string_view kLocationsPage = "Module:CourierTaskLine";
+
+// The chunk id containing a game coordinate.
+//
+// Upstream's chunk ids are region ids, so this is the game's own arithmetic
+// rather than a mapping this project chose: `(x / 64) << 8 | (y / 64)`,
+// verified against the twenty-two ports upstream states a chunk for.
+std::string region_of(int x, int y) { return std::to_string(((x / 64) << 8) | (y / 64)); }
+
+}  // namespace
 
 // Every `{{CourierTaskLine}}` on the page, minus the rows with no payout.
 std::vector<Task> parse_tasks(std::string_view text) {
@@ -83,113 +86,28 @@ Places parse_locations(std::string_view text, std::string_view table) {
 // Two requests, which is why this rides along on `chunksim heuristics`
 // rather than earning a subcommand: it is the same kind of question at the
 // same cadence, and the table only moves when Jagex adds a port.
-Tables build_tables(double timeout) {
-  // The page carrying both coordinate tables.
-  constexpr std::string_view kTasks = "Courier tasks", kLocations = "Module:CourierTaskLine";
-  const Pages pages = api::fetch_wiki_pages({std::string(kTasks), std::string(kLocations)}, timeout);
-  const std::string& module = api::page(pages, kLocations);
-  return {parse_tasks(api::page(pages, kTasks)), parse_locations(module, "ledgerTableLocations"), parse_locations(module, "noticeBoardLocations")};
+CourierTables build_tables(const FetchPages& fetch_pages) {
+  const Pages pages = fetch_pages({std::string(kTasksPage), std::string(kLocationsPage)});
+  const std::string& module = api::page(pages, kLocationsPage);
+  return {parse_tasks(api::page(pages, kTasksPage)), parse_locations(module, "ledgerTableLocations"), parse_locations(module, "noticeBoardLocations")};
+}
+CourierTables build_tables(double timeout) {
+  return build_tables([timeout](const std::vector<std::string>& titles) { return api::fetch_wiki_pages(titles, timeout); });
 }
 
-Value Tables::as_dict(Arena& arena) const {
+Value CourierTables::as_dict(Arena& arena) const {
   List* rows = arena.list();
   for (const Task& task : tasks)
     rows->push_back(Obj(arena)("level", Value::integer(task.level))("experience", Value::integer(task.experience))("notice_board", text_value(task.notice_board))(
         "cargo", text_value(task.cargo))("destination", text_value(task.destination))("crates", Value::integer(task.crates)));
-  // The chunk id containing a game coordinate.
-  //
-  // Upstream's chunk ids are region ids, so this is the game's own arithmetic
-  // rather than a mapping this project chose: `(x / 64) << 8 | (y / 64)`,
-  // verified against the twenty-two ports upstream states a chunk for.
   Obj ports(arena);
   for (const auto& [name, at] : ledgers)
-    ports(name, Obj(arena)("chunk", text_value(std::to_string(((at.first / 64) << 8) | (at.second / 64))))("x", Value::integer(at.first))(
+    ports(name, Obj(arena)("chunk", text_value(region_of(at.first, at.second)))("x", Value::integer(at.first))(
                     "y", Value::integer(at.second))("board", Value::boolean(boards.contains(name))));
   return Obj(arena)("tasks", Value::of(rows))("ports", ports);
 }
 
 }  // namespace courier_page
-
-// The wiki's bounty task table, and the sea monsters' health beside it.
-//
-// **Two pages again, and again the second is what makes the first spendable.**
-// `Bounty tasks` lists every bounty as a `{{BountyTaskLine}}` - a level, an
-// experience, a notice board, a monster, an item, how many are wanted and how
-// often it drops - and `Boat combat` carries the health of every sea monster in
-// the game. Health is the other half of a rate here, because boat combat pays
-// **one Sailing experience for every point of damage dealt**, so a monster's
-// hitpoints are what a kill is worth before the bounty pays anything at all.
-//
-// Read together they say what a bounty costs and what it pays:
-//
-//     kills  = quantity / rarity
-//     damage = kills x hitpoints        (which is also the experience the damage pays)
-//
-// `costing/bounty.py` is the consumer and carries the model; this module only
-// reads.
-//
-// **Experience is a property of the monster, not the task.** All nine Albatross
-// bounties pay 14,575 whatever the item or the quantity, and the twenty monsters
-// run 3,465 to 47,080 - so the table's `xp` column is really a monster
-// attribute that the wiki happens to print per row, which is worth knowing
-// before treating two rows as independent evidence.
-namespace bounty_page {
-
-std::vector<Task> parse_tasks(std::string_view text) {
-  static const Regex line("\\{\\{BountyTaskLine\\|([^}]*)\\}\\}");
-  std::vector<Task> out;
-  for (const text::Match& found : line.all(text)) {
-    const Fields args = arguments(found[1]);
-    const std::string level = text::field(args, "level"), paid = text::field(args, "xp"), quantity = text::field(args, "qty");
-    if (!text::is_digits(level) || !text::is_digits(paid) || !text::is_digits(quantity)) continue;
-    out.push_back({whole(level), whole(paid), text::needed(args, "noticeBoard"), text::needed(args, "monster"), text::field(args, "item"),
-                   whole(quantity), args.contains("rarity") ? text::field(args, "rarity") : "1/1"});
-  }
-  return out;
-}
-
-// `{monster: hitpoints}` from `Boat combat`'s monster table.
-//
-// Bounded to that table rather than swept over the page, since the drop
-// sections below it link monsters too and would be read as rows.
-//
-// **Both names are kept** where the wiki pipes one - `Mogre (sea)|Mogre`
-// writes the article title and the display name, and upstream's export uses
-// a third spelling again (`Mogre (Sailing)`), so the consumer needs every
-// handle it can get.
-std::map<std::string, int> parse_hitpoints(std::string_view text) {
-  // One row of `Boat combat`'s monster table: a linked name, then hitpoints on
-  // the next line. The optional group is the piped display name, which is what
-  // `Mogre (sea)|Mogre` and `Manta ray (monster)|Manta ray` need.
-  static const Regex monster("\\n\\|\\[\\[([^\\]|]+?)(?:\\|([^\\]]*))?\\]\\]\\n\\|(\\d+)\\n");
-  const std::size_t start = text.find("==Monsters=="), from = start == std::string_view::npos ? 0 : start;
-  const std::size_t end = text.find("===Notable drops===", from);
-  std::map<std::string, int> out;
-  for (const text::Match& found : monster.all(text.substr(from, end == std::string_view::npos || end == 0 ? std::string_view::npos : end - from))) {
-    const int health = whole(std::string(found[3]));
-    out[std::string(found[1])] = health;
-    if (!found[2].empty()) out[std::string(found[2])] = health;
-  }
-  return out;
-}
-
-Tables build_tables(double timeout) {
-  constexpr std::string_view kTasks = "Bounty tasks", kCombat = "Boat combat";
-  const Pages pages = api::fetch_wiki_pages({std::string(kTasks), std::string(kCombat)}, timeout);
-  return {parse_tasks(api::page(pages, kTasks)), parse_hitpoints(api::page(pages, kCombat))};
-}
-
-Value Tables::as_dict(Arena& arena) const {
-  List* rows = arena.list();
-  for (const Task& task : tasks)
-    rows->push_back(Obj(arena)("level", Value::integer(task.level))("experience", Value::integer(task.experience))("notice_board", text_value(task.notice_board))(
-        "monster", text_value(task.monster))("item", text_value(task.item))("quantity", Value::integer(task.quantity))("rarity", text_value(task.rarity)));
-  Obj health(arena);
-  for (const auto& [name, points] : hitpoints) health(name, Value::integer(points));
-  return Obj(arena)("tasks", Value::of(rows))("hitpoints", health);
-}
-
-}  // namespace bounty_page
 
 // One account's experience, read off the official hiscores.
 //

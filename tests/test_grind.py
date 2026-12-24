@@ -1,9 +1,9 @@
-"""Rolling until a chunk is too expensive - see `runs/grind.py` for why the
+"""Rolling until a chunk is too expensive - see `runs/batch.hpp` for why the
 stopping point being the measurement is what makes this a second kind of run
 rather than a flag on the first.
 
 Hand-built chunkinfo throughout, in a `tmp_path` root, so nothing here reads
-the developer's own cache. The rates blob is empty on purpose: `_Pricer.build`
+the developer's own cache. The rates blob is empty on purpose: `open_pricer`
 only needs it to *exist* (`scraped_found`), and an empty one makes every
 estimate zero - which is exactly what a test of the *stopping rule* wants,
 since it can then place the threshold either side of zero and know which way
@@ -17,9 +17,9 @@ from typing import Any
 
 import pytest
 
-from chunksim.runs import grind
-from chunksim.runs.batch import run_batch
-from chunksim.store.cache import read_sim_batch, write_blob
+from chunksim.gui import grind
+from engine.runs.batch import MAX_GRIND_ROLLS, run_batch
+from engine.store.cache import read_sim_batch, read_timeline, write_blob
 
 #: `test_batch.py`'s own shape: 100 starts unlocked, three grid neighbours
 #: declare a connection back to it, so a roll has candidates and seeds diverge.
@@ -45,19 +45,19 @@ def root(tmp_path: Path, no_ambient_chunkinfo: None) -> Path:
     return tmp_path
 
 
-def _grind(root: Path, *, name: str, hours: float, runs: int = 1, jobs: int = 1) -> Any:
+def _grind(root: Path, *, name: str, hours: float, runs: int = 1, jobs: int = 1, **more: Any) -> Any:
     return run_batch(
         name=name,
         payload=_PAYLOAD,
         base_map="fray",
-        rolls=grind.MAX_ROLLS,
+        rolls=MAX_GRIND_ROLLS,
         runs=runs,
         seed=7,
         jobs=jobs,
         root=root,
-        body=grind.run_grind,
         stop_over_hours=hours,
         extra={"origin": "grind", "grind": {"hours": hours, "simulations": runs}},
+        **more,
     )
 
 
@@ -111,7 +111,7 @@ class TestStopping:
         batch = run_batch(
             name="Capped", payload=_PAYLOAD, base_map="fray",
             rolls=2, runs=1, seed=7, root=root,
-            body=grind.run_grind, stop_over_hours=1.0,
+            stop_over_hours=1.0,
         )
 
         run = _runs(root, "Capped")[0]
@@ -126,13 +126,13 @@ class TestWhatItWrites:
     ) -> None:
         """Everything the drill-down needs comes free from writing what a roll
         simulation writes - which is the reason it does."""
-        from chunksim.store.cache import read_cache, read_rolls, read_timeline
+        from engine.store.cache import read_cache, read_rolls
 
         _grind(root, name="Shape", hours=1.0)
 
         envelope = read_cache("Shape/run-001", root)
         assert envelope["is_simulated"] is True
-        assert read_rolls("Shape/run-001", root)
+        assert read_rolls("Shape/run-001", root)["rolls"]
         stored = read_timeline("Shape/run-001", root)
         # One baseline plus one per roll, the shape `timeline.series` expects.
         assert len(stored["added"]) == len(stored["totals"])
@@ -141,8 +141,7 @@ class TestWhatItWrites:
     def test_the_series_says_it_was_priced_roll_by_roll(self, root: Path) -> None:
         """The stamp is the only thing separating these numbers from a roll
         simulation's, so it has to be there - see `timeline.FINAL_BASIS`."""
-        from chunksim.runs.timeline import PER_STEP_BASIS
-        from chunksim.store.cache import read_timeline
+        from chunksim.gui.timeline import PER_STEP_BASIS
 
         _grind(root, name="Basis", hours=1.0)
 
@@ -154,8 +153,7 @@ class TestWhatItWrites:
     ) -> None:
         """The other half of the same claim: adding a basis must not have
         silently relabelled what was already there."""
-        from chunksim.runs.timeline import FINAL_BASIS
-        from chunksim.store.cache import read_timeline
+        from chunksim.gui.timeline import FINAL_BASIS
 
         run_batch(
             name="Roll", payload=_PAYLOAD, base_map="fray",
@@ -181,7 +179,7 @@ def test_jobs_changes_where_a_grind_executes_and_nothing_else(root: Path) -> Non
 
     `tests/test_batch.py` pins this for rolls; a grind needs its own because it
     carries something a roll does not - a stopping decision made inside the
-    worker. A rule that had leaked into shared state would show up here as two
+    run. A rule that had leaked into shared state would show up here as two
     arms disagreeing about where a run stopped, which is exactly the failure
     `runs/__init__.py`'s "`--jobs` never changes a result" is a promise about.
     """
@@ -196,197 +194,82 @@ def test_jobs_changes_where_a_grind_executes_and_nothing_else(root: Path) -> Non
     ]
 
 
-class TestResuming:
-    """**A grind split into legs must be the same grind, roll for roll.**
+class TestTheWavefront:
+    """Rolling blind, then pricing the result in parallel.
 
-    This is what lets spare workers be pointed at a straggler: a whole
-    simulation inside one pool task cannot be reclaimed, so a long one has to
-    be breakable. But the moment the scheduler can split *some* runs and not
-    others, `--jobs must never change a result` is only true if a split run
-    lands on exactly the answer an unsplit one would - which is why the
-    generator position travels in the frontier rather than the seed being
-    replayed. See `Frontier.rng_state`.
+    A run with idle threads beside it rolls ahead of its own prices, and a step
+    past the wall is priced for nothing - which is only acceptable when the
+    threads doing it would otherwise be idle. What must never differ is the
+    *answer*: whichever steps get priced, the grind ends on the first one over
+    the threshold, and `--jobs must never change a result` is only true if a
+    run that rolled ahead lands on exactly what one that took its rolls in turn
+    would. One run at several `jobs` is what makes the threads beside it idle.
     """
-
-    @staticmethod
-    def _spec(root: Path, name: str, hours: float) -> Any:
-        from chunksim.runs.batch import RunSpec
-        from chunksim.store.cache import claim_sim_batch, run_dir
-
-        directory = claim_sim_batch(name, root)
-        return RunSpec(
-            directory=run_dir(directory, 1), name="run-001", seed=7,
-            rolls=grind.MAX_ROLLS, payload=_PAYLOAD, base_map="fray",
-            base_fetched_at=None, chunkinfo_path=None, root=root,
-            stop_over_hours=hours,
-        )
-
-    def _legs(self, spec: Any, budget: int) -> Any:
-        """Run a grind `budget` rolls at a time until it ends."""
-        leg = grind.advance(spec, budget=budget)
-        legs = 1
-        while not leg.finished:
-            leg = grind.advance(spec, leg.frontier, budget=budget)
-            legs += 1
-        return leg, legs
 
     def test_one_leg_and_many_reach_the_same_answer(self, root: Path) -> None:
         """The property everything else rests on. A threshold nothing reaches
         makes the run go the distance, so this compares whole sequences rather
         than two runs that both stopped on roll one."""
-        whole = grind.advance(self._spec(root, "Whole", 1.0))
-        split, legs = self._legs(self._spec(root, "Split", 1.0), budget=2)
+        whole = _grind(root, name="Whole", hours=1.0).runs[0]
+        split = _grind(root, name="Split", hours=1.0, jobs=4).runs[0]
 
-        assert legs > 1, "the budget has to actually split it"
-        assert whole.frontier.rolled == split.frontier.rolled
-        assert whole.frontier.added == split.frontier.added
-        assert whole.frontier.totals == split.frontier.totals
-        assert whole.outcome == split.outcome
+        assert whole.rolls == split.rolls
+        assert whole.series.added == split.series.added
+        assert whole.series.totals == split.series.totals
+        assert whole.grind == split.grind
 
     def test_a_split_run_names_the_same_terminating_step(self, root: Path) -> None:
-        """Steps are numbered against the whole grind, not the leg - so a
+        """Steps are numbered against the whole grind, not the wave - so a
         wall found on roll 5 says 5 however the work was divided."""
-        whole = grind.advance(self._spec(root, "W2", -1.0))
-        split, _ = self._legs(self._spec(root, "S2", -1.0), budget=1)
+        whole = _grind(root, name="W2", hours=-1.0).runs[0]
+        split = _grind(root, name="S2", hours=-1.0, jobs=4).runs[0]
 
-        assert whole.outcome is not None and split.outcome is not None
-        assert whole.outcome.reason == split.outcome.reason == grind.OVER
-        assert whole.outcome.step == split.outcome.step
-        assert whole.outcome.chunk == split.outcome.chunk
+        assert whole.grind is not None and split.grind is not None
+        assert whole.grind.reason == split.grind.reason == grind.OVER
+        assert whole.grind.step == split.grind.step
+        assert whole.grind.chunk == split.grind.chunk
 
     def test_the_priced_series_is_not_duplicated_at_a_seam(self, root: Path) -> None:
-        """A resumed leg re-derives the step it starts from, as its own step 0.
-        Kept as the diff baseline and never priced again - otherwise the series
-        would gain an entry per seam and every bar after it would shift."""
-        leg, _ = self._legs(self._spec(root, "Seam", 1.0), budget=2)
+        """A wave starts from the step the last one ended on, which is its
+        baseline and never priced again - otherwise the series would gain an
+        entry per seam and every bar after it would shift."""
+        run = _grind(root, name="Seam", hours=1.0, jobs=2).runs[0]
 
         # One baseline plus one per roll, whatever the seams did.
-        assert len(leg.frontier.added) == len(leg.frontier.rolled) + 1
-        assert len(leg.frontier.totals) == len(leg.frontier.rolled) + 1
+        assert len(run.series.added) == len(run.rolls) + 1
+        assert len(run.series.totals) == len(run.rolls) + 1
 
-    @pytest.mark.parametrize("budget", [1, 2, 3, 5])
-    def test_the_answer_does_not_depend_on_where_the_seams_fall(
-        self, root: Path, budget: int
-    ) -> None:
-        """Not just "splitting works" but "any splitting works" - the
-        scheduler chooses budgets from how busy the pool is, so the seams land
-        wherever the machine happened to be."""
-        whole = grind.advance(self._spec(root, f"Base{budget}", 1.0))
-        split, _ = self._legs(self._spec(root, f"At{budget}", 1.0), budget=budget)
+    @pytest.mark.parametrize("jobs", [2, 3, 5, 9])
+    def test_the_answer_does_not_depend_on_where_the_seams_fall(self, root: Path, jobs: int) -> None:
+        """Not just "splitting works" but "any splitting works" - a wave is as
+        deep as the pool is idle, so the seams land wherever the machine
+        happened to be."""
+        whole = _grind(root, name="Base", hours=1.0).runs[0]
+        split = _grind(root, name="At", hours=1.0, jobs=jobs).runs[0]
 
-        assert split.frontier.rolled == whole.frontier.rolled
-        assert split.frontier.added == whole.frontier.added
+        assert split.rolls == whole.rolls
+        assert split.series.added == whole.series.added
 
-    def test_a_frontier_carries_its_state_across_a_pickle(self, root: Path) -> None:
-        """It crosses a process boundary every leg, so it has to survive one -
-        `random.Random().getstate()` in particular, which is a nested tuple
-        rather than a plain scalar."""
-        import pickle
+    def test_a_wave_stops_at_the_pool_rather_than_inventing_rolls(self, root: Path) -> None:
+        """Asked for more depth than the map has left, it runs out and the run
+        ends there."""
+        run = _grind(root, name="Short", hours=1.0, jobs=9).runs[0]
 
-        first = grind.advance(self._spec(root, "Pickled", 1.0), budget=2)
-        revived = pickle.loads(pickle.dumps(first.frontier))
-        direct = grind.advance(self._spec(root, "Direct", 1.0), first.frontier, budget=2)
-        through = grind.advance(self._spec(root, "Through", 1.0), revived, budget=2)
-
-        assert direct.frontier.rolled == through.frontier.rolled
-        assert direct.frontier.added == through.frontier.added
-
-
-class TestTheWavefront:
-    """Rolling blind, then pricing the result in parallel.
-
-    The trade is that a step past the wall is priced for nothing - which is
-    only acceptable when the workers doing it would otherwise be idle. What
-    must never differ is the *answer*: whichever steps get priced, the grind
-    ends on the first one over the threshold.
-    """
-
-    @staticmethod
-    def _spec(root: Path, name: str, hours: float) -> Any:
-        from chunksim.runs.batch import RunSpec
-        from chunksim.store.cache import claim_sim_batch, run_dir
-
-        directory = claim_sim_batch(name, root)
-        return RunSpec(
-            directory=run_dir(directory, 1), name="run-001", seed=7,
-            rolls=grind.MAX_ROLLS, payload=_PAYLOAD, base_map="fray",
-            base_fetched_at=None, chunkinfo_path=None, root=root,
-            stop_over_hours=hours,
-        )
-
-    def test_it_rolls_the_same_chunks_the_sequential_run_does(self, root: Path) -> None:
-        """Rolling is a pure function of the seed - pricing only decides where
-        to cut - which is the property the whole wavefront rests on."""
-        straight = grind.advance(self._spec(root, "Straight", 1.0))
-        wave = grind.roll_ahead(self._spec(root, "Wave", 1.0), None, depth=6)
-
-        assert tuple(step.chunk_id for step in wave.steps) == straight.frontier.rolled
-
-    def test_a_wave_step_prices_the_same_as_the_sequential_one(
-        self, root: Path
-    ) -> None:
-        """The parallel half has to agree with the serial half figure for
-        figure, or the wavefront would answer a different question fast."""
-        spec = self._spec(root, "Agree", 1.0)
-        straight = grind.advance(self._spec(root, "Serial", 1.0))
-        wave = grind.roll_ahead(spec, None, depth=4)
-
-        # Step 2, priced out of band: its predecessor is step 1's derivation,
-        # and `held` is the base set plus both rolls.
-        held = {"100": True, wave.steps[0].chunk_id: True, wave.steps[1].chunk_id: True}
-        added, total = grind.price_wave(
-            spec, held, wave.steps[0].derived, wave.steps[1].derived
-        )
-
-        assert added == pytest.approx(straight.frontier.added[2])
-        assert total == pytest.approx(straight.frontier.totals[2])
-
-    def test_a_wave_stops_at_the_pool_rather_than_inventing_rolls(
-        self, root: Path
-    ) -> None:
-        """Asked for more depth than the map has left, it reports that it ran
-        out - so the scheduler knows there is nothing after this wave."""
-        wave = grind.roll_ahead(self._spec(root, "Short", 1.0), None, depth=50)
-
-        assert len(wave.steps) == 6, "six reachable chunks besides the start"
-        assert wave.exhausted is True
-
-    def test_a_wave_resumes_from_a_frontier_like_a_leg_does(self, root: Path) -> None:
-        """The scheduler alternates between the two, so they have to agree
-        about where a run has got to."""
-        leg = grind.advance(self._spec(root, "Part", 1.0), budget=2)
-        wave = grind.roll_ahead(self._spec(root, "Rest", 1.0), leg.frontier, depth=4)
-        straight = grind.advance(self._spec(root, "Whole2", 1.0))
-
-        rolled = leg.frontier.rolled + tuple(s.chunk_id for s in wave.steps)
-        assert rolled == straight.frontier.rolled
+        assert len(run.rolls) == 6, "six reachable chunks besides the start"
+        assert run.grind.reason == grind.STUCK
 
 
 class TestTheScheduler:
-    """`batch._schedule` driving grinds as legs, speculating on the drain.
-
-    Inline pools would not exercise it - it needs more than one worker and more
-    than one run - so these use a real `ProcessPoolExecutor` and stay tiny.
-    """
-
-    @staticmethod
-    def _batch(root: Path, name: str, hours: float, runs: int, jobs: int, **kw: Any) -> Any:
-        return run_batch(
-            name=name, payload=_PAYLOAD, base_map="fray", rolls=grind.MAX_ROLLS,
-            runs=runs, seed=7, jobs=jobs, root=root, body=grind.run_grind,
-            stop_over_hours=hours,
-            extra={"origin": "grind", "grind": {"hours": hours, "simulations": runs}},
-            **kw,
-        )
+    """Several grinds over one pool, a drained queue's threads helping whoever
+    is still going."""
 
     def test_scheduling_reaches_the_same_answer_as_not(self, root: Path) -> None:
-        """**The invariant the whole feature turns on.** The scheduler splits
-        some runs and not others, depending on how busy the pool happened to
-        be - so if a split changed a single roll, the answer would depend on
-        the machine. It must not, and this is where that is checked
-        end-to-end rather than at the level of one leg."""
-        plain = self._batch(root, "Plain", 1.0, runs=4, jobs=2)
-        scheduled = self._batch(root, "Sched", 1.0, runs=4, jobs=2, legs=grind.leg_plan())
+        """**The invariant the whole feature turns on.** Some runs roll ahead
+        and others do not, depending on how busy the pool happened to be - so
+        if that changed a single roll, the answer would depend on the machine.
+        It must not, and this is where that is checked end-to-end."""
+        plain = _grind(root, name="Plain", hours=1.0, runs=4, jobs=1)
+        scheduled = _grind(root, name="Sched", hours=1.0, runs=4, jobs=6)
 
         assert [(r.seed, r.rolls) for r in plain.runs] == [
             (r.seed, r.rolls) for r in scheduled.runs
@@ -398,12 +281,12 @@ class TestTheScheduler:
     def test_a_scheduled_run_writes_what_an_unscheduled_one_writes(
         self, root: Path
     ) -> None:
-        """Only the leg that ends a run writes it, so a run built from several
-        must land the same directory as one built from a single leg."""
-        from chunksim.store.cache import read_cache, read_timeline
+        """A run built from several waves must land the same directory as one
+        that took its rolls in turn."""
+        from engine.store.cache import read_cache
 
-        self._batch(root, "Plain2", 1.0, runs=2, jobs=2)
-        self._batch(root, "Sched2", 1.0, runs=2, jobs=2, legs=grind.leg_plan())
+        _grind(root, name="Plain2", hours=1.0, runs=2, jobs=1)
+        _grind(root, name="Sched2", hours=1.0, runs=2, jobs=6)
 
         for run in ("run-001", "run-002"):
             plain = read_cache(f"Plain2/{run}", root)["data"]
@@ -422,22 +305,22 @@ class TestTheScheduler:
             )
 
     def test_the_wall_is_found_the_same_way_through_a_wave(self, root: Path) -> None:
-        """A wave rolls past the wall and `settle` cuts back to it, so a
-        speculated run must not record the extra rolls it took."""
-        plain = self._batch(root, "P3", -1.0, runs=3, jobs=2)
-        sched = self._batch(root, "S3", -1.0, runs=3, jobs=2, legs=grind.leg_plan())
+        """A wave rolls past the wall and is cut back to it, so a run that
+        rolled ahead must not record the extra rolls it took."""
+        _grind(root, name="P3", hours=-1.0, runs=3, jobs=1)
+        _grind(root, name="S3", hours=-1.0, runs=3, jobs=6)
 
-        for a, b in zip(_runs(root, "P3"), _runs(root, "S3")):
+        for a, b in zip(_runs(root, "P3"), _runs(root, "S3"), strict=True):
             assert a["grind"]["reason"] == b["grind"]["reason"] == grind.OVER
             assert a["grind"]["step"] == b["grind"]["step"]
             assert a["grind"]["chunk"] == b["grind"]["chunk"]
             assert len(a["rolls"]) == len(b["rolls"])
 
     def test_one_worker_or_one_run_never_schedules(self, root: Path) -> None:
-        """Neither can drain into an idle stretch, so a leg boundary would be
-        pure overhead - the ordinary path has to stay exactly what it was."""
-        alone = self._batch(root, "Alone", 1.0, runs=1, jobs=4, legs=grind.leg_plan())
-        serial = self._batch(root, "Serial2", 1.0, runs=3, jobs=1, legs=grind.leg_plan())
+        """Neither shares its threads with another run, and both still land
+        every run they were asked for."""
+        alone = _grind(root, name="Alone", hours=1.0, runs=1, jobs=4)
+        serial = _grind(root, name="Serial2", hours=1.0, runs=3, jobs=1)
 
         assert len(alone.runs) == 1
         assert len(serial.runs) == 3
@@ -553,24 +436,51 @@ class TestCollate:
         assert found == {"runs": [], "distribution": [], "chunks": [], "unwalled": {}}
 
 
+def _real_root(tmp_path: Path) -> Path:
+    """A root of its own to write in, beside links to the real reference data."""
+    from engine.store.cache import data_root
+
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "src").mkdir()
+    for link in ("cache/reference", "pyproject.toml", "src/chunksim"):
+        (tmp_path / link).symlink_to(data_root() / link)
+    return tmp_path
+
+
+@pytest.mark.real_cache
+def test_a_wave_step_prices_the_same_as_the_sequential_one(tmp_path: Path) -> None:
+    """The parallel half has to agree with the serial half figure for figure,
+    or the wavefront would answer a different question fast. Over the real
+    export, since a hand-built one has nothing a step could cost."""
+    from engine.store.cache import data_root, read_cache
+
+    root, payload = _real_root(tmp_path), read_cache("fray", root=data_root())["data"]
+    straight, wave = (
+        run_batch(
+            name=f"jobs-{jobs}", payload=payload, base_map="fray", rolls=8, seed=20260829,
+            root=root, stop_over_hours=1e9, jobs=jobs,
+        ).runs[0]
+        for jobs in (1, 6)
+    )
+
+    assert any(straight.series.added), "nothing cost anything, so this asserts nothing"
+    assert wave.rolls == straight.rolls
+    assert wave.series.added == straight.series.added
+    assert wave.series.totals == straight.series.totals
+
+
 @pytest.mark.slow
 @pytest.mark.real_cache
 @pytest.mark.parametrize("map_id", ["fray", "verf"])
-def test_skipping_a_roll_that_wants_nothing_new_costs_the_same(
-    real_export: Any,
-    real_tasks_map: dict[str, str],
-    map_id: str,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_skipping_a_roll_that_wants_nothing_new_costs_the_same(map_id: str, tmp_path: Path) -> None:
     """**The whole evidence for the root discard, and it is measurement.**
 
     A roll wanting exactly what the last one wanted reports an empty diff,
-    because `timeline.added_estimate` filters by *name* and never asks what
-    anything costs. That half is exact. What is not proved is the other - that
-    a price cannot *rise* with no new name to explain it - so this runs a real
-    grind both ways and compares every `added`, which is the number the
-    stopping decision is made on.
+    because `added_estimate` filters by *name* and never asks what anything
+    costs. That half is exact. What is not proved is the other - that a price
+    cannot *rise* with no new name to explain it - so this runs a real grind
+    and then prices every one of its rolls outright, comparing every `added`,
+    which is the number the stopping decision is made on.
 
     An earlier predicate left the outstanding quests out and reported a
     357.9-hour roll as free; only comparing the whole series caught it, which
@@ -578,45 +488,28 @@ def test_skipping_a_roll_that_wants_nothing_new_costs_the_same(
 
     `totals` is deliberately **not** compared: a skipped step carries its
     total forward, and that drift is the known, recorded cost of this - see
-    `Frontier.provisional`.
+    `Series.provisional`.
     """
-    from chunksim.derive.pipeline import load_map_state
-    from chunksim.runs.batch import RunSpec
-    from chunksim.store.cache import data_root, read_cache
-    from chunksim.store.derived_cache import CacheBehaviour
+    from engine.runs.batch import open_pricer, open_world, price_detail
+    from engine.store.cache import data_root, read_cache
 
-    envelope = read_cache(map_id, root=data_root())
-    payload = envelope["data"]
-    state, unlocked = load_map_state(payload, real_export, real_tasks_map)
-    assert state is not None and unlocked
+    _real_root(tmp_path)
+    payload = read_cache(map_id, root=data_root())["data"]
+    run = run_batch(
+        name="skip", payload=payload, base_map=map_id, rolls=12, seed=20260829,
+        root=tmp_path, stop_over_hours=1e9,
+    ).runs[0]
+    assert len(run.rolls) == 12
 
-    series: dict[bool, tuple[float, ...]] = {}
-    provisional: dict[bool, tuple[int, ...]] = {}
-    for skipping in (False, True):
-        if not skipping:
-            # No naming walk means the predicate never runs and every step is
-            # priced - the definition this arm is the control for.
-            monkeypatch.setattr(grind, "naming_walk", lambda *a, **k: None)
-        else:
-            monkeypatch.undo()
-        spec = RunSpec(
-            directory=tmp_path / f"{map_id}-{skipping}" / "run-0",
-            name="run-0",
-            seed=20260829,
-            rolls=12,
-            payload=payload,
-            base_map=map_id,
-            base_fetched_at=None,
-            chunkinfo_path=None,
-            root=None,
-            batch_id="skip-oracle",
-            cache_behaviour=CacheBehaviour.ALL,
-            stop_over_hours=1e9,
-        )
-        leg = grind.advance(spec, budget=12)
-        series[skipping] = tuple(round(x, 4) for x in leg.frontier.added)
-        provisional[skipping] = leg.frontier.provisional
+    world = open_world(None, tmp_path)
+    pricer = open_pricer(world, tmp_path, "skip")
+    held = [dict.fromkeys(payload["chunks"]["unlocked"], True)]
+    for chunk in run.rolls:
+        held.append({**held[-1], chunk: True})
+    priced = [
+        round(price_detail(world, pricer, payload, held[order - 1:order + 1], held[order], tmp_path).total_hours, 4)
+        for order in range(1, len(held))
+    ]
 
-    assert series[True] == series[False], f"{map_id}: the skip changed a roll's cost"
-    assert not provisional[False], "nothing may be provisional when nothing was skipped"
-    assert provisional[True], "the skip never fired, so this asserts nothing"
+    assert [round(x, 4) for x in run.series.added[1:]] == priced, f"{map_id}: the skip changed a roll's cost"
+    assert run.series.provisional, "the skip never fired, so this asserts nothing"

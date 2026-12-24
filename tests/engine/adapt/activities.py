@@ -50,7 +50,7 @@ def _filling(call: Any) -> Any:
 for _name in ("chisel", "feathering", "fremennikicons", "gnomecooking", "greenman", "herblore"):
 
     @adapts(f"costing.{_name}")
-    def _stated(module: Any) -> None:
+    def _ticks(module: Any) -> None:
         for name in ("stated_ticks", "cleaning_ticks"):
             if name in vars(module):
                 setattr(module, name, _filling(vars(module)[name]))

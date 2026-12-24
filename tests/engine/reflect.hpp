@@ -69,6 +69,9 @@ bool named(Sym sym);
 // The Python half: `Seq`, a tuple equal to a list, and the dataclass maker.
 nb::object helper(const char* name);
 nb::object seq(nb::list items);
+// A `std::string` holds text or a file's bytes: what is not UTF-8 is `bytes`.
+nb::object text(std::string_view value);
+const std::string& blob(nb::handle bytes);
 
 template <class T, template <class...> class C> constexpr bool is_a = false;
 template <template <class...> class C, class... A> constexpr bool is_a<C<A...>, C> = true;
@@ -210,7 +213,7 @@ template <class T> nb::object to_py(const T& value) {
   }
   else if constexpr (std::is_floating_point_v<U>) return nb::float_(value);
   else if constexpr (std::is_integral_v<U>) return nb::int_(value);
-  else if constexpr (std::is_same_v<U, std::string> || std::is_same_v<U, std::string_view>) return binding::text_of(intern(value));
+  else if constexpr (std::is_same_v<U, std::string> || std::is_same_v<U, std::string_view>) return text(value);
   else if constexpr (std::is_same_v<U, std::filesystem::path>) return nb::module_::import_("pathlib").attr("Path")(value.string().c_str());
   else if constexpr (std::is_same_v<U, const char*>) return value == nullptr ? nb::object(nb::none()) : nb::object(nb::str(value));
   else if constexpr (std::is_pointer_v<U>) {
@@ -314,10 +317,12 @@ template <class T> std::shared_ptr<T> from_py(nb::handle object) {
     return std::make_shared<U>(static_cast<U>(PyLong_AsLongLong(o)));
   }
   else if constexpr (std::is_same_v<U, std::string>) {
+    if (PyBytes_Check(o)) return std::make_shared<U>(blob(object));
     if (!PyUnicode_Check(o)) refuse();
     return std::make_shared<U>(str(binding::sym_of(object)));
   }
   else if constexpr (std::is_same_v<U, std::string_view>) {
+    if (PyBytes_Check(o)) return std::make_shared<U>(blob(object));
     if (!PyUnicode_Check(o)) refuse();
     return std::make_shared<U>(str(binding::sym_of(object)));
   }

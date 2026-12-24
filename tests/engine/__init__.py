@@ -28,7 +28,6 @@ SOURCES = Path(__file__).resolve().parents[2] / "src" / "chunksim" / "engine"
 _FILLERS: dict[str, Any] = _reflected.FILLERS
 # What a file of its own held before two or three of them shared one.
 _SHARED = {
-    "remote.bounty": "remote.courier",
     "remote.farming": "remote.skillcalc",
     "remote.hiscores": "remote.courier",
     "runs.grind": "runs.batch",

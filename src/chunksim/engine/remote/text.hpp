@@ -79,6 +79,8 @@ std::optional<double> loose_number(const Value* value);  // a number, or a strin
 using Fields = std::map<std::string, std::string, std::less<>>;
 std::string field(const Fields& fields, std::string_view key);  // empty where absent
 const std::string& needed(const Fields& fields, std::string_view key);  // throws where absent
+Fields arguments(std::string_view body);  // a line template's named arguments, the last of a repeated name winning
+int whole(std::string_view digits);
 
 std::string unescape_html(std::string_view text);
 std::string repr(const Value& value);  // Python's, for a JSON value

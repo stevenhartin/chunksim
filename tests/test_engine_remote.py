@@ -1,50 +1,32 @@
-"""The C++ fetches and page parsers against the Python ones they port.
+"""The fetches and page parsers, as the binding's `remote` answers them.
 
-Nothing here reaches the network: both sides are given the same stand-in. The
-whole scrape is compared over saved pages by `tools/shadow_remote.py`.
+Nothing here reaches the network: the engine is given a stand-in.
 """
 
-import io
 import json
-import urllib.error
-import urllib.request
 from collections.abc import Callable, Iterator
-from email.message import Message
 from typing import Any
 
 import pytest
+import recorded
 
 from chunksim import _engine
-from chunksim.remote import api, bounty, courier, wiki
 
 remote = _engine.remote
 Answer = bytes | int | str | None
 
 
 @pytest.fixture
-def answer(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[Callable[[str], Answer]], list[tuple[str, bool]]]]:
-    """Give both engines one network; the list is what each asked it for."""
+def answer() -> Iterator[Callable[[Callable[[str], Answer]], list[tuple[str, bool]]]]:
+    """Give the engine a network; the list is what it was asked, and whether it said who by."""
 
     def use(reply: Callable[[str], Answer]) -> list[tuple[str, bool]]:
         asked: list[tuple[str, bool]] = []
-
-        def urlopen(target: Any, timeout: float | None = None) -> io.BytesIO:
-            request = target if isinstance(target, urllib.request.Request) else urllib.request.Request(target)
-            asked.append((request.full_url, request.get_header("User-agent") is not None))
-            said = reply(request.full_url)
-            if said is None:
-                raise TimeoutError
-            if isinstance(said, int):
-                raise urllib.error.HTTPError(request.full_url, said, "", Message(), None)
-            if isinstance(said, str):
-                raise urllib.error.URLError(said)
-            return io.BytesIO(said)
 
         def native(url: str, timeout: float, says_who: bool) -> Answer:
             asked.append((url, says_who))
             return reply(url)
 
-        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
         remote.use_transport(native)
         return asked
 
@@ -52,22 +34,15 @@ def answer(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[Callable[[str]
     remote.use_transport(None)
 
 
-@pytest.mark.parametrize(
-    "said",
-    [404, 503, None, "[Errno 111] Connection refused", b"null", b"[1]", b"3", b"true", b'"x"', b"{", b"", b'{"a": }',
-     b'{"a": 1} x', b'{"a": 1, "a": {"b": [1.5, null]}}'],
-)
-@pytest.mark.parametrize("map_id", ["fray", "it's", "a map b"])
-def test_a_fetched_map_and_every_way_it_can_fail(answer: Any, said: Answer, map_id: str) -> None:
-    asked = answer(lambda url: said)
-    outcomes = []
-    for fetch, error in ((api.fetch_map, api.FetchError), (remote.fetch_map, remote.FetchError)):
-        try:
-            outcomes.append(("map", fetch(map_id, timeout=2.5)))
-        except error as exc:
-            outcomes.append(("error", str(exc)))
-    assert outcomes[0] == outcomes[1]
-    assert asked == [(api.map_url(map_id), False)] * 2
+@pytest.mark.parametrize(("said", "map_id", "url", "expected"), recorded.read("fetches"))
+def test_a_fetched_map_and_every_way_it_can_fail(answer: Any, said: Any, map_id: str, url: str, expected: Any) -> None:
+    asked = answer(lambda _: said["body"].encode() if isinstance(said, dict) else said)
+    try:
+        outcome = ["map", remote.fetch_map(map_id, timeout=2.5)]
+    except remote.FetchError as exc:
+        outcome = ["error", str(exc)]
+    assert outcome == expected
+    assert asked == [(url, False)]
 
 
 def test_only_the_wiki_is_told_who_is_asking(answer: Any) -> None:
@@ -89,18 +64,17 @@ def test_pages_come_back_under_the_title_asked_for(answer: Any) -> None:
         + [{"title": "Gone", "missing": True}],
     }}).encode()
     asked = answer(lambda url: body)
-    expected = courier.build_tables(api.fetch_wiki_pages).as_dict()
-    assert expected["tasks"] and expected["ports"]["A"]["board"]
-    assert remote.courier_tables() == expected
-    assert asked[0] == asked[1]
-    assert remote.bounty_tables() == bounty.build_tables(api.fetch_wiki_pages).as_dict()
+    assert remote.courier_tables() == {
+        "tasks": [{"level": 3, "experience": 70, "notice_board": "A", "cargo": "B", "destination": "C", "crates": 2}],
+        "ports": {
+            "A": {"chunk": "12850", "x": 3200, "y": 3201, "board": True},
+            "B's": {"chunk": "258", "x": 64, "y": 128, "board": False},
+        },
+    }
+    assert "Courier" in asked[0][0]
+    assert remote.bounty_tables() == {"tasks": [], "hitpoints": {}}
 
 
-@pytest.mark.parametrize(
-    "raw",
-    ["", "1,200", "422.8", ".5273*20 + .4727*30", "{{#expr:67*10}}", "{{formatnum:{{#expr:(3050 + 1050) round 0}}}}", "54*9.5",
-     "{{#expr:{{GEP|Blood essence}}*2}}", "[[Foo|12]]", "about 40", "1/0", "(2+3)*-4", "2**3", "7//2", "007", "007.5", "00", "1.2.3", "5 5",
-     "()", "(1", "1)", "--3", "+-3", "2*(3+4)/7", "3(4)", "-", ".", "1.", "1 round 2", "10 000", "- 3", "1/(2-2)", "1,2,3", "-,5", "~12"],
-)
-def test_a_guides_arithmetic(raw: str) -> None:
-    assert remote.parse_amount(raw) == wiki.parse_amount(raw)
+@pytest.mark.parametrize(("raw", "amount"), recorded.read("amounts"))
+def test_a_guides_arithmetic(raw: str, amount: float | None) -> None:
+    assert remote.parse_amount(raw) == amount

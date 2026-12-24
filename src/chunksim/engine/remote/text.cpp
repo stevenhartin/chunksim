@@ -186,6 +186,14 @@ const std::string& needed(const Fields& fields, std::string_view key) {
   return found->second;
 }
 
+Fields arguments(std::string_view body) {
+  Fields out;
+  for (const std::string_view part : split(body, "|"))
+    if (const auto pair = partition(part, '=')) out[std::string(py::strip(pair->first))] = py::strip(pair->second);
+  return out;
+}
+int whole(std::string_view digits) { return static_cast<int>(must(digits)); }
+
 // **Numeric references and the names an item's title could plausibly hold**, not HTML5's 2,231:
 // an unknown one is left as it was written, which is also what Python does with a name it does
 // not know. The pages read today carry `&#39;` and nothing else.

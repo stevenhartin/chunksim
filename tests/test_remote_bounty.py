@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.remote import bounty
+from engine.costing.bounty import kills_for
+from engine.remote import bounty
 
 _TASKS = """
 {{BountyTaskLine|level=50|xp=14575|noticeBoard=Catherby|monster=Albatross|item=Albatross beak|qty=5|rarity=1/10|taskId=465}}
@@ -50,8 +51,8 @@ class TestTheTaskTable:
         """The mean of a negative binomial, which is the honest figure for
         something run for hours."""
         beak, feather = bounty.parse_tasks(_TASKS)
-        assert beak.kills == 50.0
-        assert feather.kills == 40.0
+        assert kills_for(beak.quantity, beak.rarity) == 50.0
+        assert kills_for(feather.quantity, feather.rarity) == 40.0
 
     def test_experience_is_a_property_of_the_monster(self) -> None:
         """Both Albatross rows pay the same whatever the item or quantity, so
@@ -98,7 +99,7 @@ class TestAgainstTheRealBlob:
     def test_the_shipped_table_covers_every_bounty_monster(self) -> None:
         """**The join that would fail silently.** Every monster the table
         names must have health, or its bounty prices at nothing."""
-        from chunksim.store import cache
+        from engine.store import cache
 
         blob = cache.read_blob(cache.BOUNTY_BLOB_NAME)["data"]
         assert len(blob["tasks"]) > 100

@@ -74,6 +74,9 @@ std::string digest_or_empty(const auto& locate) {
   }
 }
 
+// Of the calculator's sources, taken when they were compiled; empty without them.
+std::string dps_library_digest() { return CHUNKSIM_DPS_DIGEST; }
+
 }  // namespace
 
 PricingDigests pricing_digests(const cache::Root& root, std::optional<std::string_view> map_id) {
@@ -83,7 +86,7 @@ PricingDigests pricing_digests(const cache::Root& root, std::optional<std::strin
   out.aliases = blob(cache::kAliasesBlob);
   out.recipes = blob(cache::kRecipesBlob);
   // The two task tables price methods as the rates do, so they are part of them.
-  out.library = std::string(CHUNKSIM_DPS_DIGEST) + blob(cache::kCourierBlob) + blob(cache::kBountyBlob);
+  out.library = dps_library_digest() + blob(cache::kCourierBlob) + blob(cache::kBountyBlob);
   out.overrides = digest_or_empty([&] { return cache::overrides_source(root); });
   out.gathering = digest_or_empty([&] { return cache::gathering_source(root); });
   if (map_id) {
