@@ -14,13 +14,20 @@ namespace nb = nanobind;
 inline Sym sym_of(nb::handle text) {
   Py_ssize_t size = 0;
   const char* data = PyUnicode_AsUTF8AndSize(text.ptr(), &size);
-  if (data == nullptr) throw nb::python_error();
+  if (data == nullptr) {  // half a surrogate pair, which a `str` may hold and UTF-8 may not
+    PyErr_Clear();
+    const nb::object bytes = nb::steal(PyUnicode_AsEncodedString(text.ptr(), "utf-8", "surrogatepass"));
+    if (!bytes.is_valid()) throw nb::python_error();
+    return intern({PyBytes_AS_STRING(bytes.ptr()), static_cast<std::size_t>(PyBytes_GET_SIZE(bytes.ptr()))});
+  }
   return intern({data, static_cast<std::size_t>(size)});
 }
 
 inline nb::object text_of(Sym sym) {
   const std::string& text = str(sym);
-  return nb::steal(PyUnicode_DecodeUTF8(text.data(), static_cast<Py_ssize_t>(text.size()), nullptr));
+  nb::object found = nb::steal(PyUnicode_DecodeUTF8(text.data(), static_cast<Py_ssize_t>(text.size()), "surrogatepass"));
+  if (!found.is_valid()) throw nb::python_error();
+  return found;
 }
 
 inline Value to_value(nb::handle object, Arena& arena);

@@ -475,8 +475,10 @@ still what runs** - nothing in the package imports `_engine` yet - so a change t
 to land in both, and `tests/test_engine_*.py` is what notices when it did not. The bar is identical
 answers, last bit and iteration order included: `tools/shadow.py` (sources and challenges),
 `tools/shadow_derive.py` (all of `derive/`), `tools/shadow_walk.py` (the item walk) and
-`tools/shadow_costing.py` (`costing/`, from the gathering tables to a whole estimate) run both
-implementations over real and randomised maps.
+`tools/shadow_costing.py` (`costing/`, from the gathering tables to a whole estimate and the training
+reports) run both implementations over real and randomised maps. The `dps` extra is a C++ library of
+its own, in that project's `cpp/`: CMake links a checkout beside this one where it finds one
+(`OSRS_DPS_DIR` names another), and without it the engine prices fights from the scrape.
 `make engine` builds it and `make compile` depends on that, so CMake, Ninja, a C++23 compiler and
 `pip install -e ".[dev]"`'s nanobind are needed to run `make check`.
 

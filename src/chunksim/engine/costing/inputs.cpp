@@ -323,23 +323,50 @@ std::pair<Heuristics, RecipeCoverage> recipe_priced(const Reference& reference, 
   return {std::move(heuristics), std::move(coverage)};
 }
 
-Heuristics priced_heuristics(const Reference& reference, const MapState& state, const Derived& derived) {
+PricedState priced_heuristics(const Reference& reference, const MapState& state, const Derived& derived,
+                         std::shared_ptr<const dps_bridge::Fights> previous) {
   const ReferenceBlobs& blobs = *reference.blobs;
   const ChunkInfo& info = *reference.info;
-  Heuristics priced = recipe_priced(reference, state, derived).first;
+  PricedState out;
+  out.heuristics = recipe_priced(reference, state, derived).first;
+  Heuristics& priced = out.heuristics;
   const SkillLevels goals = goal_levels(state, derived, effective_levels(state, blobs));
-  combat_xp::CombatRates combat =
-      combat_xp::combat_rates(derived, priced, goals, {}, combat_xp::spawn_caps(info, derived), info);
+  const OMap<double> caps = combat_xp::spawn_caps(info, derived);
+  OMap<combat_xp::StyleRate> by_style;
+  Methods curves;
+  if (reference.fights) {
+    dps_bridge::Session session(info, derived, goals, *reference.fights, std::move(previous));
+    out.coverage = session.enrich(priced, blobs.pinned_monsters(), blobs.pinned_slayer());
+    for (const auto& [style, rate] :
+         session.price_combat(combat_xp::farmable_providers(derived, info), priced.monster_stats, caps))
+      by_style[style] = {rate.monster, rate.damage_per_hour};
+    curves = combat_xp::combat_curves(
+        by_style,
+        [&](Sym monster, Sym style, Sym skill) {
+          const MonsterStats* stats = priced.monster_stats.find(monster);
+          const double* cap = caps.find(monster);
+          return session.combat_curve(monster, style, skill, cap != nullptr ? std::optional(*cap) : std::nullopt,
+                                      stats != nullptr ? stats->xp_multiplier() : 1.0);
+        },
+        priced.spells);
+    OMap<double> runs = session.run_seconds();
+    lay(runs, priced.run_seconds);  // what somebody wrote down still wins
+    priced.run_seconds = std::move(runs);
+    out.fights = session.fights();
+  }
+  combat_xp::CombatRates combat = combat_xp::combat_rates(derived, priced, goals, by_style, caps, info);
   append(priced.computed, bounty::methods(derived.challenges.valid, derived.index.monsters, derived.expanded, info,
                                           *blobs.courier, *blobs.bounty, priced));
+  append(priced.computed, curves);
   for (const auto& [skill, rate] : combat.rates) {
-    if (rate.value <= 0) continue;
+    // A curve answers for the whole climb, so its flat twin would only repeat it.
+    if (curves.contains(skill) || rate.value <= 0) continue;
     const std::string target = str(rate.source).substr(std::string_view("combat:").size());
     priced.computed[skill].push_back({intern(target), rate.value, std::nullopt, rate.match, "monster_stats/" + target});
   }
   priced.combat = std::move(combat.rates);
   priced.combat_damage = std::move(combat.damages);
-  return priced;
+  return out;
 }
 
 }  // namespace chunksim::costing

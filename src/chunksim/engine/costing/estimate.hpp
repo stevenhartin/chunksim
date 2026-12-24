@@ -238,8 +238,10 @@ struct Reference {
   RecipeBook book;
   OMap<double> superior_table;
   std::unordered_map<Sym, const Challenge*> challenges;  // by name, the first category that has it
+  std::shared_ptr<const dps_bridge::Index> fights;       // unset: price combat from the scrape alone
 
-  Reference(std::shared_ptr<const ChunkInfo> info, std::shared_ptr<const ReferenceBlobs> blobs);
+  Reference(std::shared_ptr<const ChunkInfo> info, std::shared_ptr<const ReferenceBlobs> blobs,
+            bool with_fights = dps_bridge::kAvailable);
 };
 
 // One map's walk, ready to be asked.

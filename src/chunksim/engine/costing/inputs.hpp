@@ -25,6 +25,7 @@
 // extra through `dps_bridge.py`, which is why it sits beside them rather than in
 // the pure layer - `cli.py` and `gui/server.py` are its only callers.
 #pragma once
+#include "costing/dps_bridge.hpp"
 #include "costing/gathering.hpp"
 #include "costing/item_walk.hpp"
 #include "costing/levels.hpp"
@@ -154,7 +155,16 @@ Gathered gathered(const MapState& state, const Derived& derived, Heuristics heur
 
 struct Reference;  // `estimate.hpp`
 std::pair<Heuristics, RecipeCoverage> recipe_priced(const Reference& reference, const MapState& state, const Derived& derived);
+struct PricedState {
+  Heuristics heuristics;
+  std::optional<dps_bridge::Coverage> coverage;     // unset without the calculator
+  std::shared_ptr<const dps_bridge::Fights> fights;  // for the next state's `previous`
+};
 // `recipe_priced` with the combat layer on top: what an estimate is given.
-Heuristics priced_heuristics(const Reference& reference, const MapState& state, const Derived& derived);
+//
+// `previous` is an earlier state's fights. It changes how long this takes and
+// not what it says.
+PricedState priced_heuristics(const Reference& reference, const MapState& state, const Derived& derived,
+                         std::shared_ptr<const dps_bridge::Fights> previous = {});
 
 }  // namespace chunksim::costing

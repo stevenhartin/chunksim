@@ -125,11 +125,11 @@ const slayer::MasterRate* master_named(const std::vector<slayer::MasterRate>& ma
 
 }  // namespace
 
-Reference::Reference(std::shared_ptr<const ChunkInfo> export_info, std::shared_ptr<const ReferenceBlobs> reference)
+Reference::Reference(std::shared_ptr<const ChunkInfo> export_info, std::shared_ptr<const ReferenceBlobs> reference, bool with_fights)
     : info(std::move(export_info)), blobs(std::move(reference)), heuristics(load_heuristics(*info, *blobs)),
       index(build_world_index(info)), world(world_of(info, index)), by_lower(lowered_names(index)),
       book(info, std::shared_ptr<const Recipes>(blobs, &blobs->recipes), blobs->aliases),
-      superior_table(slayer::superior_table_items(*info)) {
+      superior_table(slayer::superior_table_items(*info)), fights(with_fights ? dps_bridge::load_index() : nullptr) {
   recipes_by_output = by_output(book);
   for (const Category& category : info->categories())
     for (const ChalId id : category.members)

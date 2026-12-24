@@ -11,6 +11,7 @@
 #include <chrono>
 
 #include "binding/convert.hpp"
+#include "model/json.hpp"
 #include "binding/costing.hpp"
 #include "binding/derive.hpp"
 #include "binding/walk.hpp"
@@ -100,6 +101,15 @@ nb::tuple calc(const ChunkInfo& info, nb::handle chunk_ids, nb::handle reachable
 }  // namespace
 
 NB_MODULE(_engine, m) {
+  nb::exception<json::Error>(m, "JsonError", PyExc_ValueError);
+  m.def("json_loads", [](const std::string& text) {
+    Arena arena;
+    return binding::from_value(json::parse(text, arena));
+  });
+  m.def("json_dumps", [](nb::handle data, int indent, bool sort_keys) {
+    Arena arena;
+    return json::dump(binding::to_value(data, arena), {indent, sort_keys});
+  }, "data"_a.none(), "indent"_a, "sort_keys"_a);
   m.doc() = "chunksim's C++ engine";
   nb::exception<NotPorted>(m, "NotPorted", PyExc_NotImplementedError);
 

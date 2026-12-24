@@ -28,6 +28,22 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS src/chunksim/engine/*.cpp)
 add_library(chunksim_engine STATIC ${ENGINE_SOURCES})
 target_include_directories(chunksim_engine PUBLIC src/chunksim/engine)
 
+# The combat calculator is a separate project, and optional: without it fights
+# keep their scraped rates. Any checkout of `osrs-dps` with a `cpp/` will do.
+set(OSRS_DPS_DIR "" CACHE PATH "A checkout of osrs-dps; empty looks beside this one")
+foreach(candidate IN ITEMS "${OSRS_DPS_DIR}" "${CMAKE_SOURCE_DIR}/../osrs-dps" "${CMAKE_SOURCE_DIR}/../osrsdps")
+  if(candidate AND EXISTS "${candidate}/cpp/CMakeLists.txt" AND NOT TARGET osrs_dps)
+    add_subdirectory("${candidate}/cpp" osrs_dps EXCLUDE_FROM_ALL)
+  endif()
+endforeach()
+option(CHUNKSIM_WITH_DPS "Link osrs-dps where a checkout is found" ON)
+if(CHUNKSIM_WITH_DPS AND TARGET osrs_dps)
+  target_link_libraries(chunksim_engine PRIVATE osrs_dps)
+  target_compile_definitions(chunksim_engine PRIVATE CHUNKSIM_DPS)
+else()
+  message(STATUS "osrs-dps not found: building without the combat calculator")
+endif()
+
 find_package(Python 3.14 REQUIRED COMPONENTS Interpreter Development.Module)
 execute_process(COMMAND ${Python_EXECUTABLE} -m nanobind --cmake_dir
                 OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE nanobind_ROOT)

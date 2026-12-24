@@ -9,18 +9,21 @@ difference names the module it came from. Exits 1 on any difference.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import fields, is_dataclass
+from functools import partial
 from typing import Any
 
 from shadow import differences, worlds
 
 from chunksim import _engine
-from chunksim.costing import dps_bridge, gathering, inputs
+from chunksim.costing import coverage, dps_bridge, gathering, inputs
 from chunksim.costing.estimate import EstimateResult, estimate
 from chunksim.derive import pipeline
+from chunksim.derive.search import build_world_index
 from chunksim.model.chunkinfo import ChunkInfo
 from chunksim.model.firebase import reverse_tasks_map
 from chunksim.store import cache
@@ -49,6 +52,14 @@ def estimated(result: EstimateResult) -> dict[str, Any]:
     }
 
 
+def rate_differences(ours: Any, theirs: dict[str, Any], path: str) -> list[str]:
+    """Two sets of rates. Python walks a frozenset for the skills a combat curve
+    covers, so where those land in `computed` is not an answer it gives twice."""
+    left, right = rates_of(ours), theirs
+    found = list(differences(left.pop("computed"), right.pop("computed"), f"{path}/computed", ordered=False))
+    return found + list(differences(left, right, path, ordered=False))
+
+
 def rates_of(heuristics: Any) -> dict[str, Any]:
     """`Heuristics` as the binding hands it back, less what it does not carry."""
     held = {field.name: plain(getattr(heuristics, field.name)) for field in fields(heuristics)}
@@ -57,13 +68,33 @@ def rates_of(heuristics: Any) -> dict[str, Any]:
     return held
 
 
-def without_fights(export: ChunkInfo) -> None:
-    """Price as an install without the combat extra does, and never from disk."""
-    setattr(dps_bridge, "DPS_AVAILABLE", False)
+def priced_from_scratch(with_fights: bool) -> None:
+    """Never answer from disk, and price combat only where asked to."""
+    setattr(dps_bridge, "DPS_AVAILABLE", with_fights and dps_bridge.DPS_AVAILABLE)
     setattr(inputs, "cached_enrich", lambda compute, *args, **kw: compute())
 
 
-def compare(share: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, list[str], float, float]]:
+def as_text(data: dict[str, Any]) -> dict[str, str]:
+    """Each branch as `--export-json` writes it, which tells an int from a float."""
+    return {name: json.dumps(part, sort_keys=True) for name, part in data.items()}
+
+
+def rows_of(state: Any, derived: Any, heuristics: Any, *, valid: bool) -> dict[str, Any]:
+    reach = coverage.Reachability.from_derived(derived, state)
+    return {skill: [row.as_dict() for row in coverage.statuses_for(
+        state.chunk_info, heuristics, skill, derived.challenges.valid.get(skill) or {}, only_reachable=valid,
+        absent=coverage.UNREACHABLE if valid else coverage.UNCOMPLETABLE, reach=reach)] for skill in coverage.SKILLS}
+
+
+def reports(state: Any, derived: Any, heuristics: Any, blobs: Any) -> tuple[dict[str, Any], ...]:
+    """What `chunksim training` prints: the best per skill, every method, and what priced each."""
+    best = coverage.best_methods(derived, state.chunk_info, heuristics, inputs.effective_levels(state, blobs), coverage.SKILLS)
+    methods = {skill: [option.as_dict() for option in coverage.skill_methods(derived, state.chunk_info, heuristics, skill)]
+               for skill in coverage.SKILLS}
+    return {k: v.as_dict() if v else None for k, v in best.items()}, methods, rows_of(state, derived, heuristics, valid=True)
+
+
+def compare(share: list[tuple[str, dict[str, Any]]], with_fights: bool) -> list[tuple[str, list[str], float, float]]:
     export = ChunkInfo(cache.read_chunkinfo())
     tasks = reverse_tasks_map(cache.read_blob(cache.TASKS_MAP_BLOB_NAME)["data"])
     base = _engine.chunk_info(export.data)
@@ -74,9 +105,12 @@ def compare(share: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, list[str
         "scraped": blobs.scraped, "overrides": blobs.overrides, "courier": blobs.courier, "bounty": blobs.bounty,
         "recipes": inputs._recipe_blob(), "gathering": cache.read_gathering(), "aliases": dict(blobs.aliases),
         "linked": blobs.linked_experience, "set": blobs.set_experience})
+    world = build_world_index(export)
     pinned = frozenset(blobs.overrides.get("training") or {})
-    without_fights(export)
-    whole = _engine.Reference(base, reference)
+    priced_from_scratch(with_fights)
+    whole = _engine.Reference(base, reference, with_fights)
+    carried: Any = None  # the last world's fights, as a run hands them on
+    held: Any = None
     known = Digests(chunkinfo="shadow", tasks_map="shadow")
     out = []
     for name, payload in share:
@@ -109,16 +143,27 @@ def compare(share: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, list[str
         for layer, left, right in zip(("banded", "action_seconds", "training", "refused"), spent, got):
             found += differences(left, right, f"gathered {layer}")
         start = time.perf_counter()
-        whole_layers = inputs.priced_layers(state, unlocked, ours, known, reference=blobs)
-        answer = estimate(state, ours, whole_layers.world, whole_layers.heuristics,
-                          level_overrides=inputs.effective_levels(state, blobs), recipes=blobs.recipes)
+        given = (state, unlocked, ours, rated, blobs.levels, known)
+        final, seen_fights = inputs.priced_heuristics(*given, world=world, reference=blobs)
+        answer = estimate(state, ours, world, final, level_overrides=inputs.effective_levels(state, blobs),
+                          recipes=blobs.recipes)
         slow += time.perf_counter() - start
         start = time.perf_counter()
-        rates = _engine.priced_heuristics(whole, mine, theirs)
+        rates, covered, _ = _engine.priced_heuristics(whole, mine, theirs)
         counted = _engine.estimate(whole, mine, theirs, rates)
         fast += time.perf_counter() - start
-        found += differences(rates_of(whole_layers.heuristics), rates.as_python(), "priced", ordered=False)
+        found += rate_differences(final, rates.as_python(), "priced")
+        found += differences(plain(seen_fights), covered, "coverage")
         found += differences(estimated(answer), {name: counted[name] for name in estimated(answer)}, "estimate")
+        for layer, left, right in zip(("estimate json", "best", "methods", "statuses", "every status"), (
+                answer.as_dict(), *reports(state, ours, final, blobs), rows_of(state, ours, final, valid=False)), (
+                _engine.estimate_dict(whole, mine, theirs, rates), *_engine.training_dict(whole, mine, theirs, rates, True),
+                _engine.training_dict(whole, mine, theirs, rates, False)[2])):
+            found += differences(as_text(left), as_text(right), layer)
+        if with_fights:
+            final, _, carried = inputs.priced_heuristics_reusing(*given, world=world, reference=blobs, previous=carried)
+            rates, _, held = _engine.priced_heuristics(whole, mine, theirs, held)
+            found += rate_differences(final, rates.as_python(), "carried")
         out.append((name, found, slow, fast))
     return out
 
@@ -130,6 +175,7 @@ def main() -> int:
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--fuzz", type=int, default=20, help="how many randomised worlds")
     parser.add_argument("--only", default=None, help="substring of a world's name")
+    parser.add_argument("--without-dps", action="store_true", help="price as an install without the calculator does")
     args = parser.parse_args()
     export = ChunkInfo(cache.read_chunkinfo())
     grind = args.grind if args.grind != "none" else None
@@ -137,7 +183,8 @@ def main() -> int:
     bad = priced = 0
     slow = fast = 0.0
     with ProcessPoolExecutor(args.jobs) as pool:
-        for part in pool.map(compare, [chosen[i :: args.jobs] for i in range(args.jobs)]):
+        for part in pool.map(partial(compare, with_fights=not args.without_dps),
+                             [chosen[i :: args.jobs] for i in range(args.jobs)]):
             for name, found, python, engine in part:
                 priced += 1
                 bad += bool(found)

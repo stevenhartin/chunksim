@@ -1,6 +1,7 @@
 // `costing/` as Python sees it: plain data out, for the shadow comparison.
 #pragma once
 #include "binding/convert.hpp"
+#include "costing/as_dict.hpp"
 #include "costing/gathering.hpp"
 #include "costing/heuristics.hpp"
 #include "costing/estimate.hpp"
@@ -133,6 +134,11 @@ inline nb::dict plain(const costing::EstimateResult& r) {
   return out;
 }
 
+// One state's fights, held for the next: the type itself stays the bridge's own.
+struct HeldFights {
+  std::shared_ptr<const costing::dps_bridge::Fights> fights;
+};
+
 inline void bind_costing(nb::module_& m) {
   nb::class_<costing::gathering::Tables>(m, "GatheringTables").def("__init__", [](costing::gathering::Tables* self, nb::handle raw) {
     Arena arena;
@@ -187,16 +193,55 @@ inline void bind_costing(nb::module_& m) {
                           plain(got.coverage.refused));
   });
   nb::class_<costing::Reference>(m, "Reference")
-      .def("__init__", [](costing::Reference* self, std::shared_ptr<ChunkInfo> info, std::shared_ptr<costing::ReferenceBlobs> blobs) {
-        new (self) costing::Reference(std::move(info), std::move(blobs));
-      });
+      .def("__init__", [](costing::Reference* self, std::shared_ptr<ChunkInfo> info, std::shared_ptr<costing::ReferenceBlobs> blobs,
+                          bool with_fights) {
+        new (self) costing::Reference(std::move(info), std::move(blobs), with_fights && costing::dps_bridge::kAvailable);
+      }, nb::arg("info"), nb::arg("blobs"), nb::arg("with_fights") = true);
+  m.attr("DPS_AVAILABLE") = costing::dps_bridge::kAvailable;
+  nb::class_<HeldFights>(m, "Fights");
   m.def("recipe_priced", [](const costing::Reference& reference, const MapState& state, const Derived& derived) {
     return costing::recipe_priced(reference, state, derived).first;
   });
-  m.def("priced_heuristics", &costing::priced_heuristics);
+  m.def("priced_heuristics", [](const costing::Reference& reference, const MapState& state, const Derived& derived,
+                                const HeldFights* previous) {
+    costing::PricedState priced = costing::priced_heuristics(
+        reference, state, derived, previous != nullptr ? previous->fights : nullptr);
+    nb::object seen = nb::none();
+    if (const auto& c = priced.coverage)
+      seen = nb::make_tuple(c->monsters, c->offered, c->slayer_tasks, plain(c->styles), c->pinned);
+    return nb::make_tuple(std::move(priced.heuristics), seen, HeldFights{std::move(priced.fights)});
+  }, nb::arg("reference"), nb::arg("state"), nb::arg("derived"), nb::arg("previous").none() = nb::none());
   m.def("estimate", [](const costing::Reference& reference, const MapState& state, const Derived& derived,
                        const costing::Heuristics& heuristics) {
     return plain(costing::estimate(reference, state, derived, heuristics, costing::effective_levels(state, *reference.blobs)));
+  });
+  m.def("estimate_dict", [](const costing::Reference& reference, const MapState& state, const Derived& derived,
+                            const costing::Heuristics& heuristics) {
+    Arena arena;
+    return from_value(costing::as_dict(
+        costing::estimate(reference, state, derived, heuristics, costing::effective_levels(state, *reference.blobs)), arena));
+  });
+  m.def("training_dict", [](const costing::Reference& reference, const MapState& state, const Derived& derived,
+                            const costing::Heuristics& heuristics, bool only_reachable) {
+    namespace coverage = costing::coverage;
+    Arena arena;
+    const costing::SkillLevels at = costing::effective_levels(state, *reference.blobs);
+    const coverage::Reachability reach(derived, state);
+    nb::dict best, methods, statuses;
+    for (const Sym skill : coverage::skills()) {
+      const auto option = coverage::best_method(derived, *reference.info, heuristics, at, skill);
+      best[name_of(skill)] = option ? from_value(costing::as_dict(*option, arena)) : nb::none();
+      nb::list options, rows;
+      for (const auto& o : costing::training_options(derived, *reference.info, heuristics, skill))
+        options.append(from_value(costing::as_dict(o, arena)));
+      for (const auto& row : coverage::statuses_for(
+               *reference.info, heuristics, skill, sub(derived.challenges.valid, skill), only_reachable,
+               only_reachable ? coverage::Status::Unreachable : coverage::Status::Uncompletable, reach))
+        rows.append(from_value(costing::as_dict(row, arena)));
+      methods[name_of(skill)] = options;
+      statuses[name_of(skill)] = rows;
+    }
+    return nb::make_tuple(best, methods, statuses);
   });
   m.def("activity_name", &costing::activity_name);
   m.def("streak_factor", &costing::streak_factor);

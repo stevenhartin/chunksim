@@ -75,7 +75,7 @@
 // Moons are registered into `dps_bridge.SCRIPTS` by that module, exactly as
 // `hydra.py`/`nightmare.py`/`zulrah.py`/`sire.py`/`grotesque_guardians.py` are.
 #include "costing/activities.hpp"
-#include "costing/instanced.hpp"
+#include "costing/fightscripts.hpp"
 
 namespace chunksim::costing::moons {
 namespace {
@@ -99,6 +99,14 @@ constexpr double kUniqueChance = 1.0 / 224.0;
 
 
 }  // namespace
+
+// Each moon, met only in the style it is weak to: Ranged and Magic are refused
+// outright rather than priced against a defence of 500.
+std::vector<FightScript> scripts() {
+  return {{"Blue Moon", {{.target = "Blue Moon", .hp_share = 1.0, .styles = only({Style::Crush})}}},
+          {"Blood Moon", {{.target = "Blood Moon", .hp_share = 1.0, .styles = only({Style::Slash})}}},
+          {"Eclipse Moon", {{.target = "Eclipse Moon#Regular", .hp_share = 1.0, .styles = only({Style::Stab})}}}};
+}
 
 // `{item: seconds}` for the item walk, at `PUBLISHED_SECONDS` - see
 // `costing/raids.item_seconds` for the shape and the reason it is
