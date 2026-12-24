@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from chunksim.model.summary import summarise
+from engine.model.summary import summarise
 
 PAYLOAD: dict[str, Any] = {
     "chunks": {
@@ -34,8 +34,8 @@ def test_summarise_counts_chunk_order_entries() -> None:
 def test_summarise_groups_active_tasks_by_category() -> None:
     summary = summarise(PAYLOAD)
 
-    assert summary.active_tasks == {"BiS": 1, "Diary": 2}
-    assert list(summary.active_tasks) == ["BiS", "Diary"], "categories should be sorted"
+    assert dict(summary.active_tasks) == {"BiS": 1, "Diary": 2}
+    assert list(dict(summary.active_tasks)) == ["BiS", "Diary"], "categories should be sorted"
     assert summary.active_task_total == 3
 
 
@@ -55,7 +55,7 @@ def test_summarise_ignores_truthy_non_boolean_rules() -> None:
 def test_summarise_skips_non_mapping_task_categories() -> None:
     summary = summarise({"chunkinfo": {"activeTasks": {"Diary": ["a", "b"], "BiS": {"c": {}}}}})
 
-    assert summary.active_tasks == {"BiS": 1}
+    assert dict(summary.active_tasks) == {"BiS": 1}
 
 
 def test_summarise_tolerates_empty_payload() -> None:
@@ -65,7 +65,7 @@ def test_summarise_tolerates_empty_payload() -> None:
 
     assert summary.unlocked_chunks == 0
     assert summary.chunk_order_entries == 0
-    assert summary.active_tasks == {}
+    assert dict(summary.active_tasks) == {}
     assert summary.active_task_total == 0
     assert (summary.rules_enabled, summary.rules_total) == (0, 0)
 

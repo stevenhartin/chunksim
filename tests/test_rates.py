@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from chunksim.model.rates import (
+from engine.model.rates import (
     build_clue_complete_num,
     build_rare_drop_num,
     build_secondary_primary_num,

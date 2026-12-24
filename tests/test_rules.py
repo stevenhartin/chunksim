@@ -11,9 +11,9 @@ from collections.abc import Mapping
 
 import pytest
 
-from chunksim.derive.pipeline import derive, load_map_state
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.model.rules import DEFAULT_RULES, default_rules
+from chunksim.gui.rules import DEFAULT_RULES, default_rules
+from engine.derive.pipeline import derive, load_map_state
+from engine.model.chunkinfo import ChunkInfo
 
 
 def test_the_table_is_upstreams_and_is_all_off() -> None:

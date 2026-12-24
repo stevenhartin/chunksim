@@ -9,12 +9,9 @@ fabricated.
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 
-from chunksim.model.firebase import (
+from engine.model.firebase import (
     encode_key,
     encode_string,
     reverse_tasks_map,
@@ -23,7 +20,6 @@ from chunksim.model.firebase import (
     decode_payload,
     decode_string,
     decode_value,
-    reverse_tasks_map,
 )
 
 
@@ -240,7 +236,7 @@ def test_an_apostrophe_takes_the_canonical_sentinel() -> None:
 
 
 @pytest.mark.real_cache
-def test_every_real_task_name_survives_the_round_trip() -> None:
+def test_every_real_task_name_survives_the_round_trip(real_tasks_map: dict[str, str]) -> None:
     """**The claim that matters, over 49,721 real names.**
 
     `encode(decode(k)) == k` is deliberately *not* asserted: upstream percent-
@@ -253,11 +249,7 @@ def test_every_real_task_name_survives_the_round_trip() -> None:
     `encode_string`) appear in no real name, which is the only honest defence:
     guarding a case upstream never produces would be inventing a format.
     """
-    # This checkout's own cache, not a `tmp_path` - the `real_cache` marker is
-    # exactly the statement that it is populated.
-    root = Path(__file__).resolve().parent.parent
-    blob = json.loads((root / "cache" / "reference" / "tasks_map.json").read_text())
-    names = set(reverse_tasks_map(blob["data"]).values())
+    names = set(real_tasks_map.values())
 
     assert len(names) > 1_000, "expected the real interning table"
     assert [name for name in names if decode_string(encode_string(name)) != name] == []
