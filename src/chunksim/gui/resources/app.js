@@ -3106,6 +3106,12 @@ async function loadMaps() {
     setMap((BOOT.map || keepMap).split("/")[0]);
   }
   if (!state.map) setMap(maps[0].map_id);
+  /* **The step goes with the map it belonged to.** Removing the map on screen
+   * lands here on another one, and a roll number carried across asks
+   * `/api/view` to rewind a map that may have no ledger at all - a 404, and a
+   * blank count until the next poll. The same rule as `selectMap`'s, needed
+   * twice because nobody selected this. */
+  if (state.map !== keepMap) { state.step = null; state.timeline = null; }
   setCompare(BOOT.compare || keepCompare || "");
   BOOT.map = BOOT.compare = "";
   /* The mode follows the map rather than the other way round, and no prompt:

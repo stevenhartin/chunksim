@@ -974,6 +974,19 @@ def test_a_deep_link_to_a_run_falls_back_to_its_batch() -> None:
     assert '.split("/")[0]' in body.group(1)
 
 
+def test_removing_the_map_on_screen_drops_its_step() -> None:
+    """`loadMaps` lands on another map when the open one is gone, and a step
+    kept from the first asks `/api/view` for a roll the second never had - a
+    404 and a blank count. It must be dropped after the map is settled."""
+    _, js, _ = _resources()
+
+    body = re.search(r"async function loadMaps\(\) \{(.*?)\n\}", js, re.DOTALL)
+    assert body is not None
+    reset = "if (state.map !== keepMap) { state.step = null; state.timeline = null; }"
+    assert reset in body.group(1)
+    assert body.group(1).index("setMap(maps[0].map_id)") < body.group(1).index(reset)
+
+
 def test_every_collapsible_list_has_an_owner_to_redraw_it() -> None:
     """**`Show 24 more` is wired by a naming convention, not by a handler.**
 
