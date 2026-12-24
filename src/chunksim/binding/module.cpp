@@ -18,6 +18,8 @@
 #include "binding/runs.hpp"
 #include "binding/remote.hpp"
 #include "binding/derive.hpp"
+#include "binding/panels.hpp"
+#include "binding/store.hpp"
 #include "binding/walk.hpp"
 #include "model/pycompat.hpp"
 
@@ -106,6 +108,7 @@ nb::tuple calc(const ChunkInfo& info, nb::handle chunk_ids, nb::handle reachable
 
 NB_MODULE(_engine, m) {
   nb::exception<json::Error>(m, "JsonError", PyExc_ValueError);
+  m.def("format_age", [](const std::optional<std::string>& stamp) { return format_age(stamp.value_or("")); }, "stamp"_a.none());
   m.def("json_loads", [](const std::string& text) {
     Arena arena;
     return binding::from_value(json::parse(text, arena));
@@ -136,6 +139,8 @@ NB_MODULE(_engine, m) {
   binding::bind_costing(m);
   bind_runs(m);
   binding::bind_remote(m);
+  binding::bind_panels(m);
+  binding::bind_store(m);
   nb::exception<cache::Miss>(m, "CacheMissError");
   nb::exception<runs::CarryDiverged>(m, "CarryDivergedError");
 

@@ -218,10 +218,10 @@ class TestTheDurationIsTunable:
     def test_the_panel_resolves_every_run_knob(self) -> None:
         """**What the old `actions/Inferno` failed.** Every place this project
         prices must resolve to its real duration, not to a fallback."""
-        from chunksim.costing.heuristics import Heuristics
+        from chunksim import _engine
         from chunksim.gui import knobs
 
-        heuristics = Heuristics()
+        heuristics = _engine.panels.rates({})
         for place in instanced.DEFAULT_RUN_SECONDS:
             got = knobs.effective(instanced.knob_for(place), heuristics)
             # See `test_no_final_boss_is_cheaper_than_five_minutes` on why

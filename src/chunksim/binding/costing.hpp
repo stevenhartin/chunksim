@@ -172,6 +172,8 @@ inline void bind_costing(nb::module_& m) {
                          std::move(slayer));
   });
   nb::class_<costing::ReferenceBlobs>(m, "ReferenceBlobs")
+      .def_prop_ro("scraped", [](const costing::ReferenceBlobs& self) { return from_value(Value::of(self.scraped)); })
+      .def_ro("scraped_found", &costing::ReferenceBlobs::scraped_found)
       .def("__init__", [](costing::ReferenceBlobs* self, nb::dict parts) {
         auto arena = std::make_shared<Arena>();
         const auto part = [&](const char* name) { return &dict_arg(parts[name], *arena); };

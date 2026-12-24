@@ -10,7 +10,7 @@ import pytest
 
 from chunksim.gui.derivation import Derivations
 from chunksim.gui.panels import task_panel
-from chunksim.store import cache
+from chunksim.gui import cache
 
 
 RUN = "verf-sim/run-001"
@@ -48,7 +48,7 @@ def test_the_last_step_is_the_map_itself(run_length: int) -> None:
     whole = derivations.load(RUN)
     last = derivations.load_step(RUN, run_length)
 
-    assert task_panel(last.derived) == task_panel(whole.derived)
+    assert task_panel(last) == task_panel(whole)
     assert set(last.unlocked) == set(whole.unlocked)
 
 

@@ -158,9 +158,10 @@ def test_both_apps_hand_the_pricer_the_same_pins(
     `pinned_slayer` is non-empty, or the comparison would be two empty dicts
     agreeing about nothing.
 
-    `cached_enrich` is stubbed out to call straight through: otherwise the
-    second app of the two reads the first one's cached answer and the pricer
-    is only ever called once.
+    The browser prices on the C++ engine, whose arguments nothing here can
+    watch, so its half is asked the other way round: each pin has to be the
+    rate it answers with after the fights are priced. The command line's
+    `cached_enrich` is stubbed out so its pricer is really called.
     """
     if not dps_bridge.DPS_AVAILABLE:
         pytest.skip("the dps extra is not installed")
@@ -170,7 +171,7 @@ def test_both_apps_hand_the_pricer_the_same_pins(
     (both_apps / "src" / "chunksim" / "heuristics").mkdir(parents=True, exist_ok=True)
     (both_apps / "src" / "chunksim" / "heuristics" / "overrides.json").write_text(
         json.dumps({"slayer": {"Duradel": {"Abyssal demon": {"kills_per_hour": 90}}},
-                    "monsters": {"Cow": {"kills_per_hour": 300}}})
+                    "monsters": {"Cow": {"value": 300}}})
     )
 
     calls: list[dict[str, Any]] = []
@@ -189,12 +190,19 @@ def test_both_apps_hand_the_pricer_the_same_pins(
 
     main(["estimate", "--export-json", "-"])
     capsys.readouterr()
-    handle_request("GET", "/api/estimate", {"map": ["fray"]}, Context(root=both_apps))
 
-    assert len(calls) == 2, "one of the two apps never reached the pricer"
+    assert len(calls) == 1, "the command line never reached the pricer"
     assert calls[0]["pinned_slayer"], "the fixture's slayer pin never arrived"
-    assert calls[0]["pinned_slayer"] == calls[1]["pinned_slayer"]
-    assert calls[0]["pinned_monsters"] == calls[1]["pinned_monsters"]
+    assert calls[0]["pinned_monsters"] == frozenset({"Cow"})
+
+    ctx = Context(root=both_apps)
+    for path, pinned in (
+        ("slayer/Duradel/Abyssal demon", 90),
+        ("monsters/Cow", 300),
+    ):
+        reply = handle_request("GET", "/api/heuristic", {"map": ["fray"], "path": [path]}, ctx)
+        assert reply.status == 200, reply.body
+        assert json.loads(reply.body)["effective"] == pinned, path
 
 
 class TestRecipePricedFoldsWalkHeuristicsBack:
@@ -529,7 +537,7 @@ def test_the_pins_are_read_together(tmp_path: Path) -> None:
     (tmp_path / "heuristics" / "overrides.json").write_text(
         json.dumps(
             {
-                "monsters": {"Cow": {"kills_per_hour": 300}},
+                "monsters": {"Cow": {"value": 300}},
                 "slayer": {"Duradel": {"Abyssal demon": {"kills_per_hour": 90}}},
                 "levels": {"Attack": 70},
             }

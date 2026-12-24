@@ -24,20 +24,23 @@ from __future__ import annotations
 
 from typing import Any
 from collections.abc import Callable
-from chunksim.remote.api import DEFAULT_TIMEOUT
-from chunksim.remote.api import FetchError
 from http import HTTPStatus
-from chunksim.remote.api import MAP_TILE_ATTRIBUTION
-from chunksim.remote.api import MAP_TILE_MAP_ID
-from chunksim.remote.api import MAP_TILE_URL
-from chunksim.remote.api import MAP_TILE_VERSION_URL
 from pathlib import Path
-from chunksim.store import cache
-from chunksim.remote.api import fetch_map_tile_version
+from chunksim import _engine
+from chunksim.gui import cache
 from chunksim.gui.http import Context
 from chunksim.gui.http import Response
 from chunksim.gui.http import _STATIC
 from chunksim.gui.http import _error
+
+_remote = _engine.remote
+DEFAULT_TIMEOUT = _remote.DEFAULT_TIMEOUT
+FetchError = _remote.FetchError
+MAP_TILE_ATTRIBUTION = _remote.MAP_TILE_ATTRIBUTION
+MAP_TILE_MAP_ID = _remote.MAP_TILE_MAP_ID
+MAP_TILE_URL = _remote.MAP_TILE_URL
+MAP_TILE_VERSION_URL = _remote.MAP_TILE_VERSION_URL
+fetch_map_tile_version = _remote.fetch_map_tile_version
 
 
 #: The reference blobs the page cares whether it has, and what to call them.

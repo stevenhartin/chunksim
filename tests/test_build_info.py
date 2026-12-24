@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from chunksim.store.build_info import (
+from chunksim.gui.build_info import (
     is_newer,
     parse_version,
     NO_WATERMARK_ENV,

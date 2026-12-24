@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from chunksim.store import cache
+from chunksim.gui import cache
 from chunksim.gui.server import Context, Response, handle_request
 
 
@@ -543,7 +543,7 @@ def test_a_square_you_can_walk_into_is_not_greyed_out() -> None:
     """
     from chunksim.gui.routes_derived import reachable_by_area, walked_into
     from chunksim.gui.server import _state_at
-    from chunksim.store.cache import data_root
+    from chunksim.gui.cache import data_root
 
     ctx = Context(root=data_root(), check_origin=False)
     state = _state_at({"map": ["fray"]}, ctx, "fray")
@@ -569,7 +569,7 @@ def test_a_chunk_you_would_have_to_roll_is_still_greyed_out() -> None:
     roll candidate is locked by definition - the reachable, rollable and held
     sets do not intersect."""
     from chunksim.gui.server import _state_at
-    from chunksim.store.cache import data_root
+    from chunksim.gui.cache import data_root
 
     ctx = Context(root=data_root(), check_origin=False)
     state = _state_at({"map": ["fray"]}, ctx, "fray")
@@ -649,7 +649,7 @@ def test_ruby_traces_to_the_gem_it_is_cut_from() -> None:
     a real wiki recipe, so it must have exactly one child - the uncut gem -
     and no more."""
     from chunksim.gui.server import _state_at
-    from chunksim.store.cache import data_root
+    from chunksim.gui.cache import data_root
 
     ctx = Context(root=data_root(), check_origin=False)
     state = _state_at({"map": ["verf"]}, ctx, "verf")
@@ -814,7 +814,7 @@ def test_amulet_of_power_traces_through_its_enchant() -> None:
     real production chain underneath it (`String a ~|diamond amulet|~`) -
     the recursion the side panel exists for, in one response."""
     from chunksim.gui.server import _state_at
-    from chunksim.store.cache import data_root
+    from chunksim.gui.cache import data_root
 
     ctx = Context(root=data_root(), check_origin=False)
     state = _state_at({"map": ["fray"]}, ctx, "fray")
@@ -845,7 +845,7 @@ def test_mahogany_plank_traces_to_the_sawmill() -> None:
     the sawmill - which this project only found by asking this question by
     hand first (see `costing/estimate.py`'s `item_routes` docstring)."""
     from chunksim.gui.server import _state_at
-    from chunksim.store.cache import data_root
+    from chunksim.gui.cache import data_root
 
     ctx = Context(root=data_root(), check_origin=False)
     state = _state_at({"map": ["fray"]}, ctx, "fray")

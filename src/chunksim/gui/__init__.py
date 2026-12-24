@@ -1,15 +1,16 @@
 """The GUI app: a local server and a browser front-end for the world map.
 
 `chunksim` answers in text; this answers in pixels. It is a second app in the same
-distribution rather than a second distribution, because the 28 modules beside
-`cli.py` already *are* the library and a `gui/` package completes the picture
-without the cost of inter-package version pinning.
+distribution rather than a second distribution, because both are faces of one
+library and a second would buy inter-package version pinning and nothing else.
 
 Layering mirrors the CLI's: `worldmap.py` is pure and holds every decision,
 `server.py` is routing and bytes, and this module is argparse and a socket. The
-GUI imports the library directly rather than shelling out to `chunksim` - shelling
-would re-parse the 10MB export per call and trade typed exceptions for exit
-codes.
+GUI calls the C++ engine through `chunksim._engine` rather than shelling out to
+`chunksim` - shelling would re-parse the 10MB export per call and trade typed
+exceptions for exit codes. **Nothing here imports the Python that engine
+replaced**: a second implementation answering beside the first is how the two
+apps would come to disagree.
 
 **The window's lifetime is the server's**, because a server you have to
 remember to Ctrl-C is a server you leave running. There are two mechanisms and
@@ -88,6 +89,16 @@ The modules, and what each owns:
   forty workers that would each fail identically, and `/api/timeline` refuses
   to reprice what `/api/grind` produced - the two price on different bases and
   neither is a refresh of the other.
+- `cache.py` - the disk as the GUI sees it: the engine's own `store/cache` for
+  anything the command line also reads or writes, and in Python only what is the
+  browser's (its window, its settings, its tile version).
+- `timeline.py` - replaying a stored run one roll at a time, and the stamp that
+  says whether its hours still hold. JSON only, which is what keeps `/api/view`
+  off the export.
+- `grind.py` - folding a grind batch's runs into the results screen's rows.
+- `rules.py` - upstream's own defaults, which is what a blank map is seeded with.
+- `build_info.py` - which install is answering, and whether a release is newer.
+- `shapes.py` - reading a branch of somebody else's JSON without trusting it.
 - `jobs.py` - the background job registry. **The only mutable state in the
   GUI**, kept out of the pure layer deliberately. Also `claim_once`, which is
   what stops the page's boot warm-up re-scraping the wiki on every reload.
@@ -148,9 +159,9 @@ import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
 
-from chunksim.store import cache
-from chunksim.remote.api import DEFAULT_TIMEOUT
-from chunksim.store.build_info import print_watermark
+from chunksim import _engine
+from chunksim.gui import cache
+from chunksim.gui.build_info import print_watermark
 from chunksim.gui.browser import open_app_window
 from chunksim.gui.jobs import JobState
 from chunksim.gui.http import Context, should_stop
@@ -163,6 +174,8 @@ from chunksim.gui.server import (
     normalise_host,
 )
 from chunksim.gui.worldmap import MapView, build_view
+
+DEFAULT_TIMEOUT = _engine.remote.DEFAULT_TIMEOUT
 
 __all__ = ["MapView", "allowed_hosts", "build_view", "main"]
 

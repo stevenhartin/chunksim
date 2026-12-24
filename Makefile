@@ -46,7 +46,7 @@ compile: engine
 
 ## engine: build the C++ engine and its Python binding (incremental)
 #   Needs CMake, Ninja, a C++23 compiler and the `dev` extra's nanobind.
-#   Nothing in the package calls it yet; `tests/test_engine_*.py` and
+#   `chunksim-gui` runs on it; `tests/test_engine_*.py` and
 #   `tools/shadow*.py` hold it to Python's answers while the port is under way.
 engine:
 	@cmake -S . -B build/engine -G Ninja -DPython_EXECUTABLE=$(CURDIR)/$(VENV)/python > /dev/null

@@ -37,39 +37,22 @@ export and no `derive`, which is what lets the slider redraw as you drag it.
 
 from __future__ import annotations
 
-from chunksim.costing.estimate import EstimateResult
-from chunksim.costing.training import TrainingOption, training_options
-from chunksim.costing.heuristics import Heuristics
-from chunksim.costing.inputs import ReferenceBlobs, load_heuristics, priced_layers
-from chunksim.derive import boosts
-from chunksim.gui import knobs
-from chunksim.derive.active_tasks import _level_proven_elsewhere
-from chunksim.runs.batch import PriceSpec, _Prepared, price_detail
-from chunksim.store.cache import CacheMissError
-from chunksim.runs import grind
-from chunksim.runs.timeline import FINAL_BASIS, PER_STEP_BASIS
-from chunksim.runs.timeline import matches as timeline_matches
-from chunksim.runs.timeline import stamp as timeline_stamp
-
-from typing import Any
-from chunksim.gui.panels import roll_panel
-from chunksim.gui.worldmap import MapView
 from collections.abc import Mapping
-from chunksim.runs.timeline import Step
-from chunksim.model.summary import _mapping
-from chunksim.gui.worldmap import build_view
-from chunksim.store import cache
-from chunksim.derive.delta import diff_names
-from chunksim.costing import dps_bridge
-from chunksim.costing import slayer as slayer_model
-from chunksim.costing.levels import goal_levels, infer_levels
-from chunksim.runs.timeline import replay
-from chunksim.runs.timeline import rolled_chunks
-from chunksim.runs.timeline import series
+from typing import Any
 
-
+from chunksim import _engine
+from chunksim.gui import cache, grind, knobs
+from chunksim.gui.cache import CacheMissError
 from chunksim.gui.derivation import unlocked_of
 from chunksim.gui.http import Context
+from chunksim.gui.panels import roll_panel
+from chunksim.gui.shapes import mapping as _mapping
+from chunksim.gui.timeline import FINAL_BASIS, PER_STEP_BASIS, Step, replay, rolled_chunks, series
+from chunksim.gui.timeline import matches as timeline_matches
+from chunksim.gui.timeline import stamp as timeline_stamp
+from chunksim.gui.worldmap import MapView, build_view
+
+_panels = _engine.panels
 
 
 def _unlocked(map_id: str, ctx: Context) -> tuple[dict[str, Any], int]:
@@ -97,7 +80,7 @@ def _areas_for(unlocked: Mapping[str, Any], ctx: Context) -> dict[str, str] | No
     """
     if not any(not chunk_id.isdigit() for chunk_id in unlocked):
         return None
-    return ctx.derivations.chunk_info().area_names()
+    return ctx.derivations.export().area_names()
 
 
 def build_map_view(
@@ -127,12 +110,12 @@ def build_map_view(
         )
 
     other, other_revision = _unlocked(compare, ctx)
-    branch = diff_names(base, other)
     return build_view(
         map_id=map_id,
         unlocked=base,
-        added=branch.added,
-        removed=branch.removed,
+        # The two key sets compared, which is all this may cost: `/api/diff` derives.
+        added=other.keys() - base.keys(),
+        removed=base.keys() - other.keys(),
         compare_map_id=compare,
         # Either side changing has to invalidate the view, so the token spans
         # both. Summing is enough - it moves whenever either mtime does.
@@ -193,7 +176,7 @@ def roll_panels(map_id: str, ctx: Context) -> list[dict[str, Any]]:
         if isinstance(entry.get("chunk_id"), str)
     }
     ceiling = _completed_levels(map_id, ctx)
-    challenges = ctx.derivations.chunk_info().challenges if ceiling else {}
+    challenges = ctx.derivations.export().challenges if ceiling else {}
     panels: list[dict[str, Any]] = [roll_panel({})]
     for chunk_id in rolled_chunks(ledger):
         record = by_chunk.get(chunk_id, {})
@@ -268,9 +251,8 @@ def roll_baseline(map_id: str, step: int, ctx: Context) -> dict[str, float]:
       run's own past.
 
     **The parse is the cheap half of the export, which is why this is
-    affordable.** `ChunkInfo`'s accessors are lazy, so reading `challenges` off
-    a fresh one is 0.07s measured on the real 10MB file - not the ~1s a
-    `derive` costs. A run with no recorded base map answers `{}` without
+    affordable.** Reading `challenges` off a freshly parsed export is a
+    fraction of what deriving from it costs. A run with no recorded base map answers `{}` without
     touching it at all.
 
     The one approximation is stated rather than hidden: the level read is the
@@ -309,17 +291,16 @@ def _completed_levels(map_id: str, ctx: Context) -> dict[str, float]:
       Diary#Elite|~ Task 5`, which lives in `challenges.Diary` with
       `Skills: {Thieving: 84}`. Reading only `challenges['Thieving']` put the
       ceiling at 58, and a level-75 gem stall three rolls later read as news
-      where `active_tasks` - which has `_level_proven_elsewhere` - called it
-      obsolete. That function is imported rather than reimplemented.
+      where the active list called it obsolete.
     - **What the map is already working on.** A skill's *active* task is the
       highest-level valid one it has; a roll opening something below it changes
       nothing, and the played-out check says so by ticking that task off before
-      the roll. This is the term that costs a derivation - `base_derived`,
-      through the same on-disk cache, ~0.15s where the run left its base state
+      the roll. This is the term that costs a derivation - `base`, through
+      the same on-disk cache, ~0.15s where the run left its base state
       behind and ~0.8s where it did not.
     - **What a completion proves is boost-adjusted, and downwards.** This is
-      `active_tasks._completed_level_ceiling`'s quantity, so it has to be that
-      function's number: `boosts.completed_ceiling`, not the export's `Level`.
+      the active list's own quantity, so it has to be that function's number:
+      `boosts::completed_ceiling`, not the export's `Level`.
       A task only reachable with a boost proves less than its face value, and
       reading the face value put the ceiling *above* what the derivation had -
       which does not merely mis-rank a roll, it deletes one, since a candidate
@@ -328,42 +309,8 @@ def _completed_levels(map_id: str, ctx: Context) -> dict[str, float]:
     payload = cache.read_base_payload(map_id, ctx.root)
     if payload is None:
         return {}
-    challenges = ctx.derivations.chunk_info().challenges
-    state = ctx.derivations.base_state(payload)
-    derived = ctx.derivations.base_derived(payload)
-    highest: dict[str, float] = {}
-
-    def raise_to(skill: str, name: str) -> None:
-        known = challenges.get(skill) or {}
-        challenge = known.get(name)
-        level = challenge.get("Level") if isinstance(challenge, dict) else None
-        if isinstance(challenge, dict) and isinstance(level, (int, float)) and not isinstance(
-            level, bool
-        ):
-            level = boosts.completed_ceiling(
-                skill,
-                name,
-                challenge,
-                float(level),
-                rules=state.rules,
-                chunk_info=state.chunk_info,
-                items=derived.challenges.available_items,
-                source_index=derived.source_index,
-            )
-        elif not isinstance(level, (int, float)) or isinstance(level, bool):
-            # No `Level` of its own: the completion may still prove one stated
-            # somewhere else in the export, and that one carries no boost.
-            level = _level_proven_elsewhere(skill, name, challenges)
-        if isinstance(level, (int, float)) and not isinstance(level, bool):
-            highest[skill] = max(highest.get(skill, 0.0), float(level))
-
-    for skill, names in state.completed_challenges.items():
-        for name in names:
-            raise_to(skill, name)
-    for skill, entry in derived.task_classification.as_dict().items():
-        current = entry.get("active")
-        if isinstance(current, str) and current:
-            raise_to(skill, current)
+    base = ctx.derivations.base(payload)
+    highest: dict[str, float] = _panels.proven_levels(base.state, base.derived)
     return highest
 
 
@@ -375,26 +322,26 @@ def resolve_knob(path: str, map_id: str, ctx: Context) -> dict[str, Any]:
     lets a long-running server answer before it has parsed 10MB. The bottom
     line - what the number actually resolves to - is a different question, and
     answering it from the config alone was **wrong for almost every training
-    method**: the rate the estimate spends comes from `Heuristics.computed`,
-    which only `inputs.priced_layers` fills, so a config-only `Heuristics`
+    method**: the rate the estimate spends comes from the modelled layer,
+    which only pricing a map fills, so rates laid from the config alone
     reported `Burn wood at ~|Wintertodt|~` as `DEFAULT_XP_PER_HOUR` - a flat
     1,000/hr against a modelled curve running to 418,176.
 
     So with a map in hand this pays for the real stack. It is affordable
-    because `priced_heuristics` is content-cached: the Estimate tab has
+    because the priced rates are content-cached: the Estimate tab has
     almost always built it already, and a second asker pays a read. Without a
     map there is nothing to derive, so it falls back to the config-only
     figure - which is right for the branches that genuinely have defaults and
-    silent for `training`, where `knobs._pinned_xp` refuses to guess.
+    silent for `training`, where `knobs.effective` refuses to guess.
 
     `map_id` may be empty, for a page not looking at a map. The map layer is
     then absent, which is the honest answer rather than a guess at which map
     was meant.
     """
-    blobs = ctx.derivations.reference(map_id or None)
+    layers = ctx.derivations.layers(map_id or None)
     resolved = knobs.resolve(
         path,
-        scraped=blobs.scraped,
+        scraped=layers.scraped,
         site=cache.read_overrides(ctx.root),
         map_overrides=cache.read_map_overrides(map_id, ctx.root) if map_id else {},
     )
@@ -409,72 +356,48 @@ def resolve_knob(path: str, map_id: str, ctx: Context) -> dict[str, Any]:
     # still gets a working dialog rather than a 400, which is the same trade
     # `_skill_tooltips` makes one screen away.
     try:
-        heuristics = _knob_heuristics(map_id, ctx, blobs)
+        heuristics = _knob_heuristics(map_id, ctx)
         resolved["effective"] = knobs.effective(path, heuristics)
         # **A `wait` knob's "effective" figure needs more than a
         # `Heuristics` to be honest.** The branch holds only what has been
         # *overridden* (`knobs.effective` already read that back, correctly,
-        # off `Heuristics.wait_hours`) - the number a player actually cares
-        # about when nothing is set is `MasterRate.hours_to_be_assigned`'s
-        # own computation, which needs the whole master's task list and so
+        # off the rates themselves) - the number a player actually cares
+        # about when nothing is set is the slayer model's `hours_to_be_assigned`,
+        # a computation of its own, which needs the whole master's task list and so
         # cannot be answered by a generic `(Heuristics, parts)` lambda. This
         # is the same trade `training`'s `_training_rate` already makes for
         # the same reason.
         if map_id and resolved["branch"] == "wait" and resolved["effective"] is None:
             loaded = ctx.derivations.load(map_id)
             master_name, task = str(resolved["parts"][1]), str(resolved["parts"][2])
-            # **Goal levels, not today's - the same substitution `_setup`
-            # makes.** `Gargoyles` needs Slayer 75; a config-only floor
-            # (`infer_levels` alone) put the account below that gate and
-            # `master_rates` dropped the task from Vannaka's list entirely,
+            # **Priced at goal levels, not today's.** `Gargoyles` needs Slayer
+            # 75, and at the account's present floor a master never offers it,
             # which read as "no answer" for a task the estimate prices every
-            # day, on the reasoning `_setup`'s own comment states: the
-            # skilling bucket is already costing the climb to get there.
-            goals = goal_levels(loaded.state, loaded.derived, infer_levels(loaded.state))
-            masters = slayer_model.master_rates(
-                loaded.state.chunk_info,
-                heuristics,
-                reachable_monsters=frozenset(loaded.derived.source_index.monsters),
-                valid=loaded.derived.challenges.valid,
-                levels=goals,
-                unlocked=dict(loaded.derived.expanded_chunks),
-                reachable_sections=loaded.derived.reachable_sections,
-                reachable_masters=frozenset(loaded.derived.source_index.npcs),
-                combat_level=goals.get("Combat", 126),
+            # day - the skilling bucket is already costing the climb there.
+            resolved["effective"] = _panels.wait_hours(
+                loaded.export.shelf, heuristics, loaded.state, loaded.derived, master_name, task
             )
-            master = next((m for m in masters if m.master == master_name), None)
-            if master is not None:
-                resolved["effective"] = master.hours_to_be_assigned(task)
     except (CacheMissError, OSError, ValueError):
         resolved["effective"] = None
     return resolved
 
 
-def _knob_heuristics(map_id: str, ctx: Context, blobs: ReferenceBlobs) -> Heuristics:
-    """The deepest `Heuristics` this request can afford.
+def _knob_heuristics(map_id: str, ctx: Context) -> Any:
+    """The deepest rates this request can afford.
 
     With a map, the priced stack - every computed and simulated layer, which
     is what the estimate spent and therefore the only honest answer to "what
     is this knob worth". Without one, the merged config, which is all there is
     to have.
 
-    **Assembled by `inputs.priced_layers` rather than here**, for the reason
-    that module exists: a second way to build the layers is a second answer to
-    the same question, and the dialog quoting a different number from the row
-    that opened it is exactly the drift being fixed.
+    **Laid by the engine rather than here**: a second way to build the layers
+    is a second answer to the same question, and the dialog quoting a different
+    number from the row that opened it is exactly the drift being fixed.
     """
+    prices = ctx.derivations.reference(map_id or None)
     if not map_id:
-        heuristics, _ = load_heuristics(ctx.derivations.chunk_info(), ctx.root, blobs)
-        return heuristics
-    loaded = ctx.derivations.load(map_id)
-    return priced_layers(
-        loaded.state,
-        loaded.unlocked,
-        loaded.derived,
-        ctx.derivations.digests(),
-        root=ctx.root,
-        reference=blobs,
-    ).heuristics
+        return prices.heuristics
+    return ctx.derivations.load(map_id).ask(_panels.price, root=ctx.root, prices=prices)
 
 
 def _step_view(map_id: str, step: int, ctx: Context) -> MapView:
@@ -514,16 +437,16 @@ def _timeline_stamp(
     grind simulation's is the other basis and is read by passing it here - see
     `timeline.FINAL_BASIS` for why the two must not match each other.
     """
-    digests = ctx.derivations.digests()
+    chunkinfo, tasks_map = ctx.derivations.digests()
     return timeline_stamp(
-        chunkinfo=digests.chunkinfo,
-        tasks_map=digests.tasks_map,
+        chunkinfo=chunkinfo,
+        tasks_map=tasks_map,
         # **`blob_source`, not `blob_path`** - the file a reader opens, not the
         # one a developer command writes. `wiki_rates.json` ships in
         # `src/chunksim/heuristics/` and `cache/reference/` is only its
         # migration path, so on any ordinary checkout `blob_path` names a file
         # that is not there and digests to `""`. That disagreed with
-        # `batch._Pricer`, which reads `load_reference`'s own digest: a freshly
+        # the engine's stamp, which reads the file it opened: a freshly
         # rolled run's timeline read as stale the moment it was written, and
         # the page offered to recompute numbers that were already current.
         # `cache.blob_source` is the one answer to "which file is this".
@@ -585,7 +508,7 @@ def _cached_hours(
     simulation's on its final state (`timeline.FINAL_BASIS`), and either is a
     real answer worth drawing - so the stamp is checked against the basis the
     file itself claims rather than against one this route picked. Where the two
-    must not cross is a *re*price, and `batch.price_steps` is what refuses
+    must not cross is a *re*price, and `actions._timeline_job` is what refuses
     there: it can only produce the final basis, so overwriting a per-step
     series with its output would silently change what the bars mean.
     """
@@ -638,8 +561,8 @@ def _timeline_payload(map_id: str, ctx: Context) -> dict[str, Any]:
     completed levels, which live in the export. A graph counting one thing
     while the panel under it listed another was the worse answer, and the bill
     is small: **0.09s cold and 0.01s warm** on a 50-roll run of the real map,
-    because reading `challenges` off a `ChunkInfo` is lazy and cheap where
-    deriving from one is not.
+    because reading `challenges` off the export is cheap where
+    deriving from it is not.
 
     `_cached_hours` still reads a digest stamp rather than the file it
     describes, so the hours half remains free.
@@ -685,11 +608,11 @@ def _timeline_payload(map_id: str, ctx: Context) -> dict[str, Any]:
         # Without this, installing the `dps` extra after a grind batch would
         # light the button up over numbers it must not touch.
         "can_enrich": (
-            dps_bridge.DPS_AVAILABLE
+            _engine.DPS_AVAILABLE
             and not (enriched and has_hours)
             and basis != PER_STEP_BASIS
         ),
-        "dps": dps_bridge.DPS_AVAILABLE,
+        "dps": _engine.DPS_AVAILABLE,
     }
 
 
@@ -729,10 +652,12 @@ def roll_detail(map_id: str, index: int, ctx: Context) -> dict[str, Any] | None:
     hours for every step would be most of a megabyte written on every
     simulation, for a dialog most runs never open.
 
-    So this prices two steps, `k-1` and `k`, through the same `_walk` the bars
-    go through, and keeps the `EstimateResult` that `price_slice` throws away.
-    On a run whose timeline has been computed both derivations are already in
-    `cache/derived/`, which is the case this is fast in.
+    So this prices two steps, `k-1` and `k`, through the same walk the bars go
+    through, on the same basis: the rates of the state the run *ends* in.
+    Pricing the pair against themselves would put a pie under a bar that
+    measured something else. On a run whose timeline has been computed both
+    derivations are already in `cache/derived/`, which is the case this is
+    fast in.
 
     `None` rather than an error when it cannot be priced - no export, no
     scraped rates, or step 0, which is a baseline and not a roll. The overlay
@@ -741,55 +666,31 @@ def roll_detail(map_id: str, index: int, ctx: Context) -> dict[str, Any] | None:
     steps = _run_steps(map_id, ctx)
     if not 0 < index < len(steps):
         return None
-    # **Priced the way the bar was priced.** A run stores the wiki-rate answer
-    # when it is simulated and only a reprice upgrades it, so enriching here
-    # unconditionally would put a gear-priced pie under a wiki-priced bar and
-    # invite the reader to trust the difference.
-    added, _totals, enriched = _cached_hours(map_id, ctx)
-    held = [sorted(steps[index - 1].unlocked), sorted(steps[index].unlocked)]
+    held = [sorted(steps[at].unlocked) for at in (index - 1, index)]
     try:
-        result = price_detail(
-            PriceSpec(
-                map_id=map_id,
-                steps=tuple((order, tuple(chunks)) for order, chunks in zip((index - 1, index), held)),
-                root=ctx.root,
-                chunkinfo_path=None,
-                base=cache.read_base_payload(map_id, ctx.root),
-                enrich=enriched if added is not None else True,
-                # **The same basis the bars were priced on**, which is the
-                # run's own last state - see `batch._walk`. Pricing this pair
-                # against themselves would put a pie under a bar that measured
-                # something else.
-                final=tuple(sorted(steps[-1].unlocked)),
-            ),
-            # Everything this needs is already parsed on the context - the
-            # export, its tasks map, its digests and the reference blobs - so
-            # the click does not re-read 13MB to rebuild them. The pool
-            # workers still load their own; see `batch._Prepared`.
-            _Prepared(
-                info=ctx.derivations.chunk_info(),
-                tasks_map=ctx.derivations.tasks_map(),
-                digests=ctx.derivations.digests(),
-                # The run's own corrections, so a repriced timeline and the
-                # Estimate tab spend the same numbers. They already share the
-                # pricing path; sharing the layers is the other half of that.
-                reference=ctx.derivations.reference(map_id),
-            ),
+        payload = cache.read_base_payload(map_id, ctx.root)
+        if payload is None:
+            payload = cache.read_cache(map_id, ctx.root)["data"]
+        # The run's own corrections, so this and the Estimate tab spend the
+        # same numbers.
+        if not ctx.derivations.layers(map_id).scraped_found:
+            return None
+        prices = ctx.derivations.reference(map_id)
+        shelf = ctx.derivations.export().shelf
+        result = _panels.roll_cost(
+            shelf, prices, payload, held, sorted(steps[-1].unlocked), root=ctx.root
         )
     except (CacheMissError, OSError):
         return None
-    if result is None:
-        return None
-    options = _training_options_for(result, map_id, ctx)
+    options = _training_options_for(result["skills"], map_id, prices, ctx)
     # **Two decimals, because `timeline.series` uses two.** The pie sits
     # directly under the bar it explains, so a total that renders as a
     # hundredth apart from it invites the reader to look for a reason there
     # is not one.
     return {
-        "total_hours": round(sum(result.buckets.values()), 2),
-        "buckets": {name: round(value, 2) for name, value in result.buckets.items()},
-        # **The same shape `EstimateResult.as_dict()` sends** - `.as_dict()`
-        # itself, raw markup and all, rather than a hand-built subset that
+        "total_hours": round(sum(result["buckets"].values()), 2),
+        "buckets": {name: round(value, 2) for name, value in result["buckets"].items()},
+        # **The same rows the Estimate tab is sent**, raw markup and all, rather than a hand-built subset that
         # pre-stripped names here and dropped `group`/`knobs`. That
         # divergence is exactly what let this panel drift from the Estimate
         # tab's own rendering: without `group` the frontend cannot merge
@@ -798,48 +699,47 @@ def roll_detail(map_id: str, index: int, ctx: Context) -> dict[str, Any] | None:
         # numbers behind it the way an Estimate row can. `strip_task_markup`
         # is gone with it - `app.js`'s `marked()`/`plain()` do that from the
         # raw form on display, the same as every other panel.
-        "items": [item.as_dict() for item in sorted(result.items, key=lambda i: -i.hours)],
-        "tasks": [task.as_dict() for task in sorted(result.tasks, key=lambda t: -t.hours)],
+        "items": sorted(result["items"], key=_dearest),
+        "tasks": sorted(result["tasks"], key=_dearest),
         # **The whole skilling row, not just its hours.** "Herblore 13,034h" is
         # a number you have to take on trust; the rate, the method it came from
         # and the levels either side are the reasoning behind it, and `options`
         # is what the estimator knew about and could not use.
         "skills": [
             {
-                **skill.as_dict(),
-                "hours": round(skill.hours, 2),
-                "options": [o.as_dict() for o in options.get(skill.skill, ())[:6]],
-                "options_total": len(options.get(skill.skill, ())),
+                **skill,
+                "hours": round(skill["hours"], 2),
+                "options": options.get(skill["skill"], [])[:6],
+                "options_total": len(options.get(skill["skill"], [])),
             }
-            for skill in sorted(result.skills, key=lambda s: -s.hours)
-            if skill.hours > 0
+            for skill in sorted(result["skills"], key=_dearest)
+            if skill["hours"] > 0
         ],
     }
 
 
+def _dearest(row: Mapping[str, Any]) -> float:
+    return -float(row["hours"])
+
+
 def _training_options_for(
-    result: EstimateResult, map_id: str, ctx: Context
-) -> dict[str, tuple[TrainingOption, ...]]:
+    skills: list[dict[str, Any]], map_id: str, prices: Any, ctx: Context
+) -> dict[str, list[dict[str, Any]]]:
     """What else could have trained each skill this roll charged for.
 
-    Needs the derivation and the rates the estimate was made against. Both
-    come off the context rather than off disk - the rates used to be a second
-    read of `wiki_rates.json` in a request that had already made two - and it
-    still returns `{}` rather than failing when anything is missing. A tooltip
-    is worth a lookup; it is not worth an error.
+    Needs the derivation and the rates the estimate was made against, both off
+    the context, and returns `{}` rather than failing when anything is missing.
+    A tooltip is worth a lookup; it is not worth an error.
     """
-    if not result.skills:
+    if not skills:
         return {}
     try:
         state = ctx.derivations.load(map_id)
-        heuristics, _ = load_heuristics(
-            state.state.chunk_info, ctx.root, ctx.derivations.reference(map_id)
-        )
     except (CacheMissError, OSError):
         return {}
     return {
-        skill.skill: training_options(
-            state.derived, state.state.chunk_info, heuristics, skill.skill
+        skill["skill"]: _panels.training_options(
+            state.export.shelf, state.derived, prices.heuristics, skill["skill"]
         )
-        for skill in result.skills
+        for skill in skills
     }

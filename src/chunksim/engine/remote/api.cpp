@@ -33,31 +33,6 @@ constexpr std::string_view kWikiUserAgent = "chunksim/0.1 (+https://github.com/s
 // case-insensitively against each asset's name; anything else in the release
 // (source archives, other platforms) is ignored rather than offered.
 constexpr std::string_view kInstallerSuffix = "-setup.exe";
-// Where this project's own releases are published. A **fifth host**, and the
-// only one that is about `chunksim` rather than about the game.
-//
-// **It has to be a public repository.** GitHub answers an unauthenticated
-// request for a private one with 404 rather than 403, so an update check
-// against a private repo cannot tell "no release yet" from "not allowed" - and
-// the fix is not a token. A token shipped inside a distributed application is
-// a published token, granting read access to everything the account owns.
-//
-// **`latest` excludes pre-releases and drafts, so this 404s while every
-// published release is one.** That is not a fault to go looking for: it is the
-// pre-release checkbox doing its job, and the update check correctly says
-// nothing rather than offering a build its author marked as not ready.
-// Measured against `v0.1.0` on 2026-08-14 - the release existed, its asset and
-// digest were exactly right, and this endpoint still answered 404. Reading
-// `/releases` and filtering would change that, and would need a channel
-// setting to be worth having.
-constexpr const char* kReleasesUrl = "https://api.github.com/repos/stevenhartin/chunksim/releases/latest";
-// Where `MAP_TILE_URL`'s `{version}` comes from: the MediaWiki message
-// Kartographer itself reads (`mw.message('kartographer-map-version')`),
-// served raw. There is no index of renders anywhere - no `versions.json`, no
-// directory listing - so this *is* the published answer rather than a
-// workaround, and `?action=raw` returns the bare string and nothing else.
-constexpr const char* kTileVersionUrl =
-    "https://oldschool.runescape.wiki/w/MediaWiki:Kartographer-map-version?action=raw";
 // gh-pages is upstream's default branch and where the live site is served
 // from; `main` 404s.
 const std::string kUpstream = "https://raw.githubusercontent.com/source-chunk/chunk-picker-v2/gh-pages/";

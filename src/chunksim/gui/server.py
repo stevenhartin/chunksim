@@ -39,19 +39,9 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
-from chunksim.store import cache
-from chunksim.remote.api import (
-    fetch_ca_tier_icon,
-    fetch_section_overlay,
-    fetch_skill_icon,
-    fetch_stats_icon,
-)
-from chunksim.store.build_info import read_build
-from chunksim.costing.estimate import estimate
-from chunksim.derive.neighbours import eligible_neighbours
-from chunksim.derive.search import TYPES as SEARCH_TYPES
-from chunksim.derive.search import build_world_index, search
-from chunksim.model.summary import summarise
+from chunksim import _engine
+from chunksim.gui import cache
+from chunksim.gui.build_info import read_build
 from chunksim.gui.derivation import DerivedState
 from chunksim.gui.panels import roll_panel, task_panel
 from chunksim.gui.actions import _ACTIONS
@@ -85,6 +75,15 @@ from chunksim.gui.routes_view import (
     resolve_knob,
     roll_detail,
 )
+
+_remote = _engine.remote
+fetch_ca_tier_icon = _remote.fetch_ca_tier_icon
+fetch_section_overlay = _remote.fetch_section_overlay
+fetch_skill_icon = _remote.fetch_skill_icon
+fetch_stats_icon = _remote.fetch_stats_icon
+
+#: What the search box can be narrowed to.
+SEARCH_TYPES = ("item", "monster", "npc", "object", "shop", "task")
 
 #: The port `chunksim-gui` binds unless told otherwise. Arbitrary, and high enough
 #: to need no privileges.
@@ -274,7 +273,7 @@ def handle_request(
                     # `size` is the tooltip's, not the library's: `MapEntry`
                     # describes what a map *is*, and how many bytes it happens
                     # to occupy is a fact about this disk.
-                    {**entry.as_dict(), "size": cache.map_size(entry.map_id, ctx.root)}
+                    {**entry, "size": cache.map_size(entry["map_id"], ctx.root)}
                     for entry in cache.list_maps(ctx.root, expand_runs=True)
                 ]
             )
@@ -296,7 +295,7 @@ def handle_request(
             # does not depend on any map - so no `map` parameter and no
             # derivation. It does need the export parsed; that is why the
             # browser asks for it once at boot rather than per view.
-            info = ctx.derivations.chunk_info()
+            info = ctx.derivations.export()
             # `labels` rides along with `areas` because both are static per
             # export and the page wants them at the same moment - one parse,
             # one request, ~30KB of names.
@@ -319,18 +318,13 @@ def handle_request(
             if map_id is None:
                 return _error("missing required parameter 'map'", HTTPStatus.BAD_REQUEST)
             envelope = cache.read_cache(map_id, ctx.root)
-            summary = summarise(envelope["data"])
+            summary = _engine.panels.summary(envelope["data"])
             return _json(
                 {
                     "map_id": map_id,
                     "kind": envelope.get("kind", cache.FETCHED),
                     "created_at": envelope.get("fetched_at"),
-                    "unlocked_chunks": summary.unlocked_chunks,
-                    "chunk_order_entries": summary.chunk_order_entries,
-                    "rules_enabled": summary.rules_enabled,
-                    "rules_total": summary.rules_total,
-                    "active_tasks": summary.active_tasks,
-                    "active_task_total": summary.active_task_total,
+                    **summary,
                 }
             )
 
@@ -339,8 +333,10 @@ def handle_request(
             if map_id is None:
                 return _error("missing required parameter 'map'", HTTPStatus.BAD_REQUEST)
             state = ctx.derivations.load(map_id)
-            entries = eligible_neighbours(state.state, state.unlocked, state.derived)
-            return _json({"map_id": map_id, "neighbours": [n.as_dict() for n in entries]})
+            entries = _engine.panels.neighbours(
+                state.export.shelf, state.state, state.unlocked, state.derived
+            )
+            return _json({"map_id": map_id, "neighbours": entries})
 
         if path == "/api/sections":
             map_id = _first(query, "map")
@@ -432,22 +428,22 @@ def handle_request(
             against = _state_at(query, ctx, map_id) if map_id else None
             if isinstance(against, Response):
                 return against
-            info = against.state.chunk_info if against else ctx.derivations.chunk_info()
+            export = against.export if against else ctx.derivations.export()
             # **Types are the search's business, not the page's.** It ranks
             # across the set it is given and keeps the best `limit`, so a page
             # that asked for everything and then hid four categories would be
             # showing the best forty of the wrong question - and could show
             # nothing at all where items existed but forty monsters scored
             # higher.
-            results = search(
-                build_world_index(info),
+            results = export.shelf.search(
+                export.index,
                 term,
                 types=types,
                 unlocked=against.unlocked if against else None,
                 derived=against.derived if against else None,
                 limit=limit,
             )
-            return _json({"query": term, "results": [r.as_dict() for r in results]})
+            return _json({"query": term, "results": results})
 
         if path == "/api/estimate":
             map_id = _first(query, "map")
@@ -540,7 +536,7 @@ def handle_request(
             # The state as well as the derivation: a skill task's level needs
             # both, and the panel says nothing rather than guessing.
             return _json(
-                {"map_id": map_id, "step": at.step, **task_panel(at.derived, at.state)}
+                {"map_id": map_id, "step": at.step, **task_panel(at)}
             )
 
         if path == "/api/reachable":
@@ -795,16 +791,12 @@ __all__ = [
     "DEFAULT_PORT",
     "LOOPBACK_HOSTS",
     "WILDCARD_HOSTS",
-    "RESOURCE_DIR",
     "Context",
     "MapHandler",
     "MapServer",
-    "IDLE_TIMEOUT_SECONDS",
     "Response",
     "build_map_view",
     "handle_request",
-    "idle_seconds",
     "normalise_host",
-    "should_stop",
     "touch",
 ]

@@ -20,15 +20,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 from chunksim.gui.derivation import DerivedState
-from chunksim.derive.delta import MapSide
-from chunksim.model.summary import _mapping
-from chunksim.store.derived_cache import cached_derive
-from chunksim.derive.delta import compare_maps
-from chunksim.derive.sections import area_connections
 from chunksim.gui.worldmap import grid_position, hull_edges
-from chunksim.costing import inputs
-from chunksim.costing.estimate import MaterialStep
+from chunksim import _engine
 from chunksim.gui.http import Context
+from chunksim.gui.shapes import mapping as _mapping
+
+_panels = _engine.panels
 
 
 #: The branches of a chunk entry worth showing, in the order a panel reads
@@ -50,13 +47,13 @@ def walked_into(state: DerivedState, chunk_id: str) -> bool:
     """
     if chunk_id in state.unlocked:
         return False
-    entry = _mapping(state.state.chunk_info.data, "chunks").get(chunk_id)
+    entry = state.export.chunks.get(chunk_id)
     if not isinstance(entry, Mapping):
         return False
     name = str(entry.get("Name") or "")
     if not name:
         return False
-    areas = {area for area in state.derived.expanded_chunks if not str(area).isdigit()}
+    areas = {area for area in state.branches["expanded_chunks"] if not str(area).isdigit()}
     return name in areas or name.split("#")[0] in areas
 
 
@@ -89,8 +86,8 @@ def reachable_by_area(state: DerivedState) -> dict[str, Any]:
     the number of chunks the map *has*. Merging them would change that number
     and every one derived from it.
     """
-    areas = {name for name in state.derived.expanded_chunks if not str(name).isdigit()}
-    chunks = _mapping(state.state.chunk_info.data, "chunks")
+    areas = {name for name in state.branches["expanded_chunks"] if not str(name).isdigit()}
+    chunks = state.export.chunks
     found: set[str] = set()
     for chunk_id, entry in chunks.items():
         if chunk_id in state.unlocked or not isinstance(entry, Mapping):
@@ -111,7 +108,7 @@ def reachable_by_area(state: DerivedState) -> dict[str, Any]:
         for placed_id, edge in hull_edges(numeric).items():
             edges[placed_id] = int(edge)
     # Which unlocked squares open each area, so the page can draw the way in.
-    links = area_connections(state.unlocked, state.state.chunk_info)
+    links = _panels.area_connections(state.unlocked, state.export.shelf)
     return {
         "map_id": state.map_id,
         "chunks": [
@@ -177,9 +174,8 @@ def _chunk_detail(state: DerivedState, chunk_id: str, ctx: Context) -> dict[str,
     behind a door you cannot open. `reachable` on each section is what the
     panel greys out.
     """
-    info = state.state.chunk_info
-    entry = info.chunk(chunk_id)
-    reached = state.derived.reachable_sections.get(chunk_id, {})
+    entry = state.export.chunk(chunk_id)
+    reached = state.branches["reachable_sections"].get(chunk_id, {})
     unlocked = chunk_id in state.unlocked
     # **A square you can walk into is reachable, and its contents are too.**
     # This asked `chunk_id in state.unlocked` alone, so a chunk behind a
@@ -277,9 +273,9 @@ def _section_states(state: DerivedState) -> dict[str, dict[str, bool]]:
     you have not got yet - a candidate whose interesting half is behind a
     door is exactly the thing worth seeing before rolling.
     """
-    reached = state.derived.reachable_sections
+    reached = state.branches["reachable_sections"]
     states: dict[str, dict[str, bool]] = {}
-    for chunk_id, entry in state.state.chunk_info.chunks.items():
+    for chunk_id, entry in state.export.chunks.items():
         if grid_position(chunk_id) is None:
             continue
         declared = _mapping(entry, "Sections")
@@ -299,47 +295,34 @@ def _full_diff(map1: str, map2: str, ctx: Context) -> dict[str, Any]:
     """`chunksim diff --map1 --map2`, over every branch.
 
     **This is the one route that is allowed to be slow, and the one that has
-    to use `compare_maps`.** The map view answers the same question about
+    to derive.** The map view answers the same question about
     *chunks* in microseconds with `diff_names`, which is why it does not call
     this - but "what did those chunks actually give me" is a question about
     sections, tasks, sources and BiS, and there is no way to it that does not
-    derive both sides. Both go through `cached_derive`, so the second look at
+    derive both sides. Both go through the stored derivations, so the second look at
     a pair either side has been derived against is ~0.3s.
 
-    `counts` is lifted out of `StateDelta.counts()` because a tuple is a JSON
-    array and `[3, 1]` is not readable at the other end.
+    `counts` is spelled out because a tuple is a JSON array and `[3, 1]` is not
+    readable at the other end.
     """
     before = ctx.derivations.load(map1)
     after = ctx.derivations.load(map2)
-    delta = compare_maps(
-        MapSide(before.state, before.unlocked, map1),
-        MapSide(after.state, after.unlocked, map2),
-        derive_with=lambda st, un: cached_derive(
-            st, un, ctx.derivations.digests(), root=ctx.root
-        ),
+    counts, delta = _panels.compare(
+        before.derived, after.derived, before.unlocked, after.unlocked, map1, map2
     )
     return {
         "counts": {
             branch: {"added": added, "removed": removed}
-            for branch, (added, removed) in delta.counts().items()
+            for branch, (added, removed) in counts.items()
         },
-        **delta.as_dict(),
+        **delta,
     }
 
 
 def _unlock_preview(state: DerivedState, chunk_id: str, ctx: Context) -> dict[str, Any]:
     """What unlocking `chunk_id` would add. Two derivations, so ~0.3s warm."""
-    from chunksim.derive.unlock import tasks_added_by
-
-    delta = tasks_added_by(
-        state.state,
-        state.unlocked,
-        chunk_id,
-        derive_with=lambda st, un: cached_derive(
-            st, un, ctx.derivations.digests(), root=ctx.root
-        ),
-    )
-    return delta.as_dict()
+    preview: dict[str, Any] = state.ask(_panels.unlock, chunk_id, root=ctx.root).as_dict()
+    return preview
 
 
 def _training_payload(
@@ -350,59 +333,46 @@ def _training_payload(
     **The same assembly `chunksim training` uses**, for the reason
     `_estimate_payload` below gives about its own: a method shown here that
     ranked differently from the one the CLI names would be two answers to one
-    question, which is the drift `costing/inputs.py` exists to end.
+    question.
 
     `skill` is the drill-down. Omitted, only `best` is filled - the full set is
     ~2,400 rows on an every-chunk map and the overlay opens on the summary.
     """
-    return inputs.training_answer(
-        state.state,
-        state.unlocked,
-        state.derived,
-        ctx.derivations.digests(),
-        skill=skill,
-        root=ctx.root,
-        reference=ctx.derivations.reference(state.map_id),
-    ).as_dict(state.map_id)
+    prices = ctx.derivations.reference(state.map_id)
+    return {
+        "map_id": state.map_id,
+        **state.ask(_panels.training, skill, root=ctx.root, prices=prices),
+    }
 
 
 def _training_method_payload(
     state: DerivedState, ctx: Context, skill: str, task: str
 ) -> dict[str, Any]:
     """One training method's material tree, from the same recipe layer
-    `_training_payload`'s own rows are ranked on - see
-    `inputs.training_method_answer`.
+    `_training_payload`'s own rows are ranked on - see `method_materials` in
+    the engine's `costing/drilldown.hpp`.
 
-    `tree` is `None` for a method with nothing to show (see
-    `training.trace_option`'s own docstring on scope) - a real, distinct
+    `tree` is `None` for a method with nothing to show - a real, distinct
     answer from "no map"/"bad task", which is why this never raises for it;
     the panel is expected to render that as "nothing to drill into" rather
     than an error.
     """
-    tree = inputs.training_method_answer(
-        state.state,
-        state.unlocked,
-        state.derived,
-        ctx.derivations.digests(),
-        skill,
-        task,
-        root=ctx.root,
-        reference=ctx.derivations.reference(state.map_id),
-    )
+    prices = ctx.derivations.reference(state.map_id)
+    tree = state.ask(_panels.method_materials, skill, task, root=ctx.root, prices=prices)
     return {
         "map_id": state.map_id,
         "skill": skill,
         "task": task,
-        "tree": tree.as_dict() if tree is not None else None,
+        "tree": tree,
     }
 
 
 def _item_sources_payload(state: DerivedState, ctx: Context, item: str) -> dict[str, Any]:
     """Every way this map can obtain `item`, sorted fastest first - the
-    Find pane's "Show sources" button, from `inputs.item_sources_answer`.
+    Find pane's "Show sources" button.
 
     **`provider`/`detail` stay the raw challenge name for a `"make"` row.**
-    `item_routes` builds it straight off `chunk_info.challenges`' own key,
+    The engine builds it straight off the export's own challenge key,
     which carries `~|...|~` around the item it names - `Enchant a
     ~|diamond amulet|~`. Left alone rather than stripped here: `app.js`'s
     `plain()` already formats it for display (`showItemSources`), and the
@@ -410,79 +380,34 @@ def _item_sources_payload(state: DerivedState, ctx: Context, item: str) -> dict[
     `/api/item-route-materials`' lookup key - stripping it here would make
     that round trip miss the challenge it names.
     """
-    routes = inputs.item_sources_answer(
-        state.state,
-        state.unlocked,
-        state.derived,
-        ctx.derivations.digests(),
-        item,
-        root=ctx.root,
-        reference=ctx.derivations.reference(state.map_id),
-    )
-    return {
-        "map_id": state.map_id,
-        "item": item,
-        "routes": [
-            {
-                "route": entry.route,
-                "provider": entry.provider,
-                "hours": entry.priced.hours,
-                "detail": entry.priced.detail,
-            }
-            for entry in routes
-        ],
-    }
-
-
-def _material_step_dict(step: MaterialStep) -> dict[str, Any]:
-    """One `MaterialStep` node, JSON-shaped - the Find panel's drill-down
-    side panel walks this recursively, one `children` list per click.
-
-    **`label`/`detail` stay raw**, same reason as `_item_sources_payload`:
-    a node's `detail` is a raw challenge name whenever its own route was a
-    real export challenge, and `app.js` formats that for display the same
-    way it already does for the sources list - see `plain()`. `.source`
-    itself never leaves this function; it exists on `MaterialStep` only so a
-    future caller could tell which nodes are challenge-backed, which nothing
-    here currently needs to.
-    """
-    return {
-        "label": step.label,
-        "hours": step.hours,
-        "detail": step.detail,
-        "children": [_material_step_dict(child) for child in step.children],
-    }
+    prices = ctx.derivations.reference(state.map_id)
+    routes = state.ask(_panels.item_routes, item, root=ctx.root, prices=prices)
+    return {"map_id": state.map_id, "item": item, "routes": routes}
 
 
 def _material_step_payload(
     state: DerivedState, ctx: Context, item: str, route: str, provider: str
 ) -> dict[str, Any]:
-    """One `item_sources_answer` candidate's own materials, recursively -
-    from `inputs.material_step_answer`.
+    """One of `_item_sources_payload`'s rows' own materials, recursively - the
+    Find panel's drill-down walks this, one `children` list per click.
 
-    `step` is `None` for a route `priced_candidate` refuses (not a
-    production chain, or it no longer prices) - a real, distinct answer from
-    "no map"/"bad item", so the panel renders it as "nothing to drill into"
-    rather than an error, the same contract `_training_method_payload`'s
-    `tree` already keeps.
+    `step` is `None` for a route with nothing to show (not a production chain,
+    or it no longer prices) - a real, distinct answer from "no map"/"bad item",
+    so the panel renders it as "nothing to drill into" rather than an error,
+    the same contract `_training_method_payload`'s `tree` already keeps.
+
+    **`label`/`detail` stay raw**, for `_item_sources_payload`'s reason: a
+    node's `detail` is a raw challenge name whenever its own route was a real
+    export challenge, and `app.js` formats that for display - see `plain()`.
     """
-    step = inputs.material_step_answer(
-        state.state,
-        state.unlocked,
-        state.derived,
-        ctx.derivations.digests(),
-        item,
-        route,
-        provider,
-        root=ctx.root,
-        reference=ctx.derivations.reference(state.map_id),
-    )
+    prices = ctx.derivations.reference(state.map_id)
+    step = state.ask(_panels.route_materials, item, route, provider, root=ctx.root, prices=prices)
     return {
         "map_id": state.map_id,
         "item": item,
         "route": route,
         "provider": provider,
-        "step": _material_step_dict(step) if step is not None else None,
+        "step": step,
     }
 
 
@@ -493,24 +418,10 @@ def _estimate_payload(state: DerivedState, ctx: Context) -> dict[str, Any]:
     computed without are different numbers - and the screen has to be able to
     say which it is showing.
 
-    **The assembly is `costing.inputs`', not this module's.** It was this
-    module's, in a copy of `cli.py`'s that had already lost `pinned_slayer` -
-    so the panel and the command could price one map differently, and could
-    overwrite each other's answer in `cache/derived/` while doing it. Where
-    this panel's time goes is unchanged: `estimate` is 7.9ms and `enrich` is
-    699ms, which is why the latter is cached beside the derivation.
+    **The assembly is the engine's, not this module's**, so the panel and the
+    command cannot price one map differently.
     """
-    answer = inputs.estimate_answer(
-        state.state,
-        state.unlocked,
-        state.derived,
-        ctx.derivations.digests(),
-        root=ctx.root,
-        # **The map's own corrections, which is why this takes the map id.**
-        # `estimate_answer` ignores its own `map_id` when handed blobs, so the
-        # layer has to be chosen here - and it has to be chosen the same way
-        # `cli/estimate.py` chooses it, or the two apps price one map
-        # differently, which is the drift this module was extracted to end.
-        reference=ctx.derivations.reference(state.map_id),
-    )
-    return answer.as_dict(state.map_id)
+    # **The map's own corrections, which is why this takes the map id.** They are
+    # one of the layers `reference` lays, and `chunksim estimate` lays the same.
+    prices = ctx.derivations.reference(state.map_id)
+    return {"map_id": state.map_id, **state.ask(_panels.estimate, root=ctx.root, prices=prices)}

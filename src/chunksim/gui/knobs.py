@@ -33,12 +33,10 @@ change.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
-from chunksim.costing import instanced
-from chunksim.costing.estimate import DEFAULT_ACTION_SECONDS
-from chunksim.costing.heuristics import CONFIG_BRANCHES, Heuristics
+from chunksim import _engine
 
 #: Which field of a branch's leaf carries the number worth editing, or `None`
 #: where the leaf is the number. Branches absent from here are readable and
@@ -180,130 +178,76 @@ SCOPES: tuple[str, ...] = ("site", "map")
 #: config-shaped dictionary of them to lay underneath. A knob with no value
 #: at any of these three is one the estimator is answering from somewhere
 #: else - **usually a model rather than a default**, which is the part this
-#: note used to get wrong. `_EFFECTIVE` says which of those two it can speak
+#: note used to get wrong. `effective` says which of those two it can speak
 #: to; where it cannot, it says nothing rather than quoting a fallback the
-#: estimate never spent. See `_pinned_xp`.
+#: estimate never spent.
 LAYERS: tuple[str, ...] = ("scraped", "site", "map")
 
 
-#: How to ask a built `Heuristics` what a branch's entry *actually* resolves
-#: to, defaults and all.
+#: Every branch `load` reads out of a merged config - which is to say every
+#: place a correction can be written in `heuristics/overrides.json` or a map's
+#: own file.
 #:
-#: **Because "default" is not a number and a reader wants the number.** There
-#: is no config-shaped layer of defaults to lay under the other three (see
-#: `LAYERS`) - a fallback is applied per field, by the accessor, and often
-#: depends on something the config does not hold: `kills_per_hour` picks one
-#: of three figures by whether the monster is a boss, a slayer target or
-#: neither. So the effective value is asked of the object that knows, rather
-#: than reconstructed from the file.
-_EFFECTIVE: Mapping[str, Any] = {
-    "monsters": lambda h, parts: h.kills_per_hour(parts[1]).value,
-    "quests": lambda h, parts: h.quest_hours(parts[1]).hours,
-    "currencies": lambda h, parts: h.currency_per_hour.get(parts[1]),
-    "actions": lambda h, parts: h.action_seconds.get(parts[1], DEFAULT_ACTION_SECONDS),
-    "rarities": lambda h, parts: h.rarities.get(parts[1].lower()),
-    # **The model's own figure is the default here, not a constant.** A run
-    # has no scraped duration - the wiki publishes none - so with nothing
-    # written at any layer the panel should show what the estimator actually
-    # spent, which is `instanced`'s table and not a fallback.
-    "runs": lambda h, parts: instanced.run_seconds(parts[1], h.run_seconds),
-    "superiors": lambda h, parts: _attr(h.superiors.get(parts[1]), "spawn_rate"),
-    "monster_stats": lambda h, parts: _attr(h.monster_stats.get(parts[1]), "hitpoints"),
-    # **`None`, not the default, and that is a correction.** This used to be
-    # `h.xp_per_hour(task, skill).value`, which reads the `training` branch and
-    # falls back to `DEFAULT_XP_PER_HOUR` - so a knob nobody had pinned showed
-    # a flat **1,000/hr**. That is wrong for almost every training method: the
-    # rate the estimate actually spends comes from `Heuristics.computed`, the
-    # modelled band curve, and this `Heuristics` is built from the merged
-    # *config* alone - `inputs.load_heuristics` - so `computed` is empty here.
-    #
-    # `Burn wood at ~|Wintertodt|~` is the worked case. `costing/wintertodt.py`
-    # prices it 126,720/hr at level 30 rising to 418,176 at 99 and stamps this
-    # very knob path on every band; the dialog showed 1,000. Of the 26
-    # Firemaking methods on the benchmark map, 25 are modelled and none is
-    # published, so the config-only answer is wrong far more often than right.
-    #
-    # **`routes_view.resolve_knob` now pays for the priced stack** where it has
-    # a map, so `computed` is populated and `_training_rate` can report the
-    # modelled band. Without a map it still falls through to "no opinion",
-    # which `app.js` renders by omitting the "Default" line.
-    "training": lambda h, parts: _training_rate(h, parts),
-    "shops": lambda h, parts: _attr(h.shop_prices.get(parts[1], {}).get(parts[2]), "price"),
-    "slayer": lambda h, parts: _attr(
-        (h.slayer.get(parts[1]) or {}).get(parts[2]), "kills_per_hour"
-    ),
-    # **Only the override, never the computed fallback.** The fallback
-    # (`MasterRate.hours_to_be_assigned`) needs the master's whole task
-    # list, which a bare `Heuristics` cannot supply - `routes_view.
-    # resolve_knob` fills it in itself, precisely when this returns `None`.
-    "wait": lambda h, parts: (h.wait_hours.get(parts[1]) or {}).get(parts[2]),
-}
+#: **Named here because the branch names and the `Heuristics` field names are
+#: not the same**, and three of them differ: `currencies` becomes
+#: `currency_per_hour`, `actions` becomes `action_seconds`, `shops` becomes
+#: `shop_prices`. Anything that hands a user a path to go and edit has to
+#: speak the file's names. The engine's `load` reads the same list.
+CONFIG_BRANCHES: frozenset[str] = frozenset(
+    {
+        "actions",
+        "burning",
+        "conversions",
+        "currencies",
+        "farming",
+        "gotr",
+        "masters",
+        "monster_stats",
+        "monsters",
+        "pickpockets",
+        "quests",
+        "rarities",
+        "runs",
+        "shops",
+        "slayer",
+        "spell_costs",
+        "superiors",
+        "training",
+        "wait",
+    }
+)
 
 
-def _training_rate(h: Heuristics, parts: Sequence[str]) -> float | None:
-    """What a training knob actually resolves to, best layer first.
-
-    **Never `DEFAULT_XP_PER_HOUR`, which is what this used to return.** That
-    fallback is the `training` branch's, and the estimate almost never spends
-    it: of the 26 Firemaking methods on the benchmark map, 25 are modelled and
-    none is published, so a knob nobody had pinned showed a flat 1,000/hr for
-    a curve running to six figures.
-
-    Three answers, in the order the estimate resolves them:
-
-    1. **A pin**, which outranks every model, so where the `training` branch
-       holds a value that value is the answer.
-    2. **The modelled band**, from `Heuristics.computed` - the layer
-       `costing/wintertodt.py` and its neighbours write into, each stamping
-       the knob path it belongs to. The **highest** band is reported, matching
-       `training_bands`' running maximum: a curve's top is what the method is
-       worth once its level is reached, and quoting the opening band would
-       understate `Burn wood at ~|Wintertodt|~` by a factor of three.
-    3. **Nothing**, where neither has an opinion. `app.js` omits the "Default"
-       line rather than printing a number the estimate never spent.
-
-    Reaching (2) is why `routes_view.resolve_knob` pays for a priced
-    `Heuristics`; with a config-only one this falls through to (3).
-    """
-    pinned = h.training.get(parts[1], {}).get(parts[2])
-    if pinned is not None:
-        return float(pinned.value)
-    wanted = f"training/{parts[1]}/{parts[2]}"
-    banded = [
-        method.xp_per_hour
-        for methods in h.computed.values()
-        for method in methods
-        if method.knob == wanted and method.xp_per_hour > 0
-    ]
-    return max(banded) if banded else None
-
-
-def _attr(holder: Any, name: str) -> float | None:
-    value = getattr(holder, name, None)
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
-
-
-def effective(path: str, heuristics: Heuristics) -> float | None:
+def effective(path: str, heuristics: Any) -> float | None:
     """What this knob resolves to right now, with every fallback applied.
 
+    **Because "default" is not a number and a reader wants the number.** There
+    is no config-shaped layer of defaults to lay under the other three (see
+    `LAYERS`) - a fallback is applied per field, by the accessor, and often
+    depends on something the config does not hold. So it is asked of the rates
+    the engine built, rather than reconstructed from the file.
+
     `None` where the branch is two levels deep and only one was given
-    (`slayer/Duradel` is a table, not a figure), or where the accessor has
-    nothing to answer with. A caller showing this must treat `None` as "no
-    single number" rather than as zero.
+    (`slayer/Duradel` is a table, not a figure), or where nothing has an
+    opinion. A caller showing this must treat `None` as "no single number"
+    rather than as zero. Three branches need saying:
+
+    - **`training` never answers with the flat 1,000/hr fallback**, which the
+      estimate almost never spends: a pin, then the *highest* band a model
+      stamped with this path (`training_bands` takes a running maximum), then
+      nothing. Reaching the second is why `routes_view.resolve_knob` pays for
+      priced rates; config-only ones fall through to the third.
+    - **`runs` has a model's figure for its default, not a constant**, since
+      the wiki publishes no duration to scrape.
+    - **`wait` reports only an override.** The computed figure needs the
+      master's whole task list, so `resolve_knob` fills it in itself, precisely
+      when this returns `None`.
     """
     parts = split(path)
-    reader = _EFFECTIVE.get(parts[0])
-    if reader is None or len(parts) != 1 + (BRANCH_DEPTH.get(parts[0], 1)):
+    if len(parts) != 1 + BRANCH_DEPTH.get(parts[0], 1):
         return None
-    try:
-        value = reader(heuristics, parts)
-    except (AttributeError, KeyError, TypeError, ValueError):  # pragma: no cover - defensive
-        return None
-    if value is None or isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
+    found: float | None = _engine.panels.effective(list(parts), heuristics)
+    return found
 
 
 class KnobError(ValueError):

@@ -17,7 +17,7 @@ namespace {
 constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kShopTripSeconds = 30.0, kShopTripItems = 27.0, kWorldHopSeconds = 10.0;
 constexpr double kSpawnPickupSeconds = 0.6, kSpawnHopsPerHour = 3600.0 / kWorldHopSeconds;
-constexpr double kShopRestockCutoff = 3600.0, kDefaultActionSeconds = 4 * 0.6;
+constexpr double kShopRestockCutoff = 3600.0;
 constexpr double kDominantShare = 0.99, kPackUnits = 100.0;
 constexpr std::size_t kMaxActive = 64;
 constexpr int kMaxRounds = 8;
@@ -522,6 +522,27 @@ struct ItemWalk::Impl {
     return out;
   }
 
+  const Priced* earned(const Item& it, Sym item, double quantity) {
+    return &leaf(quantity / *it.currency, {.kind = Detail::Kind::Earn, .a = item, .x = quantity},
+                 intern("currency:" + str(item)), {intern("currencies/" + str(item))});
+  }
+  const Priced* raided(const Item& it, Sym item, double quantity) {
+    const RaidItem& raid = *it.raid;
+    Priced& out = leaf(quantity * raid.seconds / 3600.0,
+                       {.kind = Detail::Kind::Raid, .a = item, .b = raid.activity, .x = quantity},
+                       raid.activity == kNoSym ? intern("raids") : raid.activity, {});
+    if (raid.knob != kNoSym) out.own_knobs.push_back(raid.knob);
+    return &out;
+  }
+  const Priced* steeped(const Item& it, Sym item, double quantity) {
+    return &leaf(quantity * it.herbs / 3600.0, {.kind = Detail::Kind::Herbs, .a = item, .x = quantity},
+                 intern("herbs"), {intern("actions/herbs")});
+  }
+  const Priced* yielded(const Item& it, Sym item, double quantity) {
+    return &leaf(quantity * it.yield / 3600.0, {.kind = Detail::Kind::Yield, .a = item, .x = quantity},
+                 intern("yield"), {intern("actions/yields")});
+  }
+
   const Priced* best_route(const Key& key) {
     const Sym item = key.item;
     const double quantity = key.quantity;
@@ -537,20 +558,10 @@ struct ItemWalk::Impl {
     }
     if (it.currency != nullptr) {
       if (*it.currency <= 0) return nullptr;
-      return &leaf(quantity / *it.currency, {.kind = Detail::Kind::Earn, .a = item, .x = quantity},
-                   intern("currency:" + str(item)), {intern("currencies/" + str(item))});
+      return earned(it, item, quantity);
     }
-    if (it.raid != nullptr && it.raid->seconds != 0) {
-      const RaidItem& raid = *it.raid;
-      Priced& out = leaf(quantity * raid.seconds / 3600.0,
-                         {.kind = Detail::Kind::Raid, .a = item, .b = raid.activity, .x = quantity},
-                         raid.activity == kNoSym ? intern("raids") : raid.activity, {});
-      if (raid.knob != kNoSym) out.own_knobs.push_back(raid.knob);
-      return &out;
-    }
-    if (it.herbs != 0)
-      return &leaf(quantity * it.herbs / 3600.0, {.kind = Detail::Kind::Herbs, .a = item, .x = quantity},
-                   intern("herbs"), {intern("actions/herbs")});
+    if (it.raid != nullptr && it.raid->seconds != 0) return raided(it, item, quantity);
+    if (it.herbs != 0) return steeped(it, item, quantity);
     if (it.superior_share != 0)
       if (const Priced* shared = superior_table(it.superior_share, quantity)) return shared;
 
@@ -569,9 +580,7 @@ struct ItemWalk::Impl {
         decanted != nullptr && (best == nullptr || decanted->hours < best->hours))
       best = decanted;
     if (best == nullptr) best = recipe_hours(it, item, quantity, amortise, key.trace);
-    if (best == nullptr && it.yield != 0)
-      best = &leaf(quantity * it.yield / 3600.0, {.kind = Detail::Kind::Yield, .a = item, .x = quantity},
-                   intern("yield"), {intern("actions/yields")});
+    if (best == nullptr && it.yield != 0) best = yielded(it, item, quantity);
     return best;
   }
 
@@ -830,6 +839,57 @@ struct ItemWalk::Impl {
     }
     return best;
   }
+
+  std::vector<ItemRoute> routes(Sym item) {
+    const Item& it = item_of(item);
+    std::vector<ItemRoute> out;
+    const auto offer = [&](const char* route, Sym provider, const Priced* priced) {
+      if (priced != nullptr) out.push_back({route, provider, priced});
+    };
+    const auto fastest_first = [&] {
+      std::ranges::stable_sort(out, {}, [](const ItemRoute& found) { return found.priced->hours; });
+      return out;
+    };
+    if (!it.family.empty()) {
+      for (const Sym member : it.family) offer("family", member, item_hours(member, 1.0, true, false));
+      return fastest_first();
+    }
+    if (it.currency != nullptr && *it.currency > 0) offer("currency", item, earned(it, item, 1.0));
+    if (it.raid != nullptr && it.raid->seconds != 0) {
+      const Priced* raid = raided(it, item, 1.0);
+      offer("raid", raid->source, raid);
+    }
+    if (it.herbs != 0) offer("herb", intern("Herb patches"), steeped(it, item, 1.0));
+    if (it.superior_share != 0)
+      if (const Priced* shared = superior_table(it.superior_share, 1.0)) offer("superior", shared->source, shared);
+
+    // Upstream's own order, which is what settles two routes of one price.
+    std::vector<std::pair<std::int64_t, ItemRoute>> listed;
+    for (const KillFact& fact : it.facts)
+      listed.push_back({fact.at, {"kill", fact.provider, fact_priced(fact, 1.0, true, fact_hours(fact, 1.0, true).second)}});
+    for (const Live& live : it.live) {
+      const Route::Kind kind = live.route->kind;
+      listed.push_back({live.at, {kind == Route::Kind::Spawn ? "spawn" : kind == Route::Kind::Shop ? "shop" : "kill",
+                                  live.route->provider, live_hours(it, item, *live.route, 1.0, true)}});
+    }
+    for (const Task& task : it.tasks)
+      listed.push_back({task.at, {"make", task.provider, task_hours(item, task, 1.0, true, false)}});
+    std::ranges::stable_sort(listed, {}, &std::pair<std::int64_t, ItemRoute>::first);
+    for (const auto& [_, found] : listed) offer(found.route, found.provider, found.priced);
+    offer("dose", item, dose_hours(it, 1.0, true));
+    if (out.empty()) offer("recipe", item, recipe_hours(it, item, 1.0, true, false));
+    if (out.empty() && it.yield != 0) offer("yield", item, yielded(it, item, 1.0));
+    return fastest_first();
+  }
+
+  const Priced* candidate(Sym item, std::string_view route, Sym provider) {
+    const Item& it = item_of(item);
+    if (route == "make") {
+      const auto task = std::ranges::find(it.tasks, provider, &Task::provider);
+      return task == it.tasks.end() ? nullptr : task_hours(item, *task, 1.0, true, true);
+    }
+    return route == "recipe" ? recipe_hours(it, item, 1.0, true, true) : nullptr;
+  }
 };
 
 ItemWalk::ItemWalk(std::shared_ptr<const WalkInputs> inputs, std::shared_ptr<Memo> memo)
@@ -842,6 +902,10 @@ Sym ItemWalk::resolve(Sym item) { return impl_->resolve(item); }
 std::optional<std::pair<double, double>> ItemWalk::drop_rates(Sym monster, Sym item) {
   const auto found = impl_->rates_for(monster, item);
   return found ? std::optional(std::pair(found->chance, found->per_kill)) : std::nullopt;
+}
+std::vector<ItemRoute> ItemWalk::routes(Sym item) { return impl_->routes(item); }
+const Priced* ItemWalk::candidate(Sym item, std::string_view route, Sym provider) {
+  return impl_->candidate(item, route, provider);
 }
 double ItemWalk::pooled_yield(Sym monster, const std::vector<Sym>& wanted) {
   std::vector<double> best(wanted.size(), 0.0);

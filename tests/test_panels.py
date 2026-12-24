@@ -10,43 +10,34 @@ from typing import Any, cast
 
 import pytest
 
-from chunksim.gui import panels
+from chunksim.gui import cache, panels
 from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.pipeline import Derived
+from chunksim.gui.derivation import Derivations, DerivedState
 
 
-class _Stub:
-    """Anything with an `as_dict`, which is all `task_panel` asks for."""
+class _World:
+    """The parts of a `DerivedState` that `task_panel` reads, and nothing else.
 
-    def __init__(self, payload: dict[str, Any]) -> None:
-        self._payload = payload
-
-    def as_dict(self) -> dict[str, Any]:
-        return self._payload
-
-
-class _Stubbed:
-    """The three branches `task_panel` reads, and nothing else.
-
-    Cast to `Derived` at the call rather than constructed for real: building
-    a genuine one needs the 10MB export, and every field this does not touch
-    would be noise in the expected value.
+    Cast at the call rather than constructed for real: building a genuine one
+    needs the 10MB export, and every field this does not touch would be noise
+    in the expected value.
     """
 
-    def __init__(
-        self,
-        *,
-        bis: dict[str, Any] | None = None,
-        skills: dict[str, Any] | None = None,
-        other: dict[str, Any] | None = None,
-    ) -> None:
-        self.bis = _Stub(bis or {})
-        self.task_classification = _Stub(skills or {})
-        self.other_tasks = _Stub(other or {})
+    checked: dict[str, Any] = {}
+
+    def __init__(self, **branches: dict[str, Any]) -> None:
+        self.branches = {
+            "bis": branches.get("bis", {}),
+            "task_classification": branches.get("skills", {}),
+            "other_tasks": branches.get("other", {}),
+        }
+
+    def requirement(self, _skill: str, _name: str) -> None:
+        return None
 
 
-def _derived(**branches: Any) -> Derived:
-    return cast(Derived, _Stubbed(**branches))
+def _derived(**branches: Any) -> DerivedState:
+    return cast(DerivedState, _World(**branches))
 
 
 def _section(panel: dict[str, Any], key: str) -> dict[str, Any]:
@@ -713,13 +704,7 @@ def test_a_skill_row_says_the_level_it_needs_and_what_a_boost_covers() -> None:
     Needs the real cache: the boost depends on this map's rules and on which
     boost items it can reach, which is a derivation rather than a fixture.
     """
-    from chunksim.derive.pipeline import derive, load_map_state
-    from chunksim.model.chunkinfo import ChunkInfo
-    from chunksim.store.cache import data_root, read_cache, read_chunkinfo
-
-    info = ChunkInfo(read_chunkinfo())
-    state, unlocked = load_map_state(read_cache("fray", data_root())["data"], info, {})
-    panel = panels.task_panel(derive(state, unlocked), state)
+    panel = panels.task_panel(Derivations().load("fray"))
 
     skills = [s for s in panel["sections"] if s["key"] == "skills"][0]
     rows = [row for group in skills["groups"] for row in group["active"]]
@@ -739,13 +724,7 @@ def test_a_skill_row_drops_the_qualifier_that_names_a_variant() -> None:
     about, and the task is to slay any of them - so beside a required Slayer
     level it reads as a second, contradictory requirement. It survives in
     `key`, which is the ledger's and what a search would match."""
-    from chunksim.derive.pipeline import derive, load_map_state
-    from chunksim.model.chunkinfo import ChunkInfo
-    from chunksim.store.cache import data_root, read_cache, read_chunkinfo
-
-    info = ChunkInfo(read_chunkinfo())
-    state, unlocked = load_map_state(read_cache("fray", data_root())["data"], info, {})
-    panel = panels.task_panel(derive(state, unlocked), state)
+    panel = panels.task_panel(Derivations().load("fray"))
 
     skills = [s for s in panel["sections"] if s["key"] == "skills"][0]
     rows = [row for group in skills["groups"] for row in group["active"]]
@@ -755,11 +734,9 @@ def test_a_skill_row_drops_the_qualifier_that_names_a_variant() -> None:
     assert any("#" in row["key"] for row in rows), "the ledger key must keep the export's spelling"
 
 
-def test_without_a_state_a_skill_row_says_nothing_about_levels() -> None:
-    """**Silence rather than the unboosted number.** How much of a requirement
-    a boost covers is a fact about this map's rules and items; without a
-    `MapState` there is no honest answer, and printing 92 as though it were
-    what you need would be a wrong one."""
+def test_a_task_with_no_stated_level_says_nothing_about_levels() -> None:
+    """**Silence rather than a made-up number.** Where the export states no
+    level there is nothing to print, and printing zero would be a claim."""
     panel = panels.task_panel(_derived(skills={"Slayer": {"active": "Slay a ~|thing|~"}}))
 
     skills = [s for s in panel["sections"] if s["key"] == "skills"][0]
@@ -775,22 +752,10 @@ def test_a_completed_row_says_when_it_was_ticked() -> None:
     Upstream keeps the two apart only as a commit step: ticking writes
     `checkedChallenges`, and rolling the next chunk migrates the lot into
     `completedChallenges` and clears it (index.js:12718). So the un-migrated
-    half *is* what was finished during the chunk in play, which is what
-    `MapState.checked_challenges` was kept addressable for.
+    half *is* what was finished during the chunk in play.
     """
-    from chunksim.derive.pipeline import derive, load_map_state
-    from chunksim.model.chunkinfo import ChunkInfo
-    from chunksim.model.firebase import reverse_tasks_map
-    from chunksim.store.cache import data_root, read_blob, read_cache, read_chunkinfo
-
-    info = ChunkInfo(read_chunkinfo())
-    payload = read_cache("verf", data_root())["data"]
-    # **With the real tasks map.** Names are interned to `t_N` ids in places,
-    # so an empty one leaves `checkedChallenges` keys that match nothing and
-    # the split silently reads as "all prior".
-    tasks = reverse_tasks_map(read_blob("tasks_map", data_root())["data"])
-    state, unlocked = load_map_state(payload, info, tasks)
-    panel = panels.task_panel(derive(state, unlocked), state)
+    payload = cache.read_cache("verf")["data"]
+    panel = panels.task_panel(Derivations().load("verf"))
 
     rows = [
         row
@@ -817,17 +782,7 @@ def test_a_finished_skill_row_shows_what_it_wanted_not_what_a_boost_saves() -> N
     """**A boost is advice for work still ahead.** On something already done it
     would read as a claim about how it was done, which nothing here knows - so
     a completed row carries the requirement flat."""
-    from chunksim.derive.pipeline import derive, load_map_state
-    from chunksim.model.chunkinfo import ChunkInfo
-    from chunksim.store.cache import data_root, read_cache, read_chunkinfo
-
-    from chunksim.model.firebase import reverse_tasks_map
-    from chunksim.store.cache import read_blob
-
-    info = ChunkInfo(read_chunkinfo())
-    tasks = reverse_tasks_map(read_blob("tasks_map", data_root())["data"])
-    state, unlocked = load_map_state(read_cache("verf", data_root())["data"], info, tasks)
-    panel = panels.task_panel(derive(state, unlocked), state)
+    panel = panels.task_panel(Derivations().load("verf"))
 
     skills = [s for s in panel["sections"] if s["key"] == "skills"][0]
     done = [row for g in skills["groups"] for row in g["completed"] if "requires" in row]

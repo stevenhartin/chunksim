@@ -24,25 +24,22 @@ against the export's own `Level` fields. That is the split
 `gui/routes_view.py` and `gui/routes_derived.py` keep, and this belongs on the
 expensive side of it.
 
-Pure: everything comes from a `DerivedState` and the reference blobs.
+Pure: everything comes from a `DerivedState` and the map's own prices.
 """
 
 from __future__ import annotations
 
 from typing import Any, Mapping
 
-from chunksim.costing.levels import (
-    BELOW_FLOOR,
-    FLOOR,
-    LINKED,
-    SET,
-    resolve_levels,
-)
-from chunksim.model.experience import (
-    MAX_SKILL_LEVEL,
-    level_for_xp,
-    xp_for_level,
-)
+from chunksim import _engine
+
+_panels = _engine.panels
+
+#: Where a level came from, as the engine names it.
+FLOOR, LINKED, SET, BELOW_FLOOR = "floor", "linked", "set", "below-floor"
+
+#: The highest level a skill's own tab shows. Experience goes on past it.
+MAX_SKILL_LEVEL = 99
 
 #: The skills a panel shows, in the order the game's own Stats tab lays them
 #: out - down the columns rather than across, which is why this is a list and
@@ -70,25 +67,17 @@ STATE_COLOURS: Mapping[str, str] = {
 }
 
 
-def panel(
-    state: Any,
-    blobs: Any,
-) -> dict[str, Any]:
+def panel(state: Any, prices: Any) -> dict[str, Any]:
     """`{rsn, skills: [...]}` for one map's Skills panel.
 
     Every skill is present whether or not anything is known about it, because
     a grid with holes in reads as a loading failure rather than as a floor.
     """
-    resolved = resolve_levels(
-        state, blobs.levels, blobs.linked_experience, blobs.set_experience
-    )
+    resolved = _panels.player_levels(state, prices)
+    rsn, linked, hand_set = _panels.player(prices)
     rows: list[dict[str, Any]] = []
     for skill in SKILL_ORDER:
-        found = resolved.get(skill)
-        level = found.level if found else 1
-        floor = found.floor if found else 1
-        source = found.source if found else FLOOR
-        experience = found.experience if found else 0
+        level, source, floor, experience = resolved.get(skill, (1, FLOOR, 1, 0))
         rows.append(
             {
                 "skill": skill,
@@ -101,24 +90,24 @@ def panel(
                 # an empty box to override would make the user find the number
                 # themselves; showing the floor's own experience means typing
                 # over it is an edit rather than a lookup.
-                "xp": experience or xp_for_level(min(level, MAX_SKILL_LEVEL)),
+                "xp": experience or _panels.xp_for_level(min(level, MAX_SKILL_LEVEL)),
                 # **What the supplied experience *said*, which is not
                 # `level` when it was refused.** `resolve_levels` raises a
                 # below-floor figure to the floor and reports the refusal;
                 # without this the panel could paint the row red but not say
                 # what the two numbers were, which is the only useful half.
                 "given": (
-                    min(level_for_xp(experience), MAX_SKILL_LEVEL)
+                    min(_panels.level_for_xp(experience), MAX_SKILL_LEVEL)
                     if experience
                     else level
                 ),
                 # Whether this skill carries a hand-set figure, so the
                 # interface can offer to clear it rather than guessing.
-                "set": skill in (blobs.set_experience or {}),
+                "set": skill in hand_set,
             }
         )
     return {
-        "rsn": getattr(blobs, "rsn", "") or "",
-        "linked": bool(blobs.linked_experience),
+        "rsn": rsn,
+        "linked": linked,
         "skills": rows,
     }

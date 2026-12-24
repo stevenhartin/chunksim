@@ -135,6 +135,12 @@ bool same(const Priced* a, const Priced* b);
 
 // --- what has been settled ----------------------------------------------------
 
+struct ItemRoute {
+  const char* route = "";
+  Sym provider = kNoSym;
+  const Priced* priced = nullptr;
+};
+
 struct Key {
   Sym item;
   double quantity;
@@ -198,6 +204,12 @@ class ItemWalk {
   std::optional<std::pair<double, double>> drop_rates(Sym monster, Sym item);
   // What one kill yields across several items, pooled.
   double pooled_yield(Sym monster, const std::vector<Sym>& wanted);
+  // Every way to come by one of `item`, the quickest first - where `hours`
+  // answers with the first of these alone.
+  std::vector<ItemRoute> routes(Sym item);
+  // One of those routes with its materials traced, or null for one that has
+  // none to show: only a `make` and a `recipe` are made out of anything.
+  const Priced* candidate(Sym item, std::string_view route, Sym provider);
 
  private:
   struct Impl;

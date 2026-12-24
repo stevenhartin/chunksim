@@ -11,7 +11,6 @@ import io
 import json
 import re
 import threading
-from types import SimpleNamespace
 import time
 from http import HTTPStatus
 from pathlib import Path
@@ -19,46 +18,42 @@ from typing import Any
 
 import pytest
 
-from chunksim.model.rules import DEFAULT_RULES
-from chunksim.remote.api import FetchError
-from chunksim.store import cache
+from chunksim import _engine
+from chunksim.gui import cache
+from chunksim.gui.rules import DEFAULT_RULES
 from chunksim.gui.browser import window_flags
 from chunksim.gui.server import Context, Response, handle_request
 
+FetchError = _engine.remote.FetchError
 
 LUMBRIDGE = "12850"
 
 NORTH = "12851"  # one region north of Lumbridge
 
 
-class _FakeBatch:
-    """Stands in for `batch.run_batch`, which would want a real export."""
-
-    def __init__(self, name: str, runs: int, on_complete: Any) -> None:
-        self.name = name
-        self.runs = [_FakeRun(f"run-{n:03d}") for n in range(1, runs + 1)]
-        for run in self.runs:
-            if on_complete:
-                on_complete(run)
+def _fake_batch(name: str, runs: int, on_complete: Any) -> dict[str, Any]:
+    """What `run_batch` answers, which would otherwise want a real export."""
+    found = [_fake_run(f"run-{n:03d}") for n in range(1, runs + 1)]
+    for run in found:
+        if on_complete:
+            on_complete(run)
+    return {"name": name, "runs": found}
 
 
-class _FakeRun:
-    def __init__(self, name: str, grind: dict[str, Any] | None = None) -> None:
-        self.name = name
-        self.unlocked_chunks = 1
-        self.rolls = ("100",)
-        self.cancelled = False
-        self.extra = {"grind": grind} if grind is not None else {}
+def _fake_run(name: str, grind: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {
+        "run": name,
+        "seed": 1,
+        "rolls": ["100"],
+        "unlocked_chunks": 1,
+        "cancelled": False,
+        **({"grind": grind} if grind is not None else {}),
+    }
 
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "run": self.name,
-            "seed": 1,
-            "rolls": list(self.rolls),
-            "unlocked_chunks": self.unlocked_chunks,
-            "cancelled": self.cancelled,
-            **self.extra,
-        }
+
+def _decoded(ticked: dict[str, Any]) -> dict[str, Any]:
+    """One category's ticks through the decoder a derivation reads them with."""
+    return {_engine.decode_string(name): done for name, done in ticked.items()}
 
 
 def _write_map(root: Path, map_id: str, unlocked: list[str]) -> None:
@@ -167,7 +162,7 @@ def test_a_simulate_post_returns_a_job_that_finishes(
     """The whole point of the job shape: a POST answers before the work does."""
     monkeypatch.setattr(
         "chunksim.gui.actions.run_batch",
-        lambda **kw: _FakeBatch(kw["name"], kw["runs"], kw["on_complete"]),
+        lambda **kw: _fake_batch(kw["name"], kw["runs"], kw["on_complete"]),
     )
     ctx = Context(root=tmp_path, check_origin=False)
     _write_map(tmp_path, "fray", [LUMBRIDGE])
@@ -242,7 +237,7 @@ class TestGrind:
     ) -> None:
         monkeypatch.setattr(
             "chunksim.gui.actions.run_batch",
-            lambda **kw: _FakeBatch(kw["name"], kw["runs"], kw["on_complete"]),
+            lambda **kw: _fake_batch(kw["name"], kw["runs"], kw["on_complete"]),
         )
         ctx = self._ctx(tmp_path)
 
@@ -265,12 +260,12 @@ class TestGrind:
         """What the summary line says, and the only number in the reply that
         answers "was this batch worth running"."""
         def batch(**kw: Any) -> Any:
-            made = _FakeBatch(kw["name"], 0, None)
-            made.runs = [
-                _FakeRun("run-001", {"reason": "over", "chunk": "1111", "hours": 500.0}),
-                _FakeRun("run-002", {"reason": "stuck", "chunk": None, "hours": None}),
+            made = _fake_batch(kw["name"], 0, None)
+            made["runs"] = [
+                _fake_run("run-001", {"reason": "over", "chunk": "1111", "hours": 500.0}),
+                _fake_run("run-002", {"reason": "stuck", "chunk": None, "hours": None}),
             ]
-            for run in made.runs:
+            for run in made["runs"]:
                 kw["on_complete"](run)
             return made
 
@@ -293,14 +288,14 @@ class TestGrind:
         the page can show which worker is on which, and for how long.
         """
         def batch(**kw: Any) -> Any:
-            made = _FakeBatch(kw["name"], 0, None)
-            made.runs = [_FakeRun("run-001", {"reason": "over", "chunk": "1", "hours": 9.0})]
+            made = _fake_batch(kw["name"], 0, None)
+            made["runs"] = [_fake_run("run-001", {"reason": "over", "chunk": "1", "hours": 9.0})]
             # Two runs rolling at once, which is the thing worth being able to
             # see: rolls interleave because the workers are concurrent.
             kw["on_roll"](0, 1, "100")
             kw["on_roll"](1, 1, "101")
             kw["on_roll"](0, 2, "102")
-            kw["on_complete"](made.runs[0])
+            kw["on_complete"](made["runs"][0])
             return made
 
         monkeypatch.setattr("chunksim.gui.actions.run_batch", batch)
@@ -336,7 +331,7 @@ class TestGrind:
         workers were busy than are."""
         monkeypatch.setattr(
             "chunksim.gui.actions.run_batch",
-            lambda **kw: _FakeBatch(kw["name"], 0, None),
+            lambda **kw: _fake_batch(kw["name"], 0, None),
         )
         ctx = self._ctx(tmp_path)
 
@@ -395,7 +390,7 @@ def test_repricing_refuses_to_cross_a_rate_basis(tmp_path: Path) -> None:
     computations, one key, last writer wins" shape `costing/inputs.py` exists
     to prevent. See `timeline.FINAL_BASIS`.
     """
-    from chunksim.runs.timeline import PER_STEP_BASIS
+    from chunksim.gui.timeline import PER_STEP_BASIS
 
     ctx = Context(root=tmp_path, check_origin=False)
     _write_map(tmp_path, "fray", [LUMBRIDGE])
@@ -610,17 +605,15 @@ def test_refreshing_the_rates_runs_the_same_scrape_the_cli_runs(
     """**One scraper, two callers.** `chunksim heuristics` and this button must
     write the same file; a sixteen-step sequence kept in two places would
     not stay the same for long. So this asserts the wiring - that the button
-    reaches `scrape.scrape` - rather than re-testing the scrape."""
+    reaches the scrape - rather than re-testing the scrape."""
     ctx = _derived_ctx(tmp_path, monkeypatch, {"chunks": {}, "sections": {}})
     ctx = Context(root=tmp_path, check_origin=False, derivations=ctx.derivations)
-    from chunksim.remote.scrape import ScrapeResult
 
     monkeypatch.setattr(
         "chunksim.gui.actions.scrape",
-        lambda info, timeout=0.0, progress=None: ScrapeResult(
-            config={"quests": {"Cook's Assistant": 5}},
-            coverage={"quests": (1, 1)},
-            sources={"quest pages": (1, 1)},
+        lambda export, progress, timeout: (
+            {"quests": {"Cook's Assistant": 5}},
+            {"coverage": {"quests": (1, 1)}, "sources": {"quest pages": (1, 1)}},
         ),
     )
 
@@ -697,7 +690,7 @@ def test_reporting_a_sentence_alone_is_still_the_whole_contract(
     """
     monkeypatch.setattr(
         "chunksim.gui.actions.run_batch",
-        lambda **kw: _FakeBatch(kw["name"], kw["runs"], kw["on_complete"]),
+        lambda **kw: _fake_batch(kw["name"], kw["runs"], kw["on_complete"]),
     )
     ctx = Context(root=tmp_path, check_origin=False)
     _write_map(tmp_path, "fray", [LUMBRIDGE])
@@ -729,7 +722,7 @@ def test_simulate_progress_counts_rolls_not_runs(
         for run in range(kw["runs"]):
             for order in range(1, kw["rolls"] + 1):
                 roll(run, order, "12850")
-        return _FakeBatch(kw["name"], kw["runs"], kw["on_complete"])
+        return _fake_batch(kw["name"], kw["runs"], kw["on_complete"])
 
     monkeypatch.setattr("chunksim.gui.actions.run_batch", fake)
     monkeypatch.setattr(
@@ -772,7 +765,7 @@ def test_a_pooled_simulation_still_counts_rolls_and_asks_for_no_roll_callback(
         for run in range(kw["runs"]):
             for order in range(1, kw["rolls"] + 1):
                 roll(run, order, "12850")
-        return _FakeBatch(kw["name"], kw["runs"], kw["on_complete"])
+        return _fake_batch(kw["name"], kw["runs"], kw["on_complete"])
 
     monkeypatch.setattr("chunksim.gui.actions.run_batch", fake)
     # Pinned: whether this reports per roll or per run depends on how many
@@ -833,8 +826,6 @@ def test_a_committed_tick_reads_back_as_completed(ctx: Context) -> None:
     had never been ticked - no error anywhere. So the assertion is the round
     trip through the decoder every derivation actually uses, not the presence
     of some key."""
-    from chunksim.model.firebase import decode_challenge_keyed
-
     name = "Mine 5 ~|iron ore|~ (2/3 of it)"
     job = _wait(
         ctx,
@@ -844,7 +835,7 @@ def test_a_committed_tick_reads_back_as_completed(ctx: Context) -> None:
 
     completed = cache.read_cache("ticked", ctx.root)["data"]["chunkinfo"]["completedChallenges"]
     assert name not in completed["Mining"], "stored raw rather than encoded"
-    assert decode_challenge_keyed(completed, {})["Mining"] == {name: True}
+    assert _decoded(completed["Mining"]) == {name: True}
 
 
 def test_a_commit_with_nothing_in_it_is_refused(ctx: Context) -> None:
@@ -878,37 +869,40 @@ def test_the_claimed_name_comes_back_when_the_requested_one_collides(ctx: Contex
 
 def _sim_run(root: Path, batch: str, chunks: list[str]) -> str:
     """A run directory the snapshot route can read: a base payload, a ledger
-    and a map. Written through `_write_one_run_batch` so the metadata is the
-    real shape rather than a guess at it."""
-    from chunksim.runs.batch import _write_one_run_batch
-    from chunksim.runs.simulate import UnlockRecord, simulated_payload
-
+    and a map, written by the code that writes a real one."""
+    store = _engine.store
     base = {"chunks": {"unlocked": {LUMBRIDGE: LUMBRIDGE}}}
-    records = [
-        UnlockRecord(
-            order=index,
-            chunk_id=chunk,
-            new_sections={},
-            new_tasks={},
-            new_unsupported=frozenset(),
-            bis_upgrades={},
-        )
-        for index, chunk in enumerate(chunks, start=1)
-    ]
-    written = _write_one_run_batch(
-        name=batch,
-        kind=cache.SIMULATED,
-        origin="simulate",
-        base_payload=base,
-        data=simulated_payload(base, records),
-        ledger=[record.as_dict() for record in records],
-        rolls=chunks,
-        base_map="fray",
-        base_fetched_at=None,
-        source="test",
-        root=root,
+    directory = store.claim_batch(batch, root, cache.SIMULATED)
+    run = store.run_dir(directory, 1)
+    store.write_sim_run(
+        run,
+        map_id=f"{directory.name}/{run.name}",
+        data={"chunks": {"unlocked": {chunk: chunk for chunk in [LUMBRIDGE, *chunks]}}},
+        simulation={"run": run.name, "batch": directory.name, "rolls": chunks},
+        ledger=[
+            {
+                "order": index,
+                "chunk_id": chunk,
+                "new_sections": {},
+                "new_tasks": {},
+                "new_unsupported": [],
+                "bis_upgrades": {},
+            }
+            for index, chunk in enumerate(chunks, start=1)
+        ],
     )
-    return written.name
+    store.write_sim_batch(
+        directory,
+        {
+            "name": directory.name,
+            "kind": cache.SIMULATED,
+            "origin": "simulate",
+            "base_map": "fray",
+            "base_payload": base,
+            "runs": [{"run": run.name, "rolls": chunks}],
+        },
+    )
+    return directory.name
 
 
 def test_a_snapshot_is_the_run_truncated_at_that_roll(ctx: Context) -> None:
@@ -968,8 +962,6 @@ def test_an_edited_map_can_be_edited_again(ctx: Context) -> None:
     pin rather than a feature to add - the risk is a later "only fetched maps
     can be edited" guard, which would look like tidiness and remove the point.
     """
-    from chunksim.model.firebase import decode_challenge_keyed
-
     first = _wait(
         ctx,
         _body(_post("/api/commit", ctx, {
@@ -993,8 +985,8 @@ def test_an_edited_map_can_be_edited_again(ctx: Context) -> None:
     assert envelope["kind"] == "edited"
     # Both edits are present: the second was applied *to* the first rather
     # than to whatever the first was forked from.
-    ticked = decode_challenge_keyed(envelope["data"]["chunkinfo"]["completedChallenges"], {})
-    assert ticked["Mining"] == {"Mine ~|copper ore|~": True, "Mine ~|tin ore|~": True}
+    ticked = envelope["data"]["chunkinfo"]["completedChallenges"]
+    assert _decoded(ticked["Mining"]) == {"Mine ~|copper ore|~": True, "Mine ~|tin ore|~": True}
     assert NORTH in envelope["data"]["chunks"]["unlocked"]
     # And it records what it was actually made from.
     batch = cache.read_batch("step-2", ctx.root, kind=cache.EDITED)
@@ -1159,8 +1151,6 @@ def test_an_edited_map_is_updated_in_place_rather_than_forked_again(ctx: Context
     batch keeps the payload it was originally forked from and the ledger
     grows, so it still replays every chunk added by hand.
     """
-    from chunksim.model.firebase import decode_challenge_keyed
-
     first = _wait(ctx, _body(_post("/api/commit", ctx, {
         "map": "fray", "name": "mine", "ticked": {"Mining": ["Mine ~|copper ore|~"]},
     }))["job"])
@@ -1178,8 +1168,8 @@ def test_an_edited_map_is_updated_in_place_rather_than_forked_again(ctx: Context
     assert not (root / "cache" / "maps" / "edited" / "mine-2").exists()
 
     envelope = cache.read_cache("mine", ctx.root)
-    ticked = decode_challenge_keyed(envelope["data"]["chunkinfo"]["completedChallenges"], {})
-    assert ticked["Mining"] == {"Mine ~|copper ore|~": True, "Mine ~|tin ore|~": True}
+    ticked = envelope["data"]["chunkinfo"]["completedChallenges"]
+    assert _decoded(ticked["Mining"]) == {"Mine ~|copper ore|~": True, "Mine ~|tin ore|~": True}
     assert NORTH in envelope["data"]["chunks"]["unlocked"]
     # Still forked from `fray`, not from itself, and the same job throughout.
     batch = cache.read_batch("mine", ctx.root, kind=cache.EDITED)
@@ -1250,7 +1240,7 @@ def test_a_blank_map_is_a_real_map_carrying_upstream_rules(tmp_path: Path) -> No
 
     A map with no `rules` branch is not a neutral map: a missing rule key skips
     its gate where `False` refuses it, so an empty one is the most permissive
-    world there is. `model/rules.py` owns the table and the measurement; this
+    world there is. `gui/rules.py` owns the table and the measurement; this
     asserts the action actually seeds it.
     """
     ctx = Context(root=tmp_path, check_origin=False)
@@ -1275,7 +1265,7 @@ def test_a_blank_map_answers_inline_because_the_page_needs_the_name(tmp_path: Pa
 
     assert "job" not in first and "job" not in second
     assert (first["open"], second["open"]) == ("untitled", "untitled-2")
-    assert {entry.map_id for entry in cache.list_maps(tmp_path)} == {"untitled", "untitled-2"}
+    assert {entry["map_id"] for entry in cache.list_maps(tmp_path)} == {"untitled", "untitled-2"}
 
 
 def test_a_blank_map_opens_in_edit_mode(tmp_path: Path) -> None:
@@ -1311,7 +1301,7 @@ def test_a_newer_release_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyP
     ctx = Context(root=tmp_path, check_origin=False)
     monkeypatch.setattr(
         "chunksim.gui.actions.fetch_latest_release",
-        lambda: SimpleNamespace(as_dict=lambda: _UPDATE_RELEASE),
+        lambda: _UPDATE_RELEASE,
     )
 
     reply = _body(_post("/api/update", ctx, {}))

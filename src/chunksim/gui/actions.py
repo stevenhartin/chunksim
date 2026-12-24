@@ -20,54 +20,73 @@ job stays `running` until it agrees, and it ends `CANCELLED` rather than
 
 from __future__ import annotations
 
-from chunksim.remote.scrape import SOURCE as SCRAPE_SOURCE
-from chunksim.remote.scrape import scrape_recipes
-
-from typing import Any
 import datetime
-from chunksim.gui import players
-from chunksim.remote import hiscores
-from chunksim.remote.api import CHUNKINFO_URL
-from chunksim.remote.api import fetch_hiscores
-from collections.abc import Callable
-from chunksim.remote.api import DEFAULT_TIMEOUT
-from chunksim.remote.api import FetchError
-from collections.abc import Mapping
-from chunksim.gui.jobs import Progress
-from chunksim.runs.batch import RunResult
-
-from chunksim.gui.jobs import StopCheck
-from chunksim.remote.api import TASKS_MAP_URL
-from chunksim.gui.jobs import as_int
-from chunksim.model.rules import default_rules
-from chunksim.remote.api import FetchError, RELEASES_URL, fetch_latest_release
-from chunksim.store.cache import CacheMissError
-from chunksim.store.build_info import is_newer, read_build
-from chunksim.store import cache
-from chunksim.store.derived_cache import CacheBehaviour, cached_derive
-from chunksim.costing import dps_bridge
-from chunksim.remote.api import fetch_chunkinfo
-from chunksim.remote.api import fetch_map
-from chunksim.remote.api import fetch_tasks_map
 import os
 import subprocess
 import sys
-from pathlib import Path
-from chunksim.runs.batch import price_steps
-from chunksim.runs.batch import run_batch
-from chunksim.runs.batch import save_edit, save_snapshot, save_unlock
-from chunksim.runs import grind
-from chunksim.runs.timeline import PER_STEP_BASIS
-from chunksim.costing.inputs import load_reference
-from chunksim.model.summary import _mapping
-from chunksim.store.cache import GRIND_ORIGIN
+import threading
 import time
-from chunksim.remote.scrape import scrape
-from chunksim.gui import knobs, settings
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any
+
+from chunksim import _engine
+from chunksim.gui import cache, grind, knobs, players, settings
+from chunksim.gui.build_info import is_newer, read_build
+from chunksim.gui.cache import GRIND_ORIGIN, CacheMissError
+from chunksim.gui.derivation import Export
 from chunksim.gui.http import Context
-from chunksim.gui.routes_view import _run_steps, _stored_basis
-from chunksim.gui.routes_view import _timeline_stamp
-from chunksim.gui.routes_view import resolve_knob
+from chunksim.gui.jobs import Progress, StopCheck, as_int
+from chunksim.gui.routes_view import _run_steps, _stored_basis, _timeline_stamp, resolve_knob
+from chunksim.gui.rules import default_rules
+from chunksim.gui.shapes import mapping as _mapping
+from chunksim.gui.timeline import PER_STEP_BASIS
+
+_panels = _engine.panels
+_remote = _engine.remote
+
+CHUNKINFO_URL = _remote.CHUNKINFO_URL
+DEFAULT_TIMEOUT = _remote.DEFAULT_TIMEOUT
+FetchError = _remote.FetchError
+RELEASES_URL = _remote.RELEASES_URL
+SCRAPE_SOURCE = _remote.WIKI_API_URL
+TASKS_MAP_URL = _remote.TASKS_MAP_URL
+fetch_chunkinfo = _remote.fetch_chunkinfo
+fetch_hiscores = _remote.fetch_hiscores
+fetch_latest_release = _remote.fetch_latest_release
+fetch_map = _remote.fetch_map
+fetch_tasks_map = _remote.fetch_tasks_map
+price_steps = _engine.price_steps
+scrape_recipes = _remote.scrape_recipes
+
+
+def run_batch(**options: Any) -> dict[str, Any]:
+    """Roll a batch, on the engine's own threads. Callbacks arrive on those threads."""
+    return _engine.run_batch(options)
+
+
+def scrape(export: Export, progress: Progress, timeout: float) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The wiki's rates for this export, and what was asked for and found."""
+    config, coverage, sources, counts, sheet_error, summary = export.shelf.scrape(
+        progress, timeout=timeout
+    )
+    return config, {
+        "coverage": coverage,
+        "sources": sources,
+        "counts": counts,
+        "sheet_error": sheet_error,
+        "summary": summary,
+    }
+
+
+def _root_text(ctx: Context) -> str | None:
+    return None if ctx.root is None else str(ctx.root)
+
+
+def _saved(found: tuple[str, int, list[str], int | None]) -> dict[str, Any]:
+    """What a save hands back, named. **The name is the claimed one**: a clash is suffixed."""
+    name, ticks, chunks, unlocked_chunks = found
+    return {"name": name, "ticks": ticks, "chunks": chunks, "unlocked_chunks": unlocked_chunks}
 
 
 def _window_state(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
@@ -178,17 +197,16 @@ def _player_state(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
         if not wanted:
             raise ValueError("no account name given")
         try:
-            payload_in = fetch_hiscores(wanted, timeout=DEFAULT_TIMEOUT)
+            account, linked = fetch_hiscores(wanted, timeout=DEFAULT_TIMEOUT)
         except FetchError as exc:
             # **A 400, not a 500**, because the input came from a person: an
             # unknown name is answered with HTTP 404 by the hiscores, and
             # "internal error; see the terminal" for a typo sends the user to
             # a log to read a message they should have been handed.
             raise ValueError(str(exc)) from exc
-        linked = hiscores.parse(payload_in)
         if not linked:
             raise ValueError(f"the hiscores returned no skills for {wanted!r}")
-        rsn = hiscores.account_name(payload_in) or wanted
+        rsn = account or wanted
         fetched = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
     elif what == "unlink":
         # **The set experience survives an unlink**, because it was typed for
@@ -273,7 +291,7 @@ def _uber_map(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     `13878`'s sections 2-5 - a player's choice, carried over from the base
     map, that a ceiling map has no business inheriting.
 
-    **This is a deliberate, broader choice than `cli.training._unsealed`
+    **This is a deliberate, broader choice than `chunksim training`
     makes for the training coverage report**, which only drops a base map's
     own `false` seals and leaves connectivity to decide the rest - reasoned
     there as the more honest ceiling, since a `true` entry "opens a section
@@ -293,7 +311,7 @@ def _uber_map(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     if not base:
         raise ValueError("the uber map needs a base map to build on")
     envelope = cache.read_cache(base, ctx.root)
-    info = ctx.derivations.chunk_info()
+    info = ctx.derivations.export()
     held = envelope["data"].get("chunks", {}).get("unlocked") or {}
     chunks = [chunk_id for chunk_id in info.sections if chunk_id not in held]
     if not chunks:
@@ -318,7 +336,7 @@ def _uber_map(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
 
     def work(progress: Progress, _stop: StopCheck) -> dict[str, Any]:
         progress(f"unlocking {len(chunks)} chunks")
-        saved = save_edit(
+        saved = _saved(_panels.save_edit(
             name=f"{base.replace('/', '-')}-uber",
             payload=payload_data,
             ticked={},
@@ -326,8 +344,8 @@ def _uber_map(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             base_map=base,
             base_fetched_at=envelope.get("fetched_at"),
             root=ctx.root,
-        )
-        return {**saved.as_dict(), "map": saved.name, "open": saved.name}
+        ))
+        return {**saved, "map": saved["name"], "open": saved["name"]}
 
     return {"job": ctx.jobs.submit(f"uber map from {base}", work).id}
 
@@ -377,7 +395,7 @@ def _blank_map(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     that is not tidiness: a missing rule key skips its gate where `False`
     refuses it, so `rules={}` is the most permissive map there is - 526
     obtainable items on a three-chunk world against 3 for a real one. See
-    `model/rules.py`, which owns the table and the measurement.
+    `gui/rules.py`, which owns the table and the measurement.
 
     Answers **inline rather than as a job**: it writes four small files and
     does no network, and the page needs the claimed name back in the same
@@ -385,7 +403,7 @@ def _blank_map(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     still there.
     """
     name = str(payload.get("name") or "untitled").strip() or "untitled"
-    saved = save_edit(
+    saved = _saved(_panels.save_edit(
         name=name,
         # Forked from nothing, which is the honest answer and what `base_map`
         # is asked for. It is metadata; no code reads it back as a map id.
@@ -394,8 +412,8 @@ def _blank_map(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
         unlocked=[],
         base_map="",
         root=ctx.root,
-    )
-    return {"map": saved.name, "open": saved.name}
+    ))
+    return {"map": saved["name"], "open": saved["name"]}
 
 
 def _update_state(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
@@ -427,12 +445,11 @@ def _update_state(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
 
     if fresh:
         try:
-            release = fetch_latest_release()
+            remembered = fetch_latest_release() or {}
         except FetchError:
             # Nothing to say and nothing to remember: a failed check must not
             # write a "no update" that then stands for a day.
             return {**answer, "checked": False, "why": "unreachable"}
-        remembered = release.as_dict() if release else {}
         cache.write_update(remembered, RELEASES_URL, ctx.root)
 
     latest = (remembered or {}).get("version")
@@ -539,7 +556,7 @@ def _simulate_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     runs = as_int(payload, "runs", 1)
     # **0, the same default the command line carries.** A run is tens of
     # seconds of `derive` and the runs are independent, so a batch started
-    # from the page should use the machine; `runs/batch.py` keeps the
+    # from the page should use the machine; `run_batch` keeps the
     # conservative default for callers who did not ask.
     jobs = as_int(payload, "jobs", 0)
     # Resolved the way `run_batch` resolves it, so the page reports at the
@@ -575,7 +592,7 @@ def _simulate_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             detail = f" - {chunk_id}" if inline else f" - {finished}/{runs} runs{where}"
             progress(f"{rolled}/{total} rolls{detail}" + (" - stopping" if stop() else ""))
 
-        def report(result: RunResult) -> None:
+        def report(result: dict[str, Any]) -> None:
             nonlocal finished, rolled
             finished += 1
             # Rolls are counted as they happen now, pooled or not, so this no
@@ -597,7 +614,7 @@ def _simulate_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             runs=runs,
             jobs=jobs,
             seed=seed,
-            root=ctx.root,
+            root=_root_text(ctx),
             on_complete=report,
             # **Pooled too, now.** `run_batch` carries a worker's rolls back
             # over a manager queue, so a fifty-roll batch ticks up rather than
@@ -605,10 +622,11 @@ def _simulate_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             on_roll=roll,
             should_stop=stop,
         )
-        kept = sum(len(run.rolls) for run in batch.runs)
+        found = batch["runs"]
+        kept = sum(len(run["rolls"]) for run in found)
         return {
-            "batch": batch.name,
-            "runs": len(batch.runs),
+            "batch": batch["name"],
+            "runs": len(found),
             "rolls": kept,
             "rolls_requested": total,
             "cancelled": stop(),
@@ -617,10 +635,10 @@ def _simulate_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             # before its first roll finished has no run to open.
             "open": (
                 ""
-                if not batch.runs
-                else batch.name
-                if len(batch.runs) == 1
-                else f"{batch.name}/{batch.runs[0].name}"
+                if not found
+                else batch["name"]
+                if len(found) == 1
+                else f"{batch['name']}/{found[0]['run']}"
             ),
         }
 
@@ -641,8 +659,7 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
 
     **Two things are refused up front rather than forty times over.** A bad map
     id fails the POST, as it does for a roll simulation; and so does a cache
-    with no wiki rates, because without them `_Pricer.build` returns `None`,
-    every worker raises the same `CacheMissError`, and a grind cannot fall back
+    with no wiki rates, because without them nothing prices, and a grind cannot fall back
     to rolling blindly the way a roll simulation falls back to no timeline -
     there would be no threshold left to test.
     """
@@ -678,7 +695,7 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
         surrogate = float(surrogate_raw)
 
     envelope = cache.read_cache(map_id, ctx.root)
-    if not load_reference(ctx.root, map_id).scraped_found:
+    if not ctx.derivations.layers(map_id).scraped_found:
         raise ValueError(
             "no cached wiki rates, so nothing can be priced - press Refresh "
             "under Chunk data first"
@@ -695,12 +712,12 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
         # the page never walks a dict while this thread is writing it - see
         # `jobs.Job.detail`.
         state: dict[int, dict[str, Any]] = {}
-        # **One row per OS worker, keyed by its pid.** What a batch is doing is
+        # **One row per worker thread, keyed by its id.** What a batch is doing is
         # a fact about the workers, not about the runs: sixteen rows saying
         # "rolling" tell you nothing, while "worker 3 is pricing run-012's
         # eighth roll" is the thing being waited on. Lanes are numbered by
-        # first appearance so the table does not reorder itself as pids come
-        # and go. See `batch._schedule`'s `on_phase`.
+        # first appearance so the table does not reorder itself as they come
+        # and go.
         busy: dict[int, dict[str, Any]] = {}
 
         def publish() -> None:
@@ -738,14 +755,15 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             publish()
 
         def phase(
-            worker: int, run_index: int, name: str, order: int, chunk_id: str | None
+            run_index: int, name: str, order: int, chunk_id: str | None
         ) -> None:
             """What one worker just started doing, from inside its own leg.
 
             Arrives per phase rather than per leg, which is the difference
             between a ticker that moves and one that jumps twelve rolls at a
-            time - `batch._schedule` says why the future alone cannot carry it.
+            time. **Called on the worker's own thread**, which is what names it.
             """
+            worker = threading.get_ident()
             row = busy.get(worker)
             if row is None:
                 row = {"worker": worker, "lane": len(busy) + 1}
@@ -757,18 +775,18 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             row["at"] = time.monotonic()
             publish()
 
-        def report(result: RunResult) -> None:
+        def report(result: dict[str, Any]) -> None:
             nonlocal finished
             finished += 1
             now = time.monotonic()
             row = state.setdefault(
-                _run_number(result.name) - 1,
-                {"run": _run_number(result.name), "started": now, "rolls": 0},
+                _run_number(result["run"]) - 1,
+                {"run": _run_number(result["run"]), "started": now, "rolls": 0},
             )
             row["done"] = True
-            row["name"] = result.name
-            row["rolls"] = len(result.rolls)
-            row["outcome"] = _mapping(result.extra, "grind").get("reason")
+            row["name"] = result["run"]
+            row["rolls"] = len(result["rolls"])
+            row["outcome"] = _mapping(result, "grind").get("reason")
             # **Kept, not dropped, when a run finishes.** How long one took is
             # the more useful half of "how long has this been going" - it is
             # what says whether the batch is waiting on one long straggler,
@@ -777,7 +795,7 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             # The worker that finished it holds nothing until it picks up the
             # next run, and saying so beats leaving the last roll on screen.
             for lane in busy.values():
-                if lane.get("run") == _run_number(result.name):
+                if lane.get("run") == _run_number(result["run"]):
                     lane["phase"] = "idle"
                     lane["chunk"] = None
             publish()
@@ -794,17 +812,10 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             runs=runs,
             jobs=jobs,
             seed=seed,
-            root=ctx.root,
+            root=_root_text(ctx),
             on_complete=report,
             on_roll=roll,
             should_stop=stop,
-            body=grind.run_grind,
-            # **Resumable legs, so the drain phase is not fifteen idle
-            # workers.** Measured at 50 simulations on 16 workers: 68.7%
-            # utilisation, 84% of all idle time in the final third. See
-            # `batch._schedule`. It declines to engage below two workers or
-            # two simulations, where there is no drain to reclaim.
-            legs=grind.leg_plan(),
             on_phase=phase,
             # **A grind wants the state it stopped on, not the ones it passed
             # through.** The answer a grind gives is where the wall is, and
@@ -813,8 +824,9 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             # `ALL` a thousand-run batch is ~2.4GB of them at ~118KiB each;
             # `EXTREMITIES` keeps the shared opening state and each run's
             # final one, which is exactly what `chunksim tasks --map <run>`
-            # needs to answer immediately. See `CacheBehaviour`.
-            cache_behaviour=CacheBehaviour.EXTREMITIES,
+            # needs to answer immediately. See the engine's
+            # `derived_cache::Behaviour`.
+            cache_behaviour="extremities",
             stop_over_hours=hours,
             surrogate=surrogate,
             extra={
@@ -822,13 +834,13 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
                 "grind": {"hours": hours, "simulations": runs, "roll_cap": grind.MAX_ROLLS},
             },
         )
-        found = grind.collate([result.as_dict() for result in batch.runs])
+        found = grind.collate(batch["runs"])
         return {
             # **`grind`, not `batch`.** `summariseReply` branches on the key,
             # and a grind read as a roll simulation would be summarised in the
             # wrong words entirely.
-            "grind": batch.name,
-            "simulations": len(batch.runs),
+            "grind": batch["name"],
+            "simulations": len(batch["runs"]),
             "hours": hours,
             "rolls": rolled,
             "cancelled": stop(),
@@ -846,8 +858,8 @@ def _run_number(name: str) -> int:
 
     The two callbacks identify a run differently and neither can be changed to
     match the other: `on_roll` carries the spec's index because that is what
-    crosses the progress queue (`batch._roll_reporter`), while `on_complete`
-    carries a `RunResult`, which knows its directory name and not its place in
+    the engine counts by, while `on_complete`
+    carries a finished run, which knows its directory name and not its place in
     the batch. `run_dir` numbers from 1, so this is the join.
     """
     tail = name.rsplit("-", 1)[-1]
@@ -881,37 +893,31 @@ def _unlock_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     envelope = cache.read_cache(map_id, ctx.root)
 
     def work(progress: Progress, _stop: StopCheck) -> dict[str, Any]:
-        from chunksim.derive.unlock import tasks_added_by
-
         progress(f"deriving {map_id}")
         state = ctx.derivations.load(map_id)
         if chunk_id in state.unlocked:
             raise ValueError(f"chunk {chunk_id} is already unlocked on {map_id}")
         progress(f"deriving {map_id} with {chunk_id}")
-        delta = tasks_added_by(
-            state.state,
-            state.unlocked,
-            chunk_id,
-            derive_with=lambda st, un: cached_derive(
-                st, un, ctx.derivations.digests(), root=ctx.root
-            ),
-        )
-        saved = save_unlock(
+        delta = state.ask(_panels.unlock, chunk_id, root=ctx.root)
+        saved = _saved(_panels.save_unlock(
             name=name,
             payload=envelope["data"],
             delta=delta,
             base_map=map_id,
             base_fetched_at=envelope.get("fetched_at"),
             root=ctx.root,
-        )
+        ))
+        tasks, sections, bis_upgrades = delta.counts()
         return {
-            **saved.as_dict(),
-            "tasks": delta.task_count,
-            "sections": sum(len(s) for s in delta.new_sections.values()),
-            "bis_upgrades": len(delta.bis_upgrades),
+            "name": saved["name"],
+            "chunk": chunk_id,
+            "unlocked_chunks": saved["unlocked_chunks"],
+            "tasks": tasks,
+            "sections": sections,
+            "bis_upgrades": bis_upgrades,
             # `read_cache` resolves a one-run batch by its bare name, so this
             # is what the picker should select afterwards.
-            "open": saved.name,
+            "open": saved["name"],
         }
 
     return {"job": ctx.jobs.submit(f"unlock {chunk_id}", work).id}
@@ -972,7 +978,7 @@ def _commit_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
 
     def work(progress: Progress, _stop: StopCheck) -> dict[str, Any]:
         progress(f"writing {name}")
-        saved = save_edit(
+        saved = _saved(_panels.save_edit(
             name=name,
             payload=envelope["data"],
             ticked=ticked,
@@ -981,8 +987,8 @@ def _commit_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             base_fetched_at=envelope.get("fetched_at"),
             replace=replace,
             root=ctx.root,
-        )
-        return {**saved.as_dict(), "open": saved.name}
+        ))
+        return {**saved, "open": saved["name"]}
 
     ticks = sum(len(names) for names in ticked.values())
     return {"job": ctx.jobs.submit(f"commit {ticks} ticks, {len(unlocked)} chunks", work).id}
@@ -999,12 +1005,9 @@ def _snapshot_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     absolute.
 
     **No derivation at all.** The state after `k` rolls is the base payload
-    with those rolls applied, and `simulate.simulated_payload` reads only
-    `chunk_id` from a record - so the arithmetic is a truncation, not a
-    replay. `UnlockRecord` has no `from_dict` and `as_dict` is lossy
-    (`bis_upgrades` is reshaped, `new_unsupported` sorted), so the records fed
-    to it are synthetic while the ledger *written out* is the run's own dicts,
-    truncated. That way the snapshot's own timeline is the real one rather
+    with those rolls applied, and applying one reads only its `chunk_id` - so
+    the arithmetic is a truncation, not a replay. The ledger *written out* is
+    the run's own dicts, truncated. That way the snapshot's own timeline is the real one rather
     than a hollowed-out copy.
     """
     map_id = str(payload.get("map") or "").strip()
@@ -1031,15 +1034,15 @@ def _snapshot_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
 
     def work(progress: Progress, _stop: StopCheck) -> dict[str, Any]:
         progress(f"writing {name}")
-        saved = save_snapshot(
+        saved = _saved(_panels.save_snapshot(
             name=name,
-            base_payload=base,
+            payload=base,
             ledger=kept,
             chunks=chunks,
             base_map=map_id,
             root=ctx.root,
-        )
-        return {**saved.as_dict(), "step": step, "open": saved.name}
+        ))
+        return {**saved, "step": step, "open": saved["name"]}
 
     return {"job": ctx.jobs.submit(f"snapshot {map_id} at {step}", work).id}
 
@@ -1097,13 +1100,13 @@ def _timeline_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             map_id=map_id,
             held=[sorted(step.unlocked) for step in steps],
             jobs=jobs,
-            root=ctx.root,
+            root=_root_text(ctx),
             on_progress=report,
         )
         cache.write_timeline(
             map_id,
             {
-                "stamp": _timeline_stamp(ctx, enriched=dps_bridge.DPS_AVAILABLE),
+                "stamp": _timeline_stamp(ctx, enriched=_engine.DPS_AVAILABLE),
                 "added": added,
                 "totals": totals,
             },
@@ -1221,10 +1224,10 @@ def _refresh_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
         # `chunksim heuristics`, run through the same function so the two cannot
         # produce different files. Needs the export parsed - it asks the wiki
         # about the quests and slayer masters *this* export names.
-        result = scrape(ctx.derivations.chunk_info(), timeout=DEFAULT_TIMEOUT, progress=progress)
-        cache.write_blob(cache.WIKI_RATES_BLOB_NAME, result.config, SCRAPE_SOURCE, ctx.root)
+        config, report = scrape(ctx.derivations.export(), progress, DEFAULT_TIMEOUT)
+        cache.write_blob(cache.WIKI_RATES_BLOB_NAME, config, SCRAPE_SOURCE, ctx.root)
         ctx.derivations.forget_reference()
-        return {"refreshed": "heuristics", **result.as_dict()}
+        return {"refreshed": "heuristics", **report}
 
     return {"job": ctx.jobs.submit(f"refresh {what}", work).id}
 

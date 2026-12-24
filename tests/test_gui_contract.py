@@ -26,7 +26,7 @@ import re
 from pathlib import Path
 
 from chunksim.gui import players
-from chunksim.store import cache
+from chunksim.gui import cache
 
 def _app_js() -> str:
     from chunksim.gui.http import RESOURCE_DIR
@@ -1684,9 +1684,9 @@ def test_a_finished_simulation_keeps_its_clock() -> None:
 
 
 def test_the_grind_outcomes_are_one_vocabulary() -> None:
-    """Named once in `runs/grind.py` and once here, with nothing enforcing
+    """Named once in `gui/grind.py` and once here, with nothing enforcing
     agreement - which is what this file is for."""
-    from chunksim.runs import grind
+    from chunksim.gui import grind
 
     _, js, _ = _resources()
 

@@ -46,12 +46,25 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from chunksim.derive.task_names import strip_task_markup
-from chunksim.derive.active_tasks import _wins_tie
-from chunksim.derive.other_tasks import CATEGORIES, group_of
-from chunksim.derive.boosts import best_boost
-from chunksim.derive.pipeline import Derived, MapState
-from chunksim.model.summary import _mapping
+from chunksim import _engine
+from chunksim.gui.derivation import DerivedState
+from chunksim.gui.shapes import mapping as _mapping
+
+_panels = _engine.panels
+
+#: The categories that are neither a skill nor best-in-slot, in panel order.
+CATEGORIES = ("Diary", "Quest", "Extra")
+
+
+def strip_task_markup(name: str) -> str:
+    """A task's name without the `~|...|~` around its subject. Display only.
+
+    The delimiter *characters* rather than the pairs, because four real names
+    are malformed - `Carve a ~log |canoe|~` - and pair-stripping leaves the
+    wreckage visible. **Task names only**: other branches use both for real.
+    """
+    return name.replace("~", "").replace("|", "")
+
 
 #: A quest step token, split so `2c10` sorts after `2c4` rather than before
 #: it. Purely lexical: `10` beats `4` only once the digits are read as a
@@ -68,7 +81,7 @@ _FINAL_STEP = "complete the quest"
 #: between them says nothing a reader needs.
 _LOG_ENTRY = re.compile(r"^\((?P<source>[^)]+)\)\s*(?P<rest>.*)$")
 
-#: The markup a task name wraps its subject in. `challenges.strip_task_markup`
+#: The markup a task name wraps its subject in. `strip_task_markup`
 #: removes it; this one *extracts* it, which is what turns "Obtain an
 #: ~|abyssal whip|~" into "abyssal whip".
 _MARKED = re.compile(r"~\|(?P<subject>[^|]+)\|~")
@@ -423,27 +436,27 @@ def _bis_groups(bis: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [_group(style, rows["active"], rows["completed"]) for style, rows in sorted(grouped.items())]
 
 
-def _done_when(category: str, key: str, state: MapState | None) -> str:
+def _done_when(category: str, key: str, at: DerivedState | None) -> str:
     """`"chunk"` if this was ticked during the chunk in play, else `"prior"`.
 
     **Upstream keeps the two apart only as a commit step**: ticking writes
     `checkedChallenges` and rolling the next chunk migrates the lot into
     `completedChallenges` and clears it (`completeChallenges`,
     index.js:12718). So the un-migrated half *is* "done since the last roll",
-    which is what `MapState.checked_challenges` was kept addressable for.
+    which is why the engine keeps the two addressable apart.
 
     Names are markup-bearing keys and the ledger spells `#` as `/` in places,
     which `active_tasks` already has to allow for - so both spellings are
     tried here for the same reason.
     """
-    if state is None:
+    if at is None:
         return "prior"
-    checked = _mapping(state.checked_challenges, category)
+    checked = _mapping(at.checked, category)
     return "chunk" if (key in checked or key.replace("#", "/") in checked) else "prior"
 
 
 def _skill_requirement(
-    skill: str, key: str, derived: Derived, state: MapState | None, *, boosted: bool = True
+    skill: str, key: str, at: DerivedState, *, boosted: bool = True
 ) -> dict[str, int] | None:
     """What level a skills task needs, split into what you must *have* and
     what a boost can make up.
@@ -454,46 +467,26 @@ def _skill_requirement(
     do at 87 holding something worth +5 - and a panel that printed 92 would
     have you train five levels you do not need.
 
-    `None` when there is no numeric level, or when no `state` was given: the
-    boost is a fact about *this map's* rules and items, so without one the
-    honest answer is to say nothing rather than print the unboosted number as
-    though it were the requirement.
+    `None` when there is no numeric level. A completed task has usually left
+    the valid set, so the engine reads its requirement from the challenge
+    itself - the same number, one step closer to the export.
     """
-    if state is None:
+    found = at.requirement(skill, key)
+    if found is None:
         return None
-    challenge = _mapping(state.chunk_info.challenges.get(skill, {}), key)
-    level = derived.challenges.valid.get(skill, {}).get(key)
-    if not isinstance(level, (int, float)) or isinstance(level, bool):
-        # A completed task has usually left `valid`, so its requirement comes
-        # from the challenge itself - which is the same number, read one step
-        # closer to the export.
-        level = challenge.get("Level")
-    if not isinstance(level, (int, float)) or isinstance(level, bool):
-        return None
+    level, boost = found
     if not boosted:
         # **A finished task shows what it wanted, not what a boost could have
         # saved.** The boost is advice for work still ahead; on something done
         # it would read as a claim about how it was done, which nothing here
         # knows.
-        return {"level": int(level), "have": int(level), "boost": 0}
-    best, saw = best_boost(
-        skill,
-        key,
-        challenge,
-        float(level),
-        rules=state.rules,
-        chunk_info=state.chunk_info,
-        items=derived.challenges.available_items,
-        source_index=derived.source_index,
-    )
-    boost = best + saw
-    return {"level": int(level), "have": int(max(level - boost, 1)), "boost": int(boost)}
+        boost = 0
+    return {"level": int(level), "have": int(max(level - boost, 1)) if boosted else int(level),
+            "boost": int(boost)}
 
 
 def _skill_groups(
-    classification: Mapping[str, Any],
-    derived: Derived | None = None,
-    state: MapState | None = None,
+    classification: Mapping[str, Any], at: DerivedState | None = None
 ) -> list[dict[str, Any]]:
     """All 21 skills as **one** list, each row labelled by its skill's icon.
 
@@ -516,7 +509,7 @@ def _skill_groups(
             # contradictory one. It stays in `key`, which is the ledger's.
             row = {**row, "name": _unqualified(row["name"]),
                    "marked": _unqualified(row["marked"])}
-            need = _skill_requirement(skill, current, derived, state) if derived else None
+            need = _skill_requirement(skill, current, at) if at else None
             if need is not None:
                 row = {**row, "requires": need}
             active.append(row)
@@ -525,11 +518,8 @@ def _skill_groups(
                          category=skill, marked=_marked_subject(done))
             row = {**row, "name": _unqualified(row["name"]),
                    "marked": _unqualified(row["marked"]),
-                   "when": _done_when(skill, done, state)}
-            need = (
-                _skill_requirement(skill, done, derived, state, boosted=False)
-                if derived else None
-            )
+                   "when": _done_when(skill, done, at)}
+            need = _skill_requirement(skill, done, at, boosted=False) if at else None
             if need is not None:
                 row = {**row, "requires": need}
             completed.append(row)
@@ -598,7 +588,7 @@ def _roll_classification(
     contributes nothing rather than a row nobody wanted.
 
     **Ties break the way `active_tasks` breaks them**, given the export:
-    `_wins_tie` is upstream's two-branch `Priority`/`Primary` rule and is
+    `wins_tie` is upstream's two-branch `Priority`/`Primary` rule and is
     imported rather than approximated. It matters - `Burn ~|redwood logs|~`
     and `Burn ~|redwood logs|~ at a fire` are both Firemaking 90, and a
     name-ordered tie-break picked the other one from the panel two panes away.
@@ -645,7 +635,7 @@ def _roll_classification(
             level = _roll_level(value) or 0.0
             if level > winner_level or (
                 level == winner_level
-                and _wins_tie(known.get(name) or {}, known.get(winner) or {})
+                and _panels.wins_tie(known.get(name) or {}, known.get(winner) or {})
             ):
                 winner, winner_level = name, level
         classified[category] = {"active": winner, "completed": []}
@@ -674,7 +664,7 @@ def _roll_category(added: Mapping[str, Any], category: str) -> dict[str, Any]:
     for name, value in (tasks or {}).items():
         if isinstance(name, str):
             grouped.setdefault(
-                group_of(category, name, _roll_challenge(category, name, value)), []
+                _panels.group_of(category, name, _roll_challenge(category, name, value)), []
             ).append(name)
     return {
         "groups": [
@@ -756,20 +746,13 @@ def roll_panel(
     return {"sections": sections}
 
 
-def task_panel(derived: Derived, state: MapState | None = None) -> dict[str, Any]:
+def task_panel(at: DerivedState) -> dict[str, Any]:
     """Every task the panel shows, in one shape.
 
     Ordered as the panel reads: what you are training now, what you are
     hunting, then the three long-tail categories. `valid` is deliberately
     absent - it is 2,700 entries meaning "the requirements are met", which is
     not a to-do list and drowns one if put in the same panel.
-
-    **`state` is optional and only skill levels need it.** The level a task
-    wants is in `Derived`; how much of it a boost can supply is a fact about
-    this map's rules and items, which only `MapState` has. Without one the
-    rows come back without a `requires` and the page prints no level - saying
-    nothing rather than printing the unboosted number as if it were the
-    requirement.
     """
     def stamped(section: dict[str, Any]) -> dict[str, Any]:
         """`when` on every completed row, in one pass over the finished panel.
@@ -787,7 +770,7 @@ def task_panel(derived: Derived, state: MapState | None = None) -> dict[str, Any
                         {
                             **row,
                             "when": row.get("when") or _done_when(
-                                str(row.get("category") or section["key"]), row["key"], state
+                                str(row.get("category") or section["key"]), row["key"], at
                             ),
                         }
                         for row in group["completed"]
@@ -797,14 +780,14 @@ def task_panel(derived: Derived, state: MapState | None = None) -> dict[str, Any
             ],
         }
 
-    other = derived.other_tasks.as_dict()
+    other = at.branches["other_tasks"]
     sections = [
         _section(
             "skills",
             "Skills",
-            _skill_groups(derived.task_classification.as_dict(), derived, state),
+            _skill_groups(at.branches["task_classification"], at),
         ),
-        _section("bis", "Best in slot", _bis_groups(derived.bis.as_dict())),
+        _section("bis", "Best in slot", _bis_groups(at.branches["bis"])),
     ]
     for key, label, groups in (
         ("Diary", "Diaries", _plain_groups(_mapping(other, "Diary"), tiered=True)),

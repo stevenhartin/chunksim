@@ -9,7 +9,10 @@ from typing import Any
 
 import pytest
 
+from chunksim import _engine
 from chunksim.gui import knobs
+
+rates = _engine.panels.rates
 
 
 def test_a_path_must_name_a_real_branch() -> None:
@@ -174,9 +177,7 @@ def test_a_knob_nobody_set_still_resolves_to_the_number_in_force() -> None:
     reconstructing it. `Cerberus` is a boss and answers 20/hr; a plain monster
     answers the ordinary floor.
     """
-    from chunksim.costing.heuristics import Heuristics
-
-    heuristics = Heuristics(boss_monsters=frozenset({"Cerberus"}))
+    heuristics = rates({}, ["Cerberus"])
 
     boss = knobs.effective("monsters/Cerberus", heuristics)
     ordinary = knobs.effective("monsters/Goblin", heuristics)
@@ -186,9 +187,7 @@ def test_a_knob_nobody_set_still_resolves_to_the_number_in_force() -> None:
 
 
 def test_an_override_is_what_the_knob_resolves_to() -> None:
-    from chunksim.costing.heuristics import Heuristics, Rate
-
-    heuristics = Heuristics(monsters={"Goblin": Rate(value=250.0)})
+    heuristics = rates({"monsters": {"Goblin": {"value": 250.0}}})
 
     assert knobs.effective("monsters/Goblin", heuristics) == 250.0
 
@@ -196,9 +195,7 @@ def test_an_override_is_what_the_knob_resolves_to() -> None:
 def test_a_branch_shaped_path_resolves_to_no_single_number() -> None:
     """`slayer/Duradel` is a table. A caller must read `None` as "no single
     number" rather than as zero."""
-    from chunksim.costing.heuristics import Heuristics
-
-    assert knobs.effective("slayer/Duradel", Heuristics()) is None
+    assert knobs.effective("slayer/Duradel", rates({})) is None
 
 
 def test_the_split_is_reported_so_the_page_need_not_know_the_depths() -> None:
@@ -251,19 +248,15 @@ class TestATrainingKnobDoesNotQuoteAFallback:
     """
 
     def test_an_unpinned_method_has_no_opinion(self) -> None:
-        from chunksim.costing.heuristics import Heuristics
-
         path = "training/Burn wood at ~|Wintertodt|~/Firemaking"
-        assert knobs.effective(path, Heuristics()) is None
+        assert knobs.effective(path, rates({})) is None
 
     def test_a_pin_is_reported_because_a_pin_really_is_spent(self) -> None:
         """The `training` branch outranks every model, so where it holds a
         value that value is the answer."""
-        from chunksim.costing.heuristics import Heuristics, Rate
-
         path = "training/Burn wood at ~|Wintertodt|~/Firemaking"
-        pinned = Heuristics(
-            training={"Burn wood at ~|Wintertodt|~": {"Firemaking": Rate(value=250000.0)}}
+        pinned = rates(
+            {"training": {"Burn wood at ~|Wintertodt|~": {"Firemaking": {"value": 250000.0}}}}
         )
         assert knobs.effective(path, pinned) == 250000.0
 
@@ -284,10 +277,8 @@ class TestATrainingKnobDoesNotQuoteAFallback:
     def test_the_other_branches_still_answer(self) -> None:
         """The correction is to `training` alone - a `monsters` fallback is a
         real fallback and the estimate really does spend it."""
-        from chunksim.costing.heuristics import Heuristics
-
-        assert knobs.effective("monsters/Abyssal demon", Heuristics()) == 150.0
-        assert knobs.effective("runs/Inferno", Heuristics()) is not None
+        assert knobs.effective("monsters/Abyssal demon", rates({})) == 150.0
+        assert knobs.effective("runs/Inferno", rates({})) is not None
 
 
 class TestATrainingKnobReadsTheModelledLayer:
@@ -297,63 +288,40 @@ class TestATrainingKnobReadsTheModelledLayer:
     """
 
     @staticmethod
-    def _computed(**rates: float) -> dict[str, tuple[Any, ...]]:
-        from chunksim.costing.heuristics import ComputedMethod
-
-        return {
-            "Firemaking": tuple(
-                ComputedMethod(
-                    method="Wintertodt (world-hopped)",
-                    xp_per_hour=value,
-                    level=int(level),
-                    knob="training/Burn wood at ~|Wintertodt|~/Firemaking",
-                )
-                for level, value in rates.items()
-            )
-        }
+    def _computed(**bands: float) -> list[tuple[str, str, float, int, str]]:
+        knob = "training/Burn wood at ~|Wintertodt|~/Firemaking"
+        return [
+            ("Firemaking", "Wintertodt (world-hopped)", value, int(level), knob)
+            for level, value in bands.items()
+        ]
 
     def test_the_modelled_band_is_reported(self) -> None:
-        from chunksim.costing.heuristics import Heuristics
-
         path = "training/Burn wood at ~|Wintertodt|~/Firemaking"
-        heuristics = Heuristics(computed=self._computed(**{"30": 126720.0, "99": 418176.0}))
+        heuristics = rates({}, computed=self._computed(**{"30": 126720.0, "99": 418176.0}))
         assert knobs.effective(path, heuristics) == 418176.0
 
     def test_the_highest_band_wins_not_the_opening_one(self) -> None:
         """`training_bands` takes a running maximum, so a curve's top is what
         the method is worth - quoting the opening band understates Wintertodt
         by a factor of three."""
-        from chunksim.costing.heuristics import Heuristics
-
         path = "training/Burn wood at ~|Wintertodt|~/Firemaking"
-        heuristics = Heuristics(computed=self._computed(**{"30": 126720.0, "99": 418176.0}))
+        heuristics = rates({}, computed=self._computed(**{"30": 126720.0, "99": 418176.0}))
         assert knobs.effective(path, heuristics) != 126720.0
 
     def test_a_pin_still_outranks_the_model(self) -> None:
-        from chunksim.costing.heuristics import Heuristics, Rate
-
         path = "training/Burn wood at ~|Wintertodt|~/Firemaking"
-        heuristics = Heuristics(
+        heuristics = rates(
+            {"training": {"Burn wood at ~|Wintertodt|~": {"Firemaking": {"value": 250000.0}}}},
             computed=self._computed(**{"99": 418176.0}),
-            training={"Burn wood at ~|Wintertodt|~": {"Firemaking": Rate(value=250000.0)}},
         )
         assert knobs.effective(path, heuristics) == 250000.0
 
     def test_another_methods_band_is_not_borrowed(self) -> None:
         """The match is on the knob path the model stamped, so a skill's other
         methods cannot answer for this one."""
-        from chunksim.costing.heuristics import ComputedMethod, Heuristics
-
-        heuristics = Heuristics(
-            computed={
-                "Firemaking": (
-                    ComputedMethod(
-                        method="a forester's campfire",
-                        xp_per_hour=189969.0,
-                        knob="training/Burn ~|magic logs|~ at a fire/Firemaking",
-                    ),
-                )
-            }
+        knob = "training/Burn ~|magic logs|~ at a fire/Firemaking"
+        heuristics = rates(
+            {}, computed=[("Firemaking", "a forester's campfire", 189969.0, 1, knob)]
         )
         path = "training/Burn wood at ~|Wintertodt|~/Firemaking"
         assert knobs.effective(path, heuristics) is None

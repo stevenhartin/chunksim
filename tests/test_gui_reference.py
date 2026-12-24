@@ -14,10 +14,11 @@ from typing import Any
 
 import pytest
 
-from chunksim.store import cache
-from chunksim.remote.api import FetchError
+from chunksim import _engine
+from chunksim.gui import cache
 from chunksim.gui.server import Context, Response, handle_request
 
+FetchError = _engine.remote.FetchError
 
 LUMBRIDGE = "12850"
 

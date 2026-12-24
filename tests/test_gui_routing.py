@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from chunksim.store import cache
+from chunksim.gui import cache
 from chunksim.gui.browser import window_flags
 from chunksim.gui.server import (
     Context,

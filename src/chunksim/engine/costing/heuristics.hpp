@@ -78,6 +78,8 @@
 namespace chunksim::costing {
 
 inline constexpr double kDefaultQuestHours = 2.0;
+// Four ticks: an ordinary skilling action, until a guide or a recipe says better.
+inline constexpr double kDefaultActionSeconds = 4 * 0.6;
 inline constexpr double kDefaultXpPerHour = 1000.0;
 inline constexpr double kDefaultSkipCost = 30.0;
 inline constexpr double kTasksBeforePoints = 5.0;

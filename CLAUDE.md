@@ -471,9 +471,9 @@ about who is asking. The header names the project and its repo, never the user.
 
 Everything but `gui/` is being ported to C++: `src/chunksim/engine/` (the library, module names as in
 the Python), `binding/` (nanobind, built as `chunksim._engine`) and `cli2/` (the whole command line, built
-as `build/engine/chunksim`). **The Python is still what runs** - nothing in the package imports `_engine`
-yet, and `chunksim` on `PATH` is still `cli/` - so a change to a ported module has to land in both, and
-`tests/test_engine_*.py` is what notices when it did not. The bar is identical
+as `build/engine/chunksim`). **`chunksim-gui` runs on the C++ and `chunksim` on the Python**: `gui/` imports
+`_engine` and none of the Python it replaced, while `chunksim` on `PATH` is still `cli/` - so a change to a
+ported module has to land in both, and `tests/test_engine_*.py` is what notices when it did not. The bar is identical
 answers, last bit and iteration order included: `tools/shadow.py` (sources and challenges),
 `tools/shadow_derive.py` (all of `derive/`), `tools/shadow_walk.py` (the item walk) and
 `tools/shadow_costing.py` (`costing/`, from the gathering tables to a whole estimate and the training

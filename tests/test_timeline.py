@@ -16,11 +16,10 @@ import pytest
 from chunksim.runs.batch import run_batch
 from chunksim.store.cache import ROLLS_FILE_NAME, read_cache, sims_root, write_blob, write_cache
 from chunksim.costing.estimate import EstimateResult, ItemEstimate, SkillEstimate
-from chunksim.runs.timeline import (
+from chunksim.runs.timeline import added_hours, count_check
+from chunksim.gui.timeline import (
     Step,
-    added_hours,
     matches as timeline_matches,
-    count_check,
     replay,
     rolled_chunks,
     series,
@@ -317,7 +316,7 @@ def test_a_series_priced_by_an_older_model_reads_as_absent() -> None:
     mismatch already reads as absent, and the page offers to recompute an
     absent series rather than refusing to draw one.
     """
-    from chunksim.runs.timeline import PRICING_MODEL
+    from chunksim.gui.timeline import PRICING_MODEL
 
     current = timeline_stamp(
         chunkinfo="a", tasks_map="b", rates="c", overrides="d", enriched=False
@@ -342,7 +341,7 @@ def test_the_stamp_records_how_the_numbers_were_made_not_only_what_from() -> Non
     `costing/inputs.py` was extracted to prevent, which `derived_cache` warns a
     digest can never fix: a key separates inputs, never computations.
     """
-    from chunksim.runs.timeline import FINAL_BASIS, PER_STEP_BASIS
+    from chunksim.gui.timeline import FINAL_BASIS, PER_STEP_BASIS
 
     digests = {"chunkinfo": "a", "tasks_map": "b", "rates": "c", "overrides": "d"}
     final = timeline_stamp(**digests, enriched=False, basis=FINAL_BASIS)
@@ -364,7 +363,7 @@ def test_a_series_written_before_the_basis_existed_reads_as_the_final_one() -> N
     say. Refusing them instead would discard every stored timeline in every
     existing cache in order to record something already true of all of them.
     """
-    from chunksim.runs.timeline import FINAL_BASIS, PER_STEP_BASIS
+    from chunksim.gui.timeline import FINAL_BASIS, PER_STEP_BASIS
 
     digests = {"chunkinfo": "a", "tasks_map": "b", "rates": "c", "overrides": "d"}
     final = timeline_stamp(**digests, enriched=False, basis=FINAL_BASIS)
@@ -386,7 +385,7 @@ def test_a_series_marks_the_figures_nobody_walked_for() -> None:
     """**Two different claims, and the row says which.** A carried total leaves
     the cost exact; a surrogate cost does not. Step 0 is the baseline and is
     never marked, and a guessed cost outranks the carried total it implies."""
-    from chunksim.runs.timeline import series
+    from chunksim.gui.timeline import series
 
     steps = [_step(order) for order in range(4)]
     rows = series(
@@ -401,7 +400,7 @@ def test_a_series_marks_the_figures_nobody_walked_for() -> None:
 
 
 def test_the_marks_are_absent_where_nothing_was_flagged() -> None:
-    from chunksim.runs.timeline import series
+    from chunksim.gui.timeline import series
 
     rows = series([_step(order) for order in range(2)], totals=[1.0, 2.0], added=[0.0, 2.0])
     assert all(not row["estimated_hours"] and not row["estimated_total"] for row in rows)

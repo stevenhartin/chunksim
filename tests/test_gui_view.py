@@ -16,7 +16,8 @@ from unittest import mock
 
 import pytest
 
-from chunksim.store import cache
+from chunksim import _engine
+from chunksim.gui import cache
 from chunksim.gui.server import Context, Response, handle_request
 
 
@@ -110,9 +111,9 @@ def _write_run(root: Path, batch: str, unlocked: list[str], rolls: list[str]) ->
     pair a timeline replays. Deliberately does not write the base map, since
     a run replaying without one is the property under test.
     """
-    directory = cache.claim_batch(batch, root, kind=cache.SIMULATED)
-    run = cache.run_dir(directory, 1)
-    cache.write_sim_run(
+    directory = _engine.store.claim_batch(batch, root, kind=cache.SIMULATED)
+    run = _engine.store.run_dir(directory, 1)
+    _engine.store.write_sim_run(
         run,
         map_id=f"{directory.name}/{run.name}",
         data={"chunks": {"unlocked": {chunk: chunk for chunk in unlocked}}},
@@ -139,8 +140,8 @@ class TestGrindSummary:
 
     @staticmethod
     def _batch(root: Path, name: str, runs: list[dict[str, Any]]) -> None:
-        directory = cache.claim_batch(name, root, kind=cache.SIMULATED)
-        cache.write_sim_batch(
+        directory = _engine.store.claim_batch(name, root, kind=cache.SIMULATED)
+        _engine.store.write_sim_batch(
             directory,
             {
                 "name": directory.name,
@@ -495,7 +496,7 @@ def test_cheap_hours_are_not_stale_merely_because_dps_is_installed(
         {"stamp": _timeline_stamp(ctx, enriched=False), "added": [0.0, 2.5], "totals": [10.0, 12.5]},
         tmp_path,
     )
-    monkeypatch.setattr("chunksim.gui.routes_view.dps_bridge.DPS_AVAILABLE", True)
+    monkeypatch.setattr("chunksim.gui.routes_view._engine.DPS_AVAILABLE", True)
 
     payload = _body(_get("/api/timeline", ctx, map=map_id))
 
@@ -519,7 +520,7 @@ def test_enriched_hours_leave_nothing_to_upgrade(
         {"stamp": _timeline_stamp(ctx, enriched=True), "added": [0.0, 2.5], "totals": [10.0, 12.5]},
         tmp_path,
     )
-    monkeypatch.setattr("chunksim.gui.routes_view.dps_bridge.DPS_AVAILABLE", True)
+    monkeypatch.setattr("chunksim.gui.routes_view._engine.DPS_AVAILABLE", True)
 
     payload = _body(_get("/api/timeline", ctx, map=map_id))
 
@@ -565,7 +566,7 @@ def test_a_series_priced_roll_by_roll_is_drawn_but_never_offered_an_upgrade(
     it must not touch.
     """
     from chunksim.gui.routes_view import _timeline_stamp
-    from chunksim.runs.timeline import PER_STEP_BASIS
+    from chunksim.gui.timeline import PER_STEP_BASIS
 
     ctx = _derived_ctx(tmp_path, monkeypatch, {"chunks": {}, "sections": {}})
     map_id = _write_run(tmp_path, "sim", [LUMBRIDGE, NORTH], [NORTH])
@@ -578,7 +579,7 @@ def test_a_series_priced_roll_by_roll_is_drawn_but_never_offered_an_upgrade(
         },
         tmp_path,
     )
-    monkeypatch.setattr("chunksim.gui.routes_view.dps_bridge.DPS_AVAILABLE", True)
+    monkeypatch.setattr("chunksim.gui.routes_view._engine.DPS_AVAILABLE", True)
 
     payload = _body(_get("/api/timeline", ctx, map=map_id))
 
@@ -601,7 +602,7 @@ def test_without_the_extra_there_is_nothing_better_to_offer(
         {"stamp": _timeline_stamp(ctx, enriched=False), "added": [0.0, 2.5], "totals": [10.0, 12.5]},
         tmp_path,
     )
-    monkeypatch.setattr("chunksim.gui.routes_view.dps_bridge.DPS_AVAILABLE", False)
+    monkeypatch.setattr("chunksim.gui.routes_view._engine.DPS_AVAILABLE", False)
 
     payload = _body(_get("/api/timeline", ctx, map=map_id))
 
@@ -711,12 +712,8 @@ def test_a_timeline_written_under_the_old_meaning_is_refused(
 def test_two_roll_clicks_parse_the_export_once(tmp_path: Path) -> None:
     """**The click used to bring its own 10MB export, and throw it away.**
 
-    `roll_detail` prices through `batch._walk`, which loads the export, the
-    tasks map and the rate scrape for itself - correct in a pool worker, where
-    under `forkserver` the parent's copy would not be shared anyway, and pure
-    waste in the server process, which is holding all three already. So the
-    in-process caller hands `_walk` a `_Prepared` and the parse is the one the
-    context did, however many rolls somebody opens.
+    `roll_detail` prices with the export the context already holds, so the
+    parse is the one the context did, however many rolls somebody opens.
     """
     reads: list[str] = []
     real = cache.read_chunkinfo
@@ -728,8 +725,7 @@ def test_two_roll_clicks_parse_the_export_once(tmp_path: Path) -> None:
     ctx = Context(root=tmp_path)
     map_id = _write_run(tmp_path, "sim", [LUMBRIDGE, NORTH, "12852"], [NORTH, "12852"])
 
-    with mock.patch("chunksim.gui.derivation.cache.read_chunkinfo", counting), \
-         mock.patch("chunksim.runs.batch.read_chunkinfo", counting):
+    with mock.patch("chunksim.gui.derivation.cache.read_chunkinfo", counting):
         _get("/api/roll", ctx, map=map_id, step="1")
         first = len(reads)
         _get("/api/roll", ctx, map=map_id, step="2")
@@ -838,9 +834,9 @@ def test_a_roll_hides_a_skill_the_base_map_has_already_passed(
         },
     }
     ctx = _derived_ctx(tmp_path, monkeypatch, export)
-    directory = cache.claim_batch("sim", tmp_path, kind=cache.SIMULATED)
-    run = cache.run_dir(directory, 1)
-    cache.write_sim_run(
+    directory = _engine.store.claim_batch("sim", tmp_path, kind=cache.SIMULATED)
+    run = _engine.store.run_dir(directory, 1)
+    _engine.store.write_sim_run(
         run,
         map_id=f"{directory.name}/{run.name}",
         data={"chunks": {"unlocked": {LUMBRIDGE: LUMBRIDGE, NORTH: NORTH}}},
@@ -854,7 +850,7 @@ def test_a_roll_hides_a_skill_the_base_map_has_already_passed(
             "bis_upgrades": {},
         }],
     )
-    cache.write_sim_batch(
+    _engine.store.write_sim_batch(
         directory,
         {"base_payload": {
             "chunks": {"unlocked": {LUMBRIDGE: LUMBRIDGE}},
@@ -892,9 +888,9 @@ def test_the_graph_counts_what_the_overlay_lists(
         },
     }
     ctx = _derived_ctx(tmp_path, monkeypatch, export)
-    directory = cache.claim_batch("sim", tmp_path, kind=cache.SIMULATED)
-    run = cache.run_dir(directory, 1)
-    cache.write_sim_run(
+    directory = _engine.store.claim_batch("sim", tmp_path, kind=cache.SIMULATED)
+    run = _engine.store.run_dir(directory, 1)
+    _engine.store.write_sim_run(
         run,
         map_id=f"{directory.name}/{run.name}",
         data={"chunks": {"unlocked": {LUMBRIDGE: LUMBRIDGE, NORTH: NORTH}}},
@@ -911,7 +907,7 @@ def test_the_graph_counts_what_the_overlay_lists(
             "bis_upgrades": {},
         }],
     )
-    cache.write_sim_batch(
+    _engine.store.write_sim_batch(
         directory,
         {"base_payload": {
             "chunks": {"unlocked": {LUMBRIDGE: LUMBRIDGE}},

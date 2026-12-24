@@ -12,7 +12,7 @@ is: **a request that does not need a derivation must not pay for one.**
 `server.py` calls `view_state` for the map and `derived_state` only for the
 panels.
 
-**`ChunkInfo` is loaded once and held**, because a request that parses it pays
+**The export is loaded once and held**, because a request that parses it pays
 ~50ms for the export, ~20ms more for the tasks map and ~7ms to digest both -
 and it is not one request but every one that touches a derivation, on a server
 that lives as long as the window does. That makes this the first cached mutable state in the server, and
@@ -21,25 +21,118 @@ rule is about `simulate --jobs` running it in worker processes, and none of
 this is on that path. The cache lives on a `Context` instance, not in a module
 global, so two servers in one process would not share it.
 
-Derivations themselves go through `derived_cache.cached_derive`, the same
-on-disk cache every subcommand uses, so a panel opened here is warm if you have
+Derivations themselves go through the engine's own cache of them, the same
+on-disk one every subcommand uses, so a panel opened here is warm if you have
 already run `chunksim tasks` and vice versa.
 """
 
 from __future__ import annotations
 
 import threading
-from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
-from chunksim.store import cache
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.store.derived_cache import Digests, cached_derive
-from chunksim.model.firebase import reverse_tasks_map
-from chunksim.derive.pipeline import Derived, MapState, load_map_state
-from chunksim.costing.inputs import ReferenceBlobs, load_reference
+from chunksim import _engine
+from chunksim.gui import cache
+from chunksim.gui.shapes import mapping as _mapping
+from chunksim.gui.timeline import replay
+
+_panels = _engine.panels
+
+
+class Export:
+    """The parsed export: as the engine holds it, and as plain data for a panel."""
+
+    def __init__(self, data: dict[str, Any], stock: Callable[[dict[str, Any]], Any]) -> None:
+        self.data = data
+        self._stock = stock
+
+    @cached_property
+    def shelf(self) -> Any:
+        """What every question put to the engine starts from.
+
+        Built when the first one is asked: naming an area needs the export's
+        text and nothing else, and must not need the task names to be fetched.
+        """
+        return self._stock(self.data)
+
+    @property
+    def chunks(self) -> dict[str, Any]:
+        return _mapping(self.data, "chunks")
+
+    @property
+    def sections(self) -> dict[str, Any]:
+        return _mapping(self.data, "sections")
+
+    @property
+    def challenges(self) -> dict[str, Any]:
+        return _mapping(self.data, "challenges")
+
+    def chunk(self, chunk_id: str) -> dict[str, Any]:
+        return _mapping(self.chunks, chunk_id)
+
+    @cached_property
+    def index(self) -> Any:
+        """Where everything is, for the search box. Built on the first search."""
+        return self.shelf.index()
+
+    def area_names(self) -> dict[str, str]:
+        """`chunk id -> the named area it is part of`, for every chunk in one.
+
+        **This is where a named area's location comes from, and it is exact
+        rather than a name match.** The export stores such a place twice: once
+        under its *name* as a top-level `chunks` key holding its contents, and
+        once as one or more ordinary numbered chunks carrying `Name` - and a
+        numbered chunk is a region, so it has a square. `6727` is region
+        (26, 71) and says `Name: "Grotesque Guardians' Lair"`; that region *is*
+        where the lair is.
+
+        Measured on the real export: all 315 named areas are reachable this
+        way, 301 of them landing somewhere drawable, and **502 of the 719
+        placeable underground chunks get a label** out of it. Nothing here is
+        fuzzy, so there is no provenance to record and no tier to tune -
+        contrast the wiki rates, whose joins are between two vocabularies
+        nobody reconciled.
+
+        The mapping is many-to-one and stays that way: 70 areas span several
+        chunks (Hallowed Sepulchre is 24) but **no chunk carries two names**,
+        so inverting it is lossless.
+
+        The engine's `area_connections` walks the same `Name` fields for a
+        different question - which chunks *unlock* an area - and the two are
+        deliberately separate: connectivity is upstream's rule set, and this
+        is geometry.
+        """
+        found: dict[str, str] = {}
+        for chunk_id, entry in self.chunks.items():
+            if not isinstance(entry, dict):
+                continue
+            name = entry.get("Name")
+            if isinstance(name, str) and name:
+                found[chunk_id] = name
+        return found
+
+    def chunk_labels(self) -> dict[str, str]:
+        """Chunk id -> the name a person would call it, where there is one.
+
+        **Two fields, and they are complementary rather than alternatives.**
+        `Nickname` names the ordinary regions (`5179` is Mount Karuulm); `Name`
+        names the places the export stores by name instead of by square (`6727`
+        is Grotesque Guardians' Lair, and has no nickname).
+        """
+        found: dict[str, str] = {}
+        for chunk_id, entry in self.chunks.items():
+            if not isinstance(entry, dict):
+                continue
+            for key in ("Nickname", "Name"):
+                label = entry.get(key)
+                if isinstance(label, str) and label:
+                    found[chunk_id] = label
+                    break
+        return found
 
 
 @dataclass(frozen=True)
@@ -47,15 +140,40 @@ class DerivedState:
     """One map, parsed and derived: everything a panel could want."""
 
     map_id: str
-    state: MapState
+    export: Export
+    #: The engine's own map and derivation, handed back to it with each question.
+    state: Any
     unlocked: dict[str, bool]
-    derived: Derived
+    derived: Any
     #: Which roll of a run this describes, or `None` for the map itself.
     #: Carried so a route can say what it answered about rather than trusting
     #: the caller to remember what it asked - a panel that silently describes
     #: a different world than the map beside it is the bug this whole seam
     #: exists to prevent.
     step: int | None = None
+
+    @cached_property
+    def branches(self) -> dict[str, Any]:
+        """What was derived, as plain data: `other_tasks`, `task_classification`,
+        `bis`, `reachable_sections` and `expanded_chunks`."""
+        found: dict[str, Any] = _panels.branches(self.derived)
+        return found
+
+    @cached_property
+    def checked(self) -> dict[str, Any]:
+        """What was ticked during the chunk in play, by category."""
+        found: dict[str, Any] = _panels.checked_challenges(self.state)
+        return found
+
+    def requirement(self, skill: str, name: str) -> tuple[float, float] | None:
+        """The level a skill task needs and how much of it a boost could supply."""
+        found: tuple[float, float] | None = _panels.requirement(self.state, self.derived, skill, name)
+        return found
+
+    def ask(self, question: Any, *args: Any, root: Path | None, prices: Any = None) -> Any:
+        """Put one of the engine's panel questions to this map."""
+        given = (self.export.shelf,) if prices is None else (self.export.shelf, prices)
+        return question(*given, self.state, self.unlocked, self.derived, *args, root=root)
 
 
 class Derivations:
@@ -70,73 +188,57 @@ class Derivations:
     def __init__(self, root: Path | None = None, chunkinfo: Path | None = None) -> None:
         self._root = root
         self._chunkinfo_override = chunkinfo
-        self._lock = threading.Lock()
-        self._info: ChunkInfo | None = None
-        self._tasks_map: dict[str, str] | None = None
-        self._digests: Digests | None = None
-        self._reference: dict[str | None, tuple[ReferenceBlobs, tuple[tuple[int, int], ...]]] = {}
+        self._lock = threading.RLock()
+        self._export: Export | None = None
+        self._digests: tuple[str, str] | None = None
+        self._reference: dict[str | None, tuple[Any, tuple[tuple[int, int], ...]]] = {}
+        self._prices: dict[str | None, Any] = {}
 
     @property
     def loaded(self) -> bool:
         """Whether the export has been parsed yet. For reporting, not logic."""
-        return self._info is not None
+        return self._export is not None
 
-    def chunk_info(self) -> ChunkInfo:
+    def export(self) -> Export:
         """The parsed export, loading it the first time it is wanted."""
         with self._lock:
-            if self._info is None:
-                self._info = ChunkInfo(
-                    cache.read_chunkinfo(override=self._chunkinfo_override, root=self._root)
-                )
-            return self._info
+            if self._export is None:
+                data = cache.read_chunkinfo(override=self._chunkinfo_override, root=self._root)
+                self._export = Export(data, self._shelf)
+            return self._export
 
-    def tasks_map(self) -> dict[str, str]:
-        """The reversed `t_N` -> task-name map, loaded on first use.
+    def _shelf(self, data: dict[str, Any]) -> Any:
+        names = cache.read_blob(cache.TASKS_MAP_BLOB_NAME, self._root)["data"]
+        return _panels.Shelf(data, names, *self.digests())
 
-        Public because `routes_view` hands it to `batch._Prepared`; the
-        underscore version stayed private while this class was its only
-        reader.
-        """
-        return self._reverse_tasks()
-
-    def _reverse_tasks(self) -> dict[str, str]:
-        with self._lock:
-            if self._tasks_map is None:
-                blob = cache.read_blob(cache.TASKS_MAP_BLOB_NAME, self._root)
-                self._tasks_map = reverse_tasks_map(blob["data"])
-            return self._tasks_map
-
-    def digests(self) -> Digests:
-        """Content hashes keying the on-disk derivation cache."""
+    def digests(self) -> tuple[str, str]:
+        """Content hashes of the export and the tasks map, which key every stored
+        derivation. Hashed rather than parsed, so a caller comparing a stamp
+        does not load either."""
         with self._lock:
             if self._digests is None:
-                self._digests = Digests(
-                    chunkinfo=cache.file_digest(
-                        cache.chunkinfo_source(self._chunkinfo_override, self._root)
-                    ),
-                    tasks_map=cache.file_digest(
-                        cache.blob_path(cache.TASKS_MAP_BLOB_NAME, self._root)
-                    ),
+                self._digests = (
+                    cache.file_digest(cache.chunkinfo_source(self._chunkinfo_override, self._root)),
+                    cache.file_digest(cache.blob_path(cache.TASKS_MAP_BLOB_NAME, self._root)),
                 )
             return self._digests
 
-    def reference(self, map_id: str | None = None) -> ReferenceBlobs:
-        """The reference files, read once and re-read only when they move.
+    def layers(self, map_id: str | None = None) -> Any:
+        """The reference files as they are written down, read once and re-read only when they move.
 
         **The one memo here that can go stale into a wrong answer.** The
         export is replaced by an explicit `chunksim chunkinfo`, which calls
         `reset`; `heuristics/overrides.json` is a checked-in file someone
         edits by hand, and the loop that makes it worth editing is save, then
         reload the tab. A plain memo would serve the old numbers until the
-        server restarted, and - worse - `ReferenceBlobs.pricing` keys the
-        enrichment cache, so a stale copy would file fresh numbers under a
-        pre-edit key.
+        server restarted, and - worse - its digests key the enrichment cache,
+        so a stale copy would file fresh numbers under a pre-edit key.
 
         So it is validated, not just remembered: a handful of `stat` calls
         per access against re-reading 2.5MB. See `cache.reference_stamp`.
 
         **One entry per map**, because a map's own corrections are one of the
-        layers (`ReferenceBlobs.overrides`). Keyed rather than replaced, so
+        layers. Keyed rather than replaced, so
         opening a second map does not throw away the first's - the whole point
         of the memo is a server that answers about one map many times, and
         stepping a timeline asks about the same map over and over. `None` is
@@ -146,15 +248,28 @@ class Derivations:
             stamp = cache.reference_stamp(self._root, map_id)
             held = self._reference.get(map_id)
             if held is None or held[1] != stamp:
-                blobs = load_reference(self._root, map_id)
-                self._reference[map_id] = (blobs, stamp)
-                return blobs
-            return held[0]
+                self._reference[map_id] = (_panels.layers(self._root, map_id), stamp)
+                self._prices.pop(map_id, None)
+            return self._reference[map_id][0]
+
+    def reference(self, map_id: str | None = None) -> Any:
+        """`layers` laid over the export, which is what prices anything.
+
+        Built from the same memo and dropped with it, so a saved correction
+        reaches both or neither.
+        """
+        shelf = self.export().shelf
+        with self._lock:
+            found = self.layers(map_id)
+            if map_id not in self._prices:
+                self._prices[map_id] = _panels.Prices(shelf, found, self._root, map_id)
+            return self._prices[map_id]
 
     def forget_reference(self) -> None:
         """Drop the reference memo, for a caller that just rewrote a blob."""
         with self._lock:
             self._reference.clear()
+            self._prices.clear()
 
     def reset(self) -> None:
         """Forget the parsed export, so the next request reloads it.
@@ -165,44 +280,26 @@ class Derivations:
         avoid, and dropping the lot costs the ~50ms to parse it again.
         """
         with self._lock:
-            self._info = None
-            self._tasks_map = None
+            self._export = None
             self._digests = None
             self._reference.clear()
+            self._prices.clear()
 
-    def state_of(self, map_id: str) -> tuple[MapState, dict[str, bool]]:
-        """One map parsed but **not** derived.
+    def base(self, payload: Mapping[str, Any]) -> DerivedState:
+        """A raw payload parsed and derived, through the same on-disk cache.
 
-        For a caller that will derive several *different* unlocked sets off
-        one `MapState` - the timeline prices every step of a run, and only
-        the last of those is the map's own set. Deriving that one first, just
-        to throw the `Derived` away, is a wasted second on a cold cache.
-
-        Still pays the export parse, so this is not the cheap path: the map
-        view uses `unlocked_of` and touches none of this.
+        For a run's *base*, which is a payload stored inside `batch.json` and
+        deliberately not a map anyone can name - a name is a pointer that can
+        dangle and the payload is the thing. It is very often already in
+        `cache/derived/`, because the simulation derived it to roll from.
         """
-        envelope = cache.read_cache(map_id, self._root)
-        return load_map_state(envelope["data"], self.chunk_info(), self._reverse_tasks())
+        return self._derived("", payload)
 
-    def base_derived(self, payload: Mapping[str, Any]) -> Derived:
-        """A raw payload derived, through the same on-disk cache `load` uses.
-
-        A run's base is very often already in `cache/derived/` - the
-        simulation derived it to roll from - so this is ~0.15s warm against
-        the ~0.8s it costs cold.
-        """
-        state, unlocked = load_map_state(payload, self.chunk_info(), self._reverse_tasks())
-        return cached_derive(state, unlocked, self.digests(), root=self._root)
-
-    def base_state(self, payload: Mapping[str, Any]) -> MapState:
-        """A raw payload parsed but not derived, and not read from the cache.
-
-        `state_of` takes a map id; a run's *base* is a payload stored inside
-        `batch.json`, which is deliberately not a map anyone can name - a name
-        is a pointer that can dangle and the payload is the thing. So the two
-        differ only in where the bytes come from.
-        """
-        return load_map_state(payload, self.chunk_info(), self._reverse_tasks())[0]
+    def _derived(self, map_id: str, payload: Mapping[str, Any]) -> DerivedState:
+        export = self.export()
+        state, unlocked = _panels.load_map(export.shelf, payload)
+        derived = _panels.derive(export.shelf, state, unlocked, root=self._root)
+        return DerivedState(map_id, export, state, unlocked, derived)
 
     def load_step(self, map_id: str, step: int) -> DerivedState:
         """One run rewound to the world it was in after `step` rolls.
@@ -251,37 +348,30 @@ class Derivations:
         Raises `IndexError` for a step outside the run, and `CacheMissError`
         when `map_id` is not a run at all.
         """
-        from chunksim.runs.timeline import replay
-
         envelope = cache.read_cache(map_id, self._root)
         steps = replay(unlocked_of(envelope), cache.read_rolls(map_id, self._root))
         if not 0 <= step < len(steps):
             raise IndexError(f"step {step} is outside this run's 0..{len(steps) - 1}")
         payload = cache.read_base_payload(map_id, self._root)
-        state = replace(
-            self.base_state(payload if payload is not None else envelope["data"]),
-            checked_challenges={},
+        export = self.export()
+        state = _panels.committed(
+            _panels.load_map(export.shelf, payload if payload is not None else envelope["data"])[0]
         )
         unlocked = {chunk_id: True for chunk_id in sorted(steps[step].unlocked)}
-        derived = cached_derive(state, unlocked, self.digests(), root=self._root)
-        return DerivedState(
-            map_id=map_id, state=state, unlocked=unlocked, derived=derived, step=step
-        )
+        derived = _panels.derive(export.shelf, state, unlocked, root=self._root)
+        return DerivedState(map_id, export, state, unlocked, derived, step)
 
     def load(self, map_id: str) -> DerivedState:
         """Parse and derive one map.
 
-        Not memoised per map on purpose. `cached_derive` already caches the
+        Not memoised per map on purpose. The engine already caches the
         expensive half on disk, keyed by everything that could change it, so a
         second call is ~0.15s; a memo here would instead have to notice a
         `chunksim fetch` landing under it, which is the invalidation problem this
         server exists without.
         """
-        info = self.chunk_info()
-        envelope = cache.read_cache(map_id, self._root)
-        state, unlocked = load_map_state(envelope["data"], info, self._reverse_tasks())
-        derived = cached_derive(state, unlocked, self.digests(), root=self._root)
-        return DerivedState(map_id=map_id, state=state, unlocked=unlocked, derived=derived)
+        self.export()
+        return self._derived(map_id, cache.read_cache(map_id, self._root)["data"])
 
 
 def unlocked_of(envelope: Mapping[str, Any]) -> dict[str, Any]:
@@ -295,4 +385,4 @@ def unlocked_of(envelope: Mapping[str, Any]) -> dict[str, Any]:
     return unlocked if isinstance(unlocked, dict) else {}
 
 
-__all__ = ["DerivedState", "Derivations", "unlocked_of"]
+__all__ = ["DerivedState", "Export", "Derivations", "unlocked_of"]
