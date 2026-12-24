@@ -64,7 +64,7 @@
 
 namespace chunksim {
 
-using Levels = OMap<OMap<double>>;  // skill -> task -> level
+using Levels = OMap<OMap<Value>>;  // skill -> task -> level
 
 struct UnlockDelta {
   Sym chunk = kNoSym;

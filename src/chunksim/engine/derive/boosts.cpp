@@ -14,6 +14,12 @@ double real_level(const Context& in, Sym skill, const Challenge& challenge, doub
   return std::max(level - (boost.best + boost.saw), 1.0);
 }
 
+Value recorded_level(const Context& in, Sym skill, const Challenge& challenge, double level) {
+  const Best boost = best_boost(in, skill, &challenge, level);
+  const double reached = level - (boost.best + boost.saw);
+  return reached < 1 ? Value::integer(1) : Value::real(reached);
+}
+
 double completed_ceiling(const Context& in, Sym skill, const Challenge& challenge, double level) {
   Best boost = best_boost(in, skill, &challenge, level);
   if (level - (boost.best + boost.saw) < 1) boost.best = std::trunc(level) - 1;

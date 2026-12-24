@@ -16,6 +16,7 @@
 #include "model/summary.hpp"
 #include "binding/costing.hpp"
 #include "binding/runs.hpp"
+#include "binding/remote.hpp"
 #include "binding/derive.hpp"
 #include "binding/walk.hpp"
 #include "model/pycompat.hpp"
@@ -134,6 +135,7 @@ NB_MODULE(_engine, m) {
   bind_derive(m);
   binding::bind_costing(m);
   bind_runs(m);
+  binding::bind_remote(m);
   nb::exception<cache::Miss>(m, "CacheMissError");
   nb::exception<runs::CarryDiverged>(m, "CarryDivergedError");
 

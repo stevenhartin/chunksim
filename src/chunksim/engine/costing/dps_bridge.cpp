@@ -1168,6 +1168,14 @@ OMap<double> Session::run_seconds() {
   return found;
 }
 
+std::string library_version() {
+#ifdef CHUNKSIM_DPS_VERSION
+  return CHUNKSIM_DPS_VERSION;
+#else
+  return {};
+#endif
+}
+
 }  // namespace chunksim::costing::dps_bridge
 
 #endif

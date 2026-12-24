@@ -12,7 +12,7 @@ Nested added_only(Deltas deltas) {
   return out;
 }
 
-using Clamp = double (*)(const boosts::Context&, Sym, const Challenge&, double);
+using Clamp = Value (*)(const boosts::Context&, Sym, const Challenge&, double);
 
 Levels clamped(const MapState& state, const Derived& after, const std::vector<const Nested*>& branches,
                Clamp clamp) {
@@ -23,8 +23,8 @@ Levels clamped(const MapState& state, const Derived& after, const std::vector<co
       for (const auto& [name, _] : tasks) {
         const Challenge* c = state.info->challenge(skill, name);
         if (c == nullptr || !c->level.is_strict_num()) continue;
-        const double level = clamp(in, skill, *c, c->level.num());
-        if (level != c->level.num()) out[skill][name] = level;
+        const Value level = clamp(in, skill, *c, c->level.num());
+        if (level.num() != c->level.num()) out[skill][name] = level;
       }
   return out;
 }
@@ -58,8 +58,10 @@ UnlockDelta delta_from(const Derived& before, const Derived& after, Sym chunk, c
     if (change.second.second != kNoSym) out.bis_upgrades.push_back(change);
   if (state != nullptr) {
     const std::vector<const Nested*> branches{&out.new_tasks, &out.newly_trainable};
-    out.boosted_levels = clamped(*state, after, branches, &boosts::real_level);
-    out.proven_levels = clamped(*state, after, branches, &boosts::completed_ceiling);
+    out.boosted_levels = clamped(*state, after, branches, &boosts::recorded_level);
+    out.proven_levels = clamped(*state, after, branches, [](const boosts::Context& in, Sym skill, const Challenge& challenge, double level) {
+      return Value::real(boosts::completed_ceiling(in, skill, challenge, level));
+    });
   }
   return out;
 }

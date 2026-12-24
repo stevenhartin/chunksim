@@ -470,16 +470,21 @@ about who is asking. The header names the project and its repo, never the user.
 ### The C++ engine, while the port is under way
 
 Everything but `gui/` is being ported to C++: `src/chunksim/engine/` (the library, module names as in
-the Python), `binding/` (nanobind, built as `chunksim._engine`) and, later, `cli2/`. **The Python is
-still what runs** - nothing in the package imports `_engine` yet - so a change to a ported module has
-to land in both, and `tests/test_engine_*.py` is what notices when it did not. The bar is identical
+the Python), `binding/` (nanobind, built as `chunksim._engine`) and `cli2/` (the whole command line, built
+as `build/engine/chunksim`). **The Python is still what runs** - nothing in the package imports `_engine`
+yet, and `chunksim` on `PATH` is still `cli/` - so a change to a ported module has to land in both, and
+`tests/test_engine_*.py` is what notices when it did not. The bar is identical
 answers, last bit and iteration order included: `tools/shadow.py` (sources and challenges),
 `tools/shadow_derive.py` (all of `derive/`), `tools/shadow_walk.py` (the item walk) and
 `tools/shadow_costing.py` (`costing/`, from the gathering tables to a whole estimate and the training
-reports) and `tools/shadow_runs.py` (`runs/` and `store/`, seeded batches at several `--jobs`) run both implementations over real and randomised maps. The `dps` extra is a C++ library of
+reports), `tools/shadow_runs.py` (`runs/` and `store/`, seeded batches at several `--jobs`) and
+`tools/shadow_remote.py` (every scraped blob, from saved responses) run both implementations over real and
+randomised maps, and `tools/shadow_cli.py` gives both programs the same 473 command lines and compares
+output, exit codes and files byte for byte. The `dps` extra is a C++ library of
 its own, in that project's `cpp/`: CMake links a checkout beside this one where it finds one
 (`OSRS_DPS_DIR` names another), and without it the engine prices fights from the scrape.
-`make engine` builds it and `make compile` depends on that, so CMake, Ninja, a C++23 compiler and
+`make engine` builds it and `make compile` depends on that, so CMake, Ninja, a C++23 compiler, zstd, libcurl,
+PCRE2 and
 `pip install -e ".[dev]"`'s nanobind are needed to run `make check`.
 
 ### Installing, and the one rebuild loop left

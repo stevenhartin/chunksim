@@ -29,7 +29,12 @@ add_library(chunksim_engine STATIC ${ENGINE_SOURCES})
 target_include_directories(chunksim_engine PUBLIC src/chunksim/engine)
 find_package(zstd CONFIG REQUIRED)
 find_package(Threads REQUIRED)
-target_link_libraries(chunksim_engine PRIVATE $<IF:$<TARGET_EXISTS:zstd::libzstd_shared>,zstd::libzstd_shared,zstd::libzstd_static> PUBLIC Threads::Threads)
+find_package(CURL REQUIRED)
+# Not every distribution ships PCRE2's own CMake package, so it is found by name.
+find_path(PCRE2_INCLUDE pcre2.h REQUIRED)
+find_library(PCRE2_LIBRARY NAMES pcre2-8 pcre2-8-static REQUIRED)
+target_link_libraries(chunksim_engine PRIVATE $<IF:$<TARGET_EXISTS:zstd::libzstd_shared>,zstd::libzstd_shared,zstd::libzstd_static> CURL::libcurl ${PCRE2_LIBRARY} PUBLIC Threads::Threads)
+target_include_directories(chunksim_engine PRIVATE ${PCRE2_INCLUDE})
 target_compile_definitions(chunksim_engine PRIVATE CHUNKSIM_PACKAGE_DIR="${CMAKE_SOURCE_DIR}/src/chunksim")
 
 # The combat calculator is a separate project, and optional: without it fights
@@ -55,11 +60,20 @@ if(CHUNKSIM_WITH_DPS AND TARGET osrs_dps)
   string(SHA256 DPS_DIGEST "${DPS_HASHES}")
   string(SUBSTRING ${DPS_DIGEST} 0 16 DPS_DIGEST)
   target_compile_definitions(chunksim_engine PRIVATE CHUNKSIM_DPS)
+  file(STRINGS ${DPS_ROOT}/../pyproject.toml DPS_VERSION REGEX "^version = ")
+  string(REGEX REPLACE "^version = \"(.*)\"$" "\\1" DPS_VERSION "${DPS_VERSION}")
+  set_source_files_properties(src/chunksim/engine/costing/dps_bridge.cpp PROPERTIES
+                              COMPILE_DEFINITIONS "CHUNKSIM_DPS_VERSION=\"${DPS_VERSION}\"")
   set_source_files_properties(src/chunksim/engine/store/derived_cache.cpp PROPERTIES
                               COMPILE_DEFINITIONS "CHUNKSIM_DPS_DIGEST=\"${DPS_DIGEST}\"")
 else()
   message(STATUS "osrs-dps not found: building without the combat calculator")
 endif()
+
+file(GLOB CLI_SOURCES CONFIGURE_DEPENDS src/chunksim/cli2/*.cpp)
+add_executable(chunksim ${CLI_SOURCES})
+target_include_directories(chunksim PRIVATE src/chunksim)
+target_link_libraries(chunksim PRIVATE chunksim_engine)
 
 find_package(Python 3.14 REQUIRED COMPONENTS Interpreter Development.Module)
 execute_process(COMMAND ${Python_EXECUTABLE} -m nanobind --cmake_dir

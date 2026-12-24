@@ -9,6 +9,19 @@
 #include "model/rates.hpp"
 
 namespace chunksim::costing::slayer {
+std::unordered_set<std::string> stems(const std::string& word) {
+  std::unordered_set<std::string> out{word};
+  const auto cut = [&](std::size_t n) { return word.substr(0, word.size() - n); };
+  if (word.ends_with("s") && !word.ends_with("ss")) out.insert(cut(1));
+  if (word.ends_with("es")) out.insert(cut(2));
+  if (word.ends_with("ies") && word.size() > 4) out.insert(cut(3) + "y");
+  if (word.ends_with("ves") && word.size() > 4) {
+    out.insert(cut(3) + "f");
+    out.insert(cut(3) + "fe");
+  }
+  return out;
+}
+
 namespace {
 
 // The drop table every superior slayer monster shares.
@@ -33,19 +46,6 @@ double weight_of(const std::vector<TaskRate>& tasks) { return total(tasks, &Task
 // `Slayer Tower`, so the sub-area is dropped; case and spacing are folded
 // for the reason every other join in this project folds them.
 std::string normalise_place(std::string_view place) { return normalise(py::strip(place.substr(0, place.find('#')))); }
-
-std::unordered_set<std::string> stems(const std::string& word) {
-  std::unordered_set<std::string> out{word};
-  const auto cut = [&](std::size_t n) { return word.substr(0, word.size() - n); };
-  if (word.ends_with("s") && !word.ends_with("ss")) out.insert(cut(1));
-  if (word.ends_with("es")) out.insert(cut(2));
-  if (word.ends_with("ies") && word.size() > 4) out.insert(cut(3) + "y");
-  if (word.ends_with("ves") && word.size() > 4) {
-    out.insert(cut(3) + "f");
-    out.insert(cut(3) + "fe");
-  }
-  return out;
-}
 
 using Stems = std::vector<std::unordered_set<std::string>>;
 Stems stemmed(std::string_view name) {

@@ -146,6 +146,11 @@ struct Unavailable : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+// The linked `osrs-dps`' version, empty without it. An estimate computed with the
+// calculator and one computed without are different numbers, and nothing else on
+// `chunksim show` would say so.
+std::string library_version();
+
 // How much of a map the calculator actually answered for.
 struct Coverage {
   int monsters = 0, offered = 0, slayer_tasks = 0;

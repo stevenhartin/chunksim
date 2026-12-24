@@ -68,6 +68,8 @@ struct Context {
 Best best_boost(const Context& in, Sym skill, const Challenge* challenge, double level);
 // The level a player actually has to hold: never below 1.
 double real_level(const Context& in, Sym skill, const Challenge& challenge, double level);
+// The same as a ledger records it: the floor is the whole number `1`, anything above it a float.
+Value recorded_level(const Context& in, Sym skill, const Challenge& challenge, double level);
 // The level a finished challenge proves, which upstream clamps differently.
 double completed_ceiling(const Context& in, Sym skill, const Challenge& challenge, double level);
 // The best boost in a fight, where no challenge is there to ban one.

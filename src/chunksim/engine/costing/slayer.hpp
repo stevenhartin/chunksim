@@ -123,6 +123,9 @@
 namespace chunksim::costing::slayer {
 
 // One assignable task, priced.
+// Every singular a word might be: `jellies` is one of `jelly`, `jellie`, `jelli`.
+std::unordered_set<std::string> stems(const std::string& word);
+
 struct TaskRate {
   Sym task = kNoSym;
   double weight = 0, mean_count = 0, xp_per_kill = 0, kills_per_hour = 0;

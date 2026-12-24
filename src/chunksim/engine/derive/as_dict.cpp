@@ -22,7 +22,7 @@ Value levels(const Levels& table, Arena& arena) {
   Obj out(arena);
   for (const auto& [skill, tasks] : table) {
     Obj names(arena);
-    for (const auto& [task, level] : tasks) names(task, Value::real(level));
+    for (const auto& [task, level] : tasks) names(task, level);
     out(skill, names);
   }
   return out;
