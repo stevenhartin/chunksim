@@ -31,6 +31,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "costing/heuristics.hpp"
 #include "model/chunkinfo.hpp"
 
 namespace chunksim::costing {
@@ -49,15 +50,6 @@ struct World {
   OMap<std::vector<Sym>> shop_locations;
 };
 
-struct ShopPrice {
-  double price;
-  Sym currency;
-  std::optional<double> stock, restock_seconds;
-};
-struct Superior {
-  Sym name, base;
-  double spawn_rate;
-};
 struct KillRate {
   double value;
   bool defaulted;

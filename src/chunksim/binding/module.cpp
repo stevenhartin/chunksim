@@ -11,6 +11,7 @@
 #include <chrono>
 
 #include "binding/convert.hpp"
+#include "binding/costing.hpp"
 #include "binding/derive.hpp"
 #include "binding/walk.hpp"
 #include "model/pycompat.hpp"
@@ -118,6 +119,7 @@ NB_MODULE(_engine, m) {
         "slayer_locked_level"_a.none(), "max_iterations"_a);
 
   bind_derive(m);
+  binding::bind_costing(m);
 
   nb::class_<World>(m, "World");
   nb::class_<WalkInputs>(m, "WalkInputs");
