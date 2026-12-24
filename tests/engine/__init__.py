@@ -71,7 +71,7 @@ class _Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             views.ADAPT[inner](module)
 
 
-from engine import views  # noqa: E402
+from engine import adapt, views  # noqa: E402,F401
 from engine.spelling import SPELT  # noqa: E402
 
 sys.meta_path.append(_Finder())
