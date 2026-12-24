@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import doom_of_mokhaiotl, dps_bridge
-from chunksim.costing.dps_bridge import load_monster_index
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import doom_of_mokhaiotl, dps_bridge
+from engine.costing.dps_bridge import load_monster_index
+from engine.model.chunkinfo import ChunkInfo
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -69,16 +69,14 @@ _LEVELS = {"Attack": 90, "Strength": 90, "Hitpoints": 90}
 
 class TestWiredIntoDpsBridge:
     def test_registered(self) -> None:
-        assert dps_bridge.SCRIPTS[doom_of_mokhaiotl.DOOM_OF_MOKHAIOTL] is doom_of_mokhaiotl.SCRIPT
+        assert dps_bridge.SCRIPTS[doom_of_mokhaiotl.DOOM_OF_MOKHAIOTL] == doom_of_mokhaiotl.SCRIPT
 
     def test_a_scripted_kill_carries_the_full_climb(self) -> None:
         picks = {"Melee-weapon": "Abyssal whip", "Melee-feet": "Rune boots"}
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         idx = load_monster_index()
-        versions = dps_bridge.version_index(idx)
         candidates = dps_bridge.candidate_targets(
-            idx, doom_of_mokhaiotl.DOOM_OF_MOKHAIOTL, versions
-        )
+            idx, doom_of_mokhaiotl.DOOM_OF_MOKHAIOTL)
         kill = dps_bridge.best_kill(
             loadouts, doom_of_mokhaiotl.DOOM_OF_MOKHAIOTL, candidates, index=idx, boss=True
         )

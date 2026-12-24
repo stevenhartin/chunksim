@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import encounter, raids, tzhaar
-from chunksim.costing.dps_bridge import load_monster_index
+from engine.costing import encounter, raids, tzhaar
+from engine.costing.dps_bridge import load_monster_index
 
 
 def _seconds(target: str) -> float | None:
@@ -138,7 +138,7 @@ class TestTheItemWalk:
         `tempoross` - a shared key anywhere in that eight-way merge would
         be one silently winning rather than a tie-break, the same contract
         the two-way check above pins."""
-        from chunksim.costing import barrows, colosseum, gauntlet, moons, tempoross, wintertodt
+        from engine.costing import barrows, colosseum, gauntlet, moons, tempoross, wintertodt
 
         families = {
             "raids": set(raids.item_seconds()),
@@ -303,7 +303,7 @@ class TestTheEstimateRowIsHonest:
     def test_the_generic_action_default_is_four_ticks(self) -> None:
         """What the panel was showing, and what it is not: 2.4 *seconds per
         action*, not runs per hour."""
-        from chunksim.costing.estimate import DEFAULT_ACTION_SECONDS
+        from engine.costing.estimate import DEFAULT_ACTION_SECONDS
 
         assert DEFAULT_ACTION_SECONDS == pytest.approx(4 * 0.6)
 
@@ -311,7 +311,7 @@ class TestTheEstimateRowIsHonest:
         """The reason the knob was inert. If a later change puts one of these
         in `action_seconds`, the knob becomes meaningful and this test is the
         prompt to reattach it deliberately."""
-        from chunksim.costing.heuristics import Heuristics
+        from engine.costing.heuristics import Heuristics
 
         actions = Heuristics().action_seconds
         for name in (tzhaar.INFERNO, tzhaar.FIGHT_CAVES, "raids"):

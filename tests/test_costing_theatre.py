@@ -6,8 +6,9 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import encounter, theatre
-from chunksim.costing.dps_bridge import load_monster_index
+from engine.costing import encounter, theatre
+from engine.costing.dps_bridge import load_monster_index
+from engine.model.chunkinfo import ChunkInfo
 
 
 def _seconds(target: str) -> float | None:
@@ -175,29 +176,24 @@ class TestAgainstARealMapsGear:
     project exists to compute - would have been divided out.
     """
 
-    def test_a_real_partys_raid_is_slower_than_an_established_ones(self) -> None:
-        import argparse
-
-        from osrs_dps import RaidInputs
-
-        from chunksim.cli import common
-        from chunksim.costing import dps_bridge, inputs
-        from chunksim.costing.levels import infer_levels
-        from chunksim.derive import pipeline
-        from chunksim.model.chunkinfo import ChunkInfo
-        from chunksim.store.cache import read_chunkinfo
+    def test_a_real_partys_raid_is_slower_than_an_established_ones(
+        self, real_export: ChunkInfo, real_tasks_map: dict[str, str]
+    ) -> None:
+        from engine.costing import dps_bridge, inputs
+        from engine.derive import pipeline
+        from engine.store.cache import CacheMissError, data_root, read_cache
 
         if not dps_bridge.DPS_AVAILABLE:
             pytest.skip("needs the dps extra")
-        info = ChunkInfo(read_chunkinfo())
-        args = argparse.Namespace(map_id=None, chunkinfo=None)
+        from engine.osrs_dps import RaidInputs
+
         try:
-            state, unlocked = common.load_state(args, "fray-uber", chunk_info=info)
-        except Exception:  # pragma: no cover - the map is a developer's
+            payload = read_cache("fray-uber", data_root())["data"]
+        except CacheMissError:  # pragma: no cover - the map is a developer's
             pytest.skip("needs the every-rollable-chunk map")
+        state, unlocked = pipeline.load_map_state(payload, real_export, real_tasks_map)
         derived = pipeline.derive(state, unlocked)
-        blobs = inputs.load_reference(None, "fray-uber")
-        levels = {**infer_levels(state), **blobs.levels}
+        levels = inputs.effective_levels(state, inputs.load_reference(None, "fray-uber"))
         kit = dps_bridge.assemble_kit(
             state.chunk_info, levels,
             items=derived.challenges.available_items,
@@ -207,13 +203,12 @@ class TestAgainstARealMapsGear:
             state.chunk_info, derived.bis.picks, levels, kit
         )
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
         raid = RaidInputs(party_size=theatre.PARTY_SIZE)
 
         def seconds(target: str) -> float | None:
             kill = dps_bridge.best_kill(
                 loadouts, target,
-                dps_bridge.candidate_targets(index, target, versions),
+                dps_bridge.candidate_targets(index, target),
                 boss=True, raid=raid,
             )
             return kill.ttk if kill else None
@@ -227,8 +222,8 @@ class TestItIsListed:
     def test_the_modules_are_listed_where_a_module_is_listed(self) -> None:
         listing = (
             pathlib.Path(theatre.__file__)
-            .with_name("__init__.py")
+            .with_name("README.md")
             .read_text(encoding="utf-8")
         )
-        assert "`theatre.py`" in listing
-        assert "`encounter.py`" in listing
+        assert "`theatre`" in listing
+        assert "`encounter`" in listing

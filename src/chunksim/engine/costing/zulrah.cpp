@@ -92,8 +92,13 @@ namespace chunksim::costing::zulrah {
 namespace {
 
 // Attacks spent in each form over one rotation.
-constexpr double kSerpentine = 95, kMagma = 16, kTanzanite = 62;
-constexpr double kTotalAttacks = kSerpentine + kMagma + kTanzanite;
+const Lut<double> kWaveTally{{"Serpentine", 95}, {"Magma", 16}, {"Tanzanite", 62}};
+double total_attacks() {
+  double total = 0;
+  for (const auto& [_, attacks] : kWaveTally) total += attacks;
+  return total;
+}
+double share_of(const char* form) { return *kWaveTally.find(intern(form)) / total_attacks(); }
 
 // Guessed - see the module docstring. One dive-and-resurface between forms.
 constexpr double kDiveSecondsPerTransition = 1.8;
@@ -111,10 +116,10 @@ constexpr double kDiveSeconds = kDiveSecondsPerTransition * kTransitionsPerRotat
 
 FightScript script() {
   return {"Zulrah", {
-      {.target = "Zulrah#Serpentine", .hp_share = kSerpentine / kTotalAttacks, .reduced_seconds = kDiveSeconds,
+      {.target = "Zulrah#Serpentine", .hp_share = share_of("Serpentine"), .reduced_seconds = kDiveSeconds,
        .reduced_dps_fraction = 0.0},
-      {.target = "Zulrah#Magma", .hp_share = kMagma / kTotalAttacks},
-      {.target = "Zulrah#Tanzanite", .hp_share = kTanzanite / kTotalAttacks},
+      {.target = "Zulrah#Magma", .hp_share = share_of("Magma")},
+      {.target = "Zulrah#Tanzanite", .hp_share = share_of("Tanzanite")},
   }};
 }
 

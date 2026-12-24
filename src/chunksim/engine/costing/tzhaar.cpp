@@ -127,6 +127,9 @@ const Lut<RunBand> kRunBand{
     {kFightCaves, {30 * 60.0, 37.5 * 60.0, 75 * 60.0}},
 };
 
+const Lut<double> kRunSeconds{{kInferno, kRunBand.find(intern(kInferno))->usual},
+                              {kFightCaves, kRunBand.find(intern(kFightCaves))->usual}};
+
 // Waves per run, as the wiki states them: 63 and 69.
 const Lut<int> kWaves = {{kFightCaves, 63}, {kInferno, 69}};
 // What the **wave tables** give, as `osrs-dps` keys, with the two published
@@ -183,6 +186,13 @@ const Lut<int> kZukRoom = {
   {"Jal-Xil", 1},
   {"Jal-Zek", 1},
 };
+// The five tiers in the order each run introduces them. **The counts match
+// across the two and the roles do not**: the caves' third monster is a ranger
+// and the Inferno's is a meleer.
+const Lut<std::vector<const char*>> kTiers = {
+  {kFightCaves, {"Tz-Kih", "Tz-Kek#Level 45", "Tok-Xil#Standard", "Yt-MejKot#Standard", "Ket-Zek#Standard"}},
+  {kInferno, {"Jal-MejRah", "Jal-Ak", "Jal-ImKot", "Jal-Xil", "Jal-Zek"}},
+};
 // Spawn delay, approach and repositioning, per wave. **Invented** - nothing
 // publishes it, and one number stands for sixty-nine unknowns. Its size is
 // chosen to be small beside the fighting rather than fitted to a total: a
@@ -197,20 +207,50 @@ constexpr double kUptime = 0.8;
 const Lut<const char*> kCape = {{kFightCaves, "Fire cape"}, {kInferno, "Infernal cape"}};
 const Lut<const char*> kPet = {{kFightCaves, "Tzrek-jad"}, {kInferno, "Jal-nib-rek"}};
 
-// One roll at the end and one more for handing the cape back in.
-// One completed run's chance at the pet, both rolls counted.
+const Lut<double> kPetChance = {{kFightCaves, 1.0 / 200.0}, {kInferno, 1.0 / 100.0}};
+// The bosses whose death is a completion.
+const Lut<const char*> kFinalBoss = {{kFightCaves, "TzTok-Jad"}, {kInferno, "TzKal-Zuk"}};
+
+// One completed run's chance at the pet: a roll at the end, and one more for
+// handing the cape back in.
 //
 // `1 - (1 - p)^2` rather than `2p`: two independent rolls at the same
 // chance, which is very nearly but not exactly twice as likely.
-double pet_chance(double single) { return 1.0 - std::pow(1.0 - single, 2); }
+double pet_chance(std::string_view variant) { return 1.0 - std::pow(1.0 - *kPetChance.find(intern(variant)), 2); }
 
 // Everything one completed run kills - the wave table plus, for the
 // Inferno, Zuk's room.
-OMap<int> roster(const char* variant) {
+OMap<int> roster(std::string_view variant) {
   OMap<int> found = *kWaveRoster.find(intern(variant));
-  if (variant == std::string_view(kInferno))
+  if (variant == kInferno)
     for (const auto& [target, count] : kZukRoom) found[target] += count;
   return found;
+}
+
+std::vector<Plan> plans(std::string_view variant) {
+  std::vector<Plan> found;
+  for (const auto& [target, count] : roster(variant)) found.push_back(fight(str(target), str(target).c_str(), count));
+  found.push_back(puzzle("between waves", kPerWaveSeconds * *kWaves.find(intern(variant))));
+  return found;
+}
+
+Mechanics mechanics(std::string_view variant) {
+  Mechanics found;
+  for (const auto& [target, _] : roster(variant)) found[target] = {.uptime = kUptime};
+  return found;
+}
+
+// What entering `variant` costs before the first run of it: the Inferno asks
+// for a fire cape, once.
+double entry_seconds(std::string_view variant, const OMap<double>& overrides = {}) {
+  return variant == kInferno ? run_seconds(kFightCaves, overrides) : 0.0;
+}
+
+// Which run `monster` ends, or `None`.
+Sym variant_of_boss(std::string_view monster) {
+  for (const auto& [variant, boss] : kFinalBoss)
+    if (monster == boss) return variant;
+  return kNoSym;
 }
 
 }  // namespace
@@ -229,7 +269,7 @@ OMap<int> roster(const char* variant) {
 // here.
 double run_seconds(std::string_view variant, const OMap<double>& overrides) {
   const double* got = overrides.find(intern(variant));
-  return got != nullptr && *got > 0 ? *got : kRunBand.find(intern(variant))->usual;
+  return got != nullptr && *got > 0 ? *got : *kRunSeconds.find(intern(variant));
 }
 
 // Seconds for **one** kill of a run's final boss, or `None`.
@@ -250,36 +290,60 @@ double run_seconds(std::string_view variant, const OMap<double>& overrides) {
 // does not carry (see the module docstring). Refusing them is
 // `None`; they keep whatever the kill-rate layer left, and a map that
 // actually needs one should be the reason the ordering comes back.
-double kill_seconds(std::string_view variant, const OMap<double>& overrides) {
-  // The Inferno asks for a fire cape every time it is entered.
-  return run_seconds(variant, overrides) + (variant == kInferno ? run_seconds(kFightCaves, overrides) : 0.0);
+std::optional<double> kill_seconds(std::string_view monster, const OMap<double>& overrides) {
+  const Sym variant = variant_of_boss(monster);
+  if (variant == kNoSym) return std::nullopt;
+  return run_seconds(str(variant), overrides) + entry_seconds(str(variant), overrides);
 }
 
 // One completed run, or `None` if a monster cannot be priced.
-std::optional<Encounter> run(const char* variant, const KillSeconds& kill_seconds) {
-  std::vector<Plan> plans;
-  Mechanics mechanics;
-  for (const auto& [target, count] : roster(variant)) {
-    plans.push_back(fight(str(target).c_str(), str(target).c_str(), count));
-    mechanics[target] = {.uptime = kUptime};
-  }
-  plans.push_back(puzzle("between waves", kPerWaveSeconds * *kWaves.find(intern(variant))));
-  return encounter::build(variant, plans, kill_seconds, mechanics);
+std::optional<Encounter> run(std::string_view variant, const KillSeconds& kill_seconds) {
+  return encounter::build(std::string(variant), plans(variant), kill_seconds, mechanics(variant));
 }
 
-std::vector<std::pair<const char*, OMap<double>>> by_place(const OMap<double>& overrides) {
+// `variant` priced for `objective`, entry fee and all. The green log is the pet:
+// a cape is one run, and everything else a run gives is not a log entry.
+std::optional<encounter::Answer> answer(std::string_view variant, const KillSeconds& kill_seconds,
+                                        const Objective& objective) {
+  auto built = run(variant, kill_seconds);
+  if (!built || objective.kind == encounter::kExperience) return std::nullopt;
+  double entry = 0.0;
+  if (variant == kInferno) {
+    const auto caves = run(kFightCaves, kill_seconds);
+    if (!caves) return std::nullopt;
+    entry = caves->seconds();
+  }
+  double runs = encounter::expected_runs(pet_chance(variant));
+  if (objective.kind == encounter::kUnique) {
+    if (objective.item == *kCape.find(intern(variant))) runs = 1.0;
+    else if (objective.item != *kPet.find(intern(variant))) return std::nullopt;
+  }
+  return encounter::Answer{std::string(variant), std::move(*built), runs, "drops", entry};
+}
+
+// `{item: seconds}` for the item walk: both capes and both pets. **The entry fee
+// is paid once**, so a pet carries one caves run and not fifty.
+OMap<double> item_seconds(const OMap<double>& overrides) {
   const double caves = run_seconds(kFightCaves, overrides), inferno = run_seconds(kInferno, overrides);
+  const double entry = entry_seconds(kInferno, overrides);
   const auto named = [](const Lut<const char*>& table, const char* variant) {
     return intern(*table.find(intern(variant)));
   };
-  std::vector<std::pair<const char*, OMap<double>>> found(2);
-  found[0].first = kFightCaves;
-  found[0].second[named(kCape, kFightCaves)] = caves;
-  found[0].second[named(kPet, kFightCaves)] = caves / pet_chance(1.0 / 200.0);
-  found[1].first = kInferno;
-  found[1].second[named(kCape, kInferno)] = caves + inferno;
-  found[1].second[named(kPet, kInferno)] = caves + inferno / pet_chance(1.0 / 100.0);
+  OMap<double> found;
+  found[named(kCape, kFightCaves)] = caves;
+  found[named(kPet, kFightCaves)] = caves / pet_chance(kFightCaves);
+  found[named(kCape, kInferno)] = entry + inferno;
+  found[named(kPet, kInferno)] = entry + inferno / pet_chance(kInferno);
   return found;
+}
+
+// Which run hands `item` over, or `None`.
+Sym activity_for(Sym item) {
+  const std::string wanted = py::lower(str(item));
+  for (const char* variant : {kFightCaves, kInferno})
+    for (const auto* table : {&kCape, &kPet})
+      if (wanted == py::lower(*table->find(intern(variant)))) return intern(variant);
+  return kNoSym;
 }
 
 }  // namespace chunksim::costing::tzhaar

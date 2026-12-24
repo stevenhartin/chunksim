@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import colosseum, encounter
-from chunksim.costing.dps_bridge import load_monster_index
+from engine.costing import colosseum, encounter, heuristics
+from engine.costing.dps_bridge import load_monster_index
 
 
 def _seconds(target: str) -> float | None:
@@ -40,7 +40,7 @@ class TestTheRoster:
         """One bare key, matching `Fortis Colosseum/Strategies`' own
         'Phase 1 (100% HP, 1500 HP)' - no `#`-suffixed sub-phases the way
         the Hydra or Zulrah have."""
-        from chunksim.costing import dps_bridge
+        from engine.costing import dps_bridge
 
         assert colosseum.FINAL_BOSS not in dps_bridge.SCRIPTS
         idx = load_monster_index()
@@ -116,7 +116,10 @@ class TestRunSeconds:
     def test_a_non_positive_or_wrong_typed_override_is_ignored(self) -> None:
         assert colosseum.run_seconds({colosseum.FORTIS_COLOSSEUM: 0.0}) == colosseum.RUN_SECONDS
         assert colosseum.run_seconds({colosseum.FORTIS_COLOSSEUM: -5.0}) == colosseum.RUN_SECONDS
-        assert colosseum.run_seconds({colosseum.FORTIS_COLOSSEUM: True}) == colosseum.RUN_SECONDS
+        # What a file says is read into numbers before it gets here, so the
+        # wrong type is tried where one could be written.
+        merged = heuristics.load({"runs": {colosseum.FORTIS_COLOSSEUM: True}})
+        assert colosseum.run_seconds(merged.run_seconds) == colosseum.RUN_SECONDS
 
 
 class TestTheItemWalk:
@@ -139,7 +142,7 @@ class TestTheItemWalk:
         assert colosseum.activity_for("Twisted bow") is None
 
     def test_nothing_collides_with_the_raids_barrows_tzhaar_or_moons(self) -> None:
-        from chunksim.costing import barrows, moons, raids, tzhaar
+        from engine.costing import barrows, moons, raids, tzhaar
 
         priced = set(colosseum.item_seconds())
         assert not priced & set(raids.item_seconds())
@@ -157,13 +160,13 @@ class TestAnswer:
         )
 
     def test_a_named_unique_uses_its_own_chance(self) -> None:
-        from chunksim.costing.encounter import Objective
+        from engine.costing.encounter import Objective
 
         got = colosseum.answer(_seconds, Objective.for_unique("Smol heredit"))
         assert got is not None
         assert got.runs == pytest.approx(encounter.expected_runs(colosseum.pet_chance()))
 
     def test_experience_is_refused_not_guessed(self) -> None:
-        from chunksim.costing.encounter import Objective
+        from engine.costing.encounter import Objective
 
         assert colosseum.answer(_seconds, Objective(kind="experience")) is None

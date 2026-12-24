@@ -80,11 +80,12 @@
 namespace chunksim::costing::moons {
 namespace {
 
-const std::vector<const char*> kUniques{
-    "Blue moon spear",  "Blue moon helm",    "Blue moon chestplate",    "Blue moon tassets",
-    "Dual macuahuitl",  "Blood moon helm",   "Blood moon chestplate",   "Blood moon tassets",
-    "Eclipse atlatl",   "Eclipse moon helm", "Eclipse moon chestplate", "Eclipse moon tassets",
-};
+constexpr const char* kBlueMoon = "Blue Moon";
+constexpr const char* kBloodMoon = "Blood Moon";
+constexpr const char* kEclipseMoon = "Eclipse Moon";
+// The one melee attack each is weak to.
+const Lut<Style> kWeakTo{{kBlueMoon, Style::Crush}, {kBloodMoon, Style::Slash}, {kEclipseMoon, Style::Stab}};
+const Lut<const char*> kTarget{{kBlueMoon, kBlueMoon}, {kBloodMoon, kBloodMoon}, {kEclipseMoon, "Eclipse Moon#Regular"}};
 
 // Upstream's own challenge for the raid's loot.
 constexpr const char* kLootTask = "Perilous Moons loot*";
@@ -95,6 +96,26 @@ constexpr double kPublishedSeconds = 3600.0 / kPublishedRunsPerHour;
 // The twelve uniques, split by which Moon awards them. Every one shares the
 // guide's own `1/224` - see the module docstring.
 constexpr double kUniqueChance = 1.0 / 224.0;
+const Lut<std::vector<const char*>> kUniqueTable{
+    {kBlueMoon, {"Blue moon spear", "Blue moon helm", "Blue moon chestplate", "Blue moon tassets"}},
+    {kBloodMoon, {"Dual macuahuitl", "Blood moon helm", "Blood moon chestplate", "Blood moon tassets"}},
+    {kEclipseMoon, {"Eclipse atlatl", "Eclipse moon helm", "Eclipse moon chestplate", "Eclipse moon tassets"}},
+};
+
+// `{item: chance one full clear gives it}`. The darts come with every one.
+OMap<double> item_chances() {
+  OMap<double> found;
+  for (const auto& [_, items] : kUniqueTable)
+    for (const char* item : items) found[intern(item)] = kUniqueChance;
+  found[intern("Atlatl dart")] = 1.0;
+  return found;
+}
+
+std::vector<Plan> plans() {
+  std::vector<Plan> found;
+  for (const auto& [moon, _] : kWeakTo) found.push_back(fight(str(moon), str(moon).c_str()));
+  return found;
+}
 
 
 
@@ -103,9 +124,21 @@ constexpr double kUniqueChance = 1.0 / 224.0;
 // Each moon, met only in the style it is weak to: Ranged and Magic are refused
 // outright rather than priced against a defence of 500.
 std::vector<FightScript> scripts() {
-  return {{"Blue Moon", {{.target = "Blue Moon", .hp_share = 1.0, .styles = only({Style::Crush})}}},
-          {"Blood Moon", {{.target = "Blood Moon", .hp_share = 1.0, .styles = only({Style::Slash})}}},
-          {"Eclipse Moon", {{.target = "Eclipse Moon#Regular", .hp_share = 1.0, .styles = only({Style::Stab})}}}};
+  std::vector<FightScript> found;
+  for (const auto& [moon, style] : kWeakTo)
+    found.push_back({str(moon).c_str(), {{.target = *kTarget.find(moon), .hp_share = 1.0, .styles = only({style})}}});
+  return found;
+}
+
+std::optional<Encounter> run(const KillSeconds& kill_seconds) {
+  return encounter::build(kPerilousMoons, plans(), kill_seconds);
+}
+
+std::optional<encounter::Answer> answer(const KillSeconds& kill_seconds, const Objective& objective) {
+  auto built = run(kill_seconds);
+  const auto runs = encounter::runs_for(item_chances(), objective);
+  if (!built || !runs) return std::nullopt;
+  return encounter::Answer{kPerilousMoons, std::move(*built), *runs};
 }
 
 // `{item: seconds}` for the item walk, at `PUBLISHED_SECONDS` - see
@@ -115,9 +148,13 @@ std::vector<FightScript> scripts() {
 // divide by yet.
 OMap<double> item_seconds() {
   OMap<double> found;
-  for (const char* item : kUniques) found[intern(item)] = kPublishedSeconds / kUniqueChance;
-  found[intern("Atlatl dart")] = kPublishedSeconds / 1.0;
+  for (const auto& [item, chance] : item_chances()) found[item] = kPublishedSeconds / chance;
   return found;
+}
+
+Sym activity_for(Sym item) {
+  static const auto priced = encounter::lowered(item_chances());
+  return priced.contains(intern(py::lower(str(item)))) ? intern(kPerilousMoons) : kNoSym;
 }
 
 }  // namespace chunksim::costing::moons

@@ -10,9 +10,10 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import dps_bridge, dps_overhead
-from chunksim.costing.heuristics import Rate
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import dps_bridge
+from engine import published_rates as dps_overhead
+from engine.costing.heuristics import Rate
+from engine.model.chunkinfo import ChunkInfo
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE, reason="needs the optional dps extra"
@@ -40,7 +41,7 @@ class _FakeIndex:
 
 
 def _target(**kwargs: Any) -> Any:
-    from osrs_dps import Target
+    from engine.osrs_dps import Target
 
     return Target(**kwargs)
 
@@ -104,7 +105,7 @@ def test_measure_overhead_reports_samples_not_an_average() -> None:
         {"Melee-weapon": "Abyssal whip"},
         LEVELS,
         {"Rat": Rate(value=100.0, source="wiki")},
-        index=index,  # type: ignore[arg-type]
+        index=index,
     )
 
     assert len(samples) == 1

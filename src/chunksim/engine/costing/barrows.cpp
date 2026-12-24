@@ -66,6 +66,12 @@
 namespace chunksim::costing::barrows {
 namespace {
 
+const std::vector<const char*> kBrothers{"Ahrim the Blighted", "Dharok the Wretched", "Guthan the Infested",
+                                         "Karil the Tainted",  "Torag the Corrupted", "Verac the Defiled"};
+// Guessed - see the module docstring. Walking six crypts, clearing enough
+// trash for full reward potential, digging and banking - everything the
+// published 300-second run spends beyond the six brothers' own kill times.
+constexpr double kCryptOverheadSeconds = 200.0;
 const Lut<std::vector<const char*>> kUniqueTable{
     {"Ahrim the Blighted", {"Ahrim's hood", "Ahrim's robetop", "Ahrim's robeskirt", "Ahrim's staff"}},
     {"Dharok the Wretched", {"Dharok's helm", "Dharok's platebody", "Dharok's platelegs", "Dharok's greataxe"}},
@@ -93,18 +99,62 @@ constexpr double kUniqueChance = kRolls / 2448.0;
 constexpr double kBoltRackChance = kRolls * 125.0 / 1012.0;
 
 
+// `{item: chance one completion gives it}`: the twenty-four pieces, then the
+// racks - all twenty-five collection log entries.
+OMap<double> item_chances() {
+  OMap<double> found;
+  for (const auto& [_, items] : kUniqueTable)
+    for (const char* item : items) found[intern(item)] = kUniqueChance;
+  found[intern("Bolt rack")] = kBoltRackChance;
+  return found;
+}
+
+// `encounter::runs_for_all` over twenty-four equal chances and one other, in
+// closed form: 2^25 subsets collapse to how many pieces are in one.
+double full_log_runs() {
+  constexpr int kPieces = 24;
+  double choose[kPieces + 1] = {1.0};
+  for (int k = 1; k <= kPieces; ++k) choose[k] = choose[k - 1] * (kPieces - k + 1) / k;
+  double total = 0.0;
+  for (int k = 1; k <= kPieces; ++k) total += (k % 2 == 1 ? 1.0 : -1.0) * choose[k] / (k * kUniqueChance);
+  for (int k = 0; k <= kPieces; ++k)
+    total += (k % 2 == 0 ? 1.0 : -1.0) * choose[k] / (k * kUniqueChance + kBoltRackChance);
+  return total;
+}
+
+std::vector<Plan> plans() {
+  std::vector<Plan> found;
+  for (const char* brother : kBrothers) found.push_back(fight(brother, brother));
+  found.push_back(puzzle("crypts, digging and banking", kCryptOverheadSeconds));
+  return found;
+}
 
 }  // namespace
+
+std::optional<Encounter> run(const KillSeconds& kill_seconds) {
+  return encounter::build(kBarrows, plans(), kill_seconds);
+}
+
+std::optional<encounter::Answer> answer(const KillSeconds& kill_seconds, const Objective& objective) {
+  auto built = run(kill_seconds);
+  if (!built) return std::nullopt;
+  const auto runs = objective.kind == encounter::kGreenLog ? std::optional(full_log_runs())
+                                                           : encounter::runs_for(item_chances(), objective);
+  return runs ? std::optional(encounter::Answer{kBarrows, std::move(*built), *runs}) : std::nullopt;
+}
 
 // `{item: seconds}` for the item walk, at `PUBLISHED_SECONDS` - see
 // `costing/raids.item_seconds` for the shape and the reason it is
 // published rather than modelled at this point in the pipeline.
 OMap<double> item_seconds() {
   OMap<double> found;
-  for (const auto& [_, items] : kUniqueTable)
-    for (const char* item : items) found[intern(item)] = kPublishedSeconds / kUniqueChance;
-  found[intern("Bolt rack")] = kPublishedSeconds / kBoltRackChance;
+  for (const auto& [item, chance] : item_chances()) found[item] = kPublishedSeconds / chance;
   return found;
+}
+
+Sym activity_for(Sym item) {
+  static const auto priced = encounter::lowered(item_chances());
+  return priced.contains(intern(py::lower(str(item)))) ? intern(kBarrows) : kNoSym;
 }
 
 }  // namespace chunksim::costing::barrows

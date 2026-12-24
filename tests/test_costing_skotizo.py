@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import skotizo
+from engine.costing import skotizo
 
 
 class TestPieceChance:
@@ -29,7 +29,7 @@ class TestCandidates:
         assert all(hp < 100 for hp in skotizo.CANDIDATE_HITPOINTS.values())
 
     def test_every_candidate_is_a_key_the_dps_library_knows(self) -> None:
-        from chunksim.costing.dps_bridge import load_monster_index
+        from engine.costing.dps_bridge import load_monster_index
 
         idx = load_monster_index()
         for name in skotizo.CANDIDATE_HITPOINTS:

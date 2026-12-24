@@ -97,7 +97,14 @@ constexpr int kVentedPhases = 3;
 // survivability cost, not a time one, and is not what this prices.
 constexpr double kSleepwalkerSecondsPerKill = 2.5;
 
-double downtime_seconds() { return kTotemSecondsPerPhase * kVentedPhases + kSleepwalkerSecondsPerKill * (2 + 3 + 4); }
+// How many each of the three spawns.
+constexpr int kSleepwalkersByPhase[] = {2, 3, 4};
+
+double downtime_seconds() {
+  int sleepwalkers = 0;
+  for (const int spawned : kSleepwalkersByPhase) sleepwalkers += spawned;
+  return kTotemSecondsPerPhase * kVentedPhases + kSleepwalkerSecondsPerKill * sleepwalkers;
+}
 
 }  // namespace
 

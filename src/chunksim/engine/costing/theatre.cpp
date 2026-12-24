@@ -73,27 +73,41 @@ namespace {
 
 struct Room {
   const char* name;
-  std::vector<const char*> targets;
+  Lut<std::vector<const char*>> targets;  // by mode
 };
-// Normal mode's, which is the one the guide's rate and the drop table are
-// about. Entry pays no uniques; Hard is a different raid nothing here prices.
+// Each room's monsters in each mode, as `osrs-dps` keys. **Spelled out because
+// the suffixes disagree**: the same mode is `#Normal`, `#Normal mode` and
+// `#Normal Mode` across the six, and a rule would silently miss rooms.
 const std::vector<Room> kRooms{
-    {"The Maiden", {"The Maiden of Sugadinti#Normal"}},
-    {"The Pestilent Bloat", {"Pestilent Bloat#Normal"}},
-    {"The Nylocas", {"Nylocas Vasilias#Normal"}},
-    {"Sotetseg", {"Sotetseg#Normal"}},
-    {"Xarpus", {"Xarpus#Normal mode"}},
+    {"The Maiden",
+     {{kEntry, {"The Maiden of Sugadinti#Entry Mode"}},
+      {kNormal, {"The Maiden of Sugadinti#Normal"}},
+      {kHard, {"The Maiden of Sugadinti#Hard Mode"}}}},
+    {"The Pestilent Bloat",
+     {{kEntry, {"Pestilent Bloat#Entry"}}, {kNormal, {"Pestilent Bloat#Normal"}}, {kHard, {"Pestilent Bloat#Hard"}}}},
+    {"The Nylocas",
+     {{kEntry, {"Nylocas Vasilias#Entry"}}, {kNormal, {"Nylocas Vasilias#Normal"}}, {kHard, {"Nylocas Vasilias#Hard"}}}},
+    {"Sotetseg", {{kEntry, {"Sotetseg#Entry"}}, {kNormal, {"Sotetseg#Normal"}}, {kHard, {"Sotetseg#Hard"}}}},
+    {"Xarpus", {{kEntry, {"Xarpus#Entry mode"}}, {kNormal, {"Xarpus#Normal mode"}}, {kHard, {"Xarpus#Hard mode"}}}},
     // Three phases with a health bar each, so three fights.
     {"Verzik Vitur",
-     {"Verzik Vitur#Normal mode, Phase 1", "Verzik Vitur#Normal mode, Phase 2", "Verzik Vitur#Normal mode, Phase 3"}},
+     {{kEntry, {"Verzik Vitur#Entry mode, Phase 1", "Verzik Vitur#Entry mode, Phase 2", "Verzik Vitur#Entry mode, Phase 3"}},
+      {kNormal,
+       {"Verzik Vitur#Normal mode, Phase 1", "Verzik Vitur#Normal mode, Phase 2", "Verzik Vitur#Normal mode, Phase 3"}},
+      {kHard, {"Verzik Vitur#Hard mode, Phase 1", "Verzik Vitur#Hard mode, Phase 2", "Verzik Vitur#Hard mode, Phase 3"}}}},
 };
-// The chance *the team* sees a unique at a deathless Normal raid; one player's
-// share is that over the party.
-constexpr double kTeamUniqueChance = 1.0 / 9.1;
-const Lut<double> kUniqueTable{
-    {"Avernic defender hilt", 8.0 / 19},     {"Ghrazi rapier", 2.0 / 19},        {"Sanguinesti staff (uncharged)", 2.0 / 19},
-    {"Justiciar faceguard", 2.0 / 19},       {"Justiciar chestguard", 2.0 / 19}, {"Justiciar legguards", 2.0 / 19},
-    {"Scythe of Vitur (uncharged)", 1.0 / 19},
+// The chance *the team* sees a unique at a deathless raid; one player's share is
+// that over the party. "Entry Mode does not grant pre-rolls for uniques."
+const Lut<double> kTeamUniqueChance{{kEntry, 0.0}, {kNormal, 1.0 / 9.1}, {kHard, 1.0 / 7.7}};
+const Lut<Lut<double>> kUniqueTable{
+    {kNormal,
+     {{"Avernic defender hilt", 8.0 / 19}, {"Ghrazi rapier", 2.0 / 19}, {"Sanguinesti staff (uncharged)", 2.0 / 19},
+      {"Justiciar faceguard", 2.0 / 19}, {"Justiciar chestguard", 2.0 / 19}, {"Justiciar legguards", 2.0 / 19},
+      {"Scythe of Vitur (uncharged)", 1.0 / 19}}},
+    {kHard,
+     {{"Avernic defender hilt", 7.0 / 18}, {"Ghrazi rapier", 2.0 / 18}, {"Sanguinesti staff (uncharged)", 2.0 / 18},
+      {"Justiciar faceguard", 2.0 / 18}, {"Justiciar chestguard", 2.0 / 18}, {"Justiciar legguards", 2.0 / 18},
+      {"Scythe of Vitur (uncharged)", 1.0 / 18}}},
 };
 
 // Upstream's own challenge for the raid's loot.
@@ -110,6 +124,7 @@ constexpr int kCapeCompletions = 2000;
 // separated from it because it is the one part of the twenty minutes that is
 // not a fight at all.
 constexpr double kBetweenRoomsSeconds = 20.0;
+const int kRoomTransitions = static_cast<int>(kRooms.size());
 // Share of a raid spent dealing damage. **Invented**, and one number across
 // six rooms - see the module docstring. Two thirds is the shape of a raid
 // where the Bloat spends most of its room invulnerable, Sotetseg's maze is
@@ -118,11 +133,15 @@ constexpr double kBetweenRoomsSeconds = 20.0;
 constexpr double kUptime = 0.66;
 
 // One run's rooms, in order, with the walking between them.
-std::vector<Plan> plans() {
+std::vector<Plan> plans(std::string_view mode) {
   std::vector<Plan> found;
-  for (const Room& room : kRooms)
-    for (const char* target : room.targets) found.push_back(fight(room.name, target));
-  found.push_back(puzzle("between rooms", kBetweenRoomsSeconds * static_cast<double>(kRooms.size())));
+  for (const Room& room : kRooms) {
+    const auto& targets = *room.targets.find(intern(mode));
+    for (std::size_t at = 0; at < targets.size(); ++at)
+      found.push_back(fight(targets.size() == 1 ? room.name : std::string(room.name) + " (phase " + std::to_string(at + 1) + ")",
+                            targets[at]));
+  }
+  found.push_back(puzzle("between rooms", kBetweenRoomsSeconds * kRoomTransitions));
   return found;
 }
 
@@ -131,25 +150,63 @@ std::vector<Plan> plans() {
 // One number across six rooms because the evidence is a raid total - see the
 // module docstring. Returned per target so a room somebody measures can be
 // given its own later without touching the others.
-Mechanics mechanics() {
+Mechanics mechanics(std::string_view mode) {
   Mechanics found;
   for (const Room& room : kRooms)
-    for (const char* target : room.targets) found[intern(target)] = {.uptime = kUptime};
+    for (const char* target : *room.targets.find(intern(mode))) found[intern(target)] = {.uptime = kUptime};
   return found;
+}
+
+// One player's chance of a unique from one raid.
+//
+// **The roll is once per team** - "the drop rate is the same regardless of the
+// number of players ... the item is allocated to one player" - so a party does
+// not roll more often, it shares one roll.
+double personal_unique_chance(std::string_view mode, int party_size = kPartySize) {
+  const double* team = kTeamUniqueChance.find(intern(mode));
+  return team != nullptr && party_size > 0 ? *team / party_size : 0.0;
 }
 
 }  // namespace
 
 // `{item: chance one completion gives it to this player}`.
-OMap<double> item_chances() {
-  const double share = kTeamUniqueChance / kPartySize;
+OMap<double> item_chances(std::string_view mode, int party_size) {
+  const double share = personal_unique_chance(mode, party_size);
   OMap<double> found;
-  for (const auto& [item, weight] : kUniqueTable) found[item] = share * weight;
+  if (const auto* table = kUniqueTable.find(intern(mode)))
+    for (const auto& [item, weight] : *table) found[item] = share * weight;
   return found;
 }
 
-std::optional<Encounter> run(const KillSeconds& kill_seconds) {
-  return encounter::build("Theatre of Blood", plans(), kill_seconds, mechanics(), kPartySize);
+std::optional<Encounter> run(std::string_view mode, const KillSeconds& kill_seconds, int party_size) {
+  return encounter::build("Theatre of Blood (" + std::string(mode) + ")", plans(mode), kill_seconds, mechanics(mode),
+                          party_size);
+}
+
+// One mode, priced for `objective`, or `None` if it cannot be.
+//
+// **The shroud binds a green log.** Its two thousand raids are a collection log
+// entry, so once the drops ask for fewer the fastest qualifying mode wins
+// whatever its table pays.
+std::optional<encounter::Answer> answer(std::string_view mode, const KillSeconds& kill_seconds,
+                                        const Objective& objective, int party_size) {
+  auto built = run(mode, kill_seconds, party_size);
+  const auto runs = encounter::runs_for(item_chances(mode, party_size), objective);
+  if (!built || !runs) return std::nullopt;
+  encounter::Answer found{std::string(mode), std::move(*built), *runs};
+  if (objective.kind == encounter::kUnique) return found;
+  if (kCapeCompletions >= *runs) found.bound_by = "cape";
+  found.runs = std::max(*runs, static_cast<double>(kCapeCompletions));
+  return found;
+}
+
+// Entry mode is not considered: it grants no uniques, so however fast it runs it
+// can never close a collection log.
+std::optional<encounter::Answer> best(const KillSeconds& kill_seconds, const Objective& objective, int party_size) {
+  std::vector<encounter::Answer> found;
+  for (const char* mode : {kNormal, kHard})
+    if (auto got = answer(mode, kill_seconds, objective, party_size)) found.push_back(std::move(*got));
+  return encounter::soonest(found);
 }
 
 }  // namespace chunksim::costing::theatre

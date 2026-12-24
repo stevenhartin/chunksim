@@ -13,21 +13,13 @@ constexpr double kXpPerDamage = 4.0;
 constexpr double kMagicXpPerDamage = 2.0;
 constexpr double kHitpointsXpPerDamage = 4.0 / 3.0;
 constexpr double kCastSeconds = 5 * 0.6;
-// Seconds before a killed monster comes back. **An assumption, and the only
-// one here** - the export has no respawn timer and neither does
-// `infobox_monster`, so this is the ordinary NPC figure rather than a
-// measurement. It exists to stop a kill rate assuming an endless queue: a
-// chunk holding two of something cannot be farmed at 900 an hour whatever
-// the gear says. Where a map holds plenty of spawns the cap does not bind
-// and the number is unchanged.
-constexpr double kRespawnSeconds = 30.0;
 
 const std::string& by_name(Sym name) { return str(name); }
 
 // The monster a combat skill would be trained on, and how fast.
 struct CombatTarget {
   Sym monster = kNoSym;
-  double damage_per_hour = 0;
+  double damage_per_hour = 0, kills_per_hour = 0, hitpoints = 0, xp_multiplier = 1.0;
 };
 
 // The reachable monster paying the most damage per hour, or `None`.
@@ -55,7 +47,7 @@ std::optional<CombatTarget> best_target(const Derived& derived, const Heuristics
     const double* cap = caps.find(monster);
     const double rate = cap != nullptr && *cap > 0 ? std::min(found.value, *cap) : found.value;
     const double damage = rate * entry->hitpoints * entry->xp_multiplier();
-    if (!best || damage > best->damage_per_hour) best = {monster, damage};
+    if (!best || damage > best->damage_per_hour) best = {monster, damage, rate, entry->hitpoints, entry->xp_multiplier()};
   }
   return best;
 }
@@ -100,23 +92,24 @@ std::vector<Sym> farmable_providers(const Derived& derived, const ChunkInfo& inf
   std::vector<Sym> found;
   for (const Sym monster : reachable_providers(derived)) {
     const auto* where = derived.index.monsters.find(monster);
-    if (where != nullptr && !where->empty() &&
-        std::ranges::all_of(*where, [&](const auto& place) { return places.contains(place.first); }))
-      continue;
+    std::vector<Sym> chunks;
+    if (where != nullptr)
+      for (const auto& [chunk, _] : *where) chunks.push_back(chunk);
+    if (instanced::run_only(chunks, places)) continue;
     found.push_back(monster);
   }
   std::ranges::sort(found, {}, by_name);
   return found;
 }
 
-OMap<double> spawn_caps(const ChunkInfo& info, const Derived& derived) {
+OMap<double> spawn_caps(const ChunkInfo& info, const Derived& derived, double respawn) {
   OMap<double> caps;
   for (const auto& [monster, where] : derived.index.monsters) {
     double spawns = 0.0;
     for (const auto& [chunk, _] : where)
       if (const Value* count = mapping(info.chunk(chunk), "Monster").find(monster); count != nullptr && count->is_strict_num())
         spawns += count->num();
-    if (spawns > 0) caps[monster] = spawns * 3600.0 / kRespawnSeconds;
+    if (spawns > 0 && respawn > 0) caps[monster] = spawns * 3600.0 / respawn;
   }
   return caps;
 }

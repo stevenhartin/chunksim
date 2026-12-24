@@ -9,9 +9,10 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import dps_bridge, nightmare, oracle
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.wiki import mmg_rates
+from engine.costing import dps_bridge, nightmare
+from engine import published_rates as oracle
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.wiki import mmg_rates
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -84,14 +85,13 @@ class TestWiredIntoDpsBridge:
     """
 
     def test_the_nightmare_is_registered(self) -> None:
-        assert dps_bridge.SCRIPTS["Phosani's Nightmare"] is nightmare.SCRIPT
+        assert dps_bridge.SCRIPTS["Phosani's Nightmare"] == nightmare.SCRIPT
 
     def _kill(self) -> "dps_bridge.KillEstimate | None":
         picks = {"Melee-weapon": "Abyssal whip", "Melee-body": "Rune platebody"}
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
-        candidates = dps_bridge.candidate_targets(index, "Phosani's Nightmare", versions)
+        candidates = dps_bridge.candidate_targets(index, "Phosani's Nightmare")
         return dps_bridge.best_kill(loadouts, "Phosani's Nightmare", candidates, boss=True)
 
     def test_a_same_named_phase_does_not_recurse_forever(self) -> None:
@@ -111,8 +111,7 @@ class TestWiredIntoDpsBridge:
         picks = {"Melee-weapon": "Abyssal whip", "Melee-body": "Rune platebody"}
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
-        candidates = dps_bridge.candidate_targets(index, "Phosani's Nightmare", versions)
+        candidates = dps_bridge.candidate_targets(index, "Phosani's Nightmare")
         styled = dps_bridge.kills_by_style(loadouts, "Phosani's Nightmare", candidates, boss=True)
         raw = min(styled.values(), key=lambda k: k.ttk)
 

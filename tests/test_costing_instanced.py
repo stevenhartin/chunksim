@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import instanced, raids, tzhaar
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.store.cache import read_chunkinfo
+from engine.costing import instanced, raids, tzhaar
+from engine.model.chunkinfo import ChunkInfo
+from engine.store.cache import read_chunkinfo
 
 
 class TestTheContract:
@@ -211,9 +211,11 @@ class TestTheDurationIsTunable:
     def test_the_branch_is_writable_config(self) -> None:
         """A knob the panel offers must name a branch `heuristics.load`
         actually reads, or the write lands somewhere nothing loads."""
-        from chunksim.costing.heuristics import CONFIG_BRANCHES
+        from chunksim.gui.knobs import CONFIG_BRANCHES
+        from engine.costing import heuristics
 
         assert instanced.KNOB_BRANCH in CONFIG_BRANCHES
+        assert heuristics.load({instanced.KNOB_BRANCH: {"Inferno": 1800.0}}).run_seconds == {"Inferno": 1800.0}
 
     def test_the_panel_resolves_every_run_knob(self) -> None:
         """**What the old `actions/Inferno` failed.** Every place this project

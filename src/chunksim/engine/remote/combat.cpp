@@ -122,6 +122,9 @@ std::optional<double> ticks_after(std::string_view label, std::string_view text)
   return found ? std::optional(text::must((*found)[1])) : std::nullopt;
 }
 
+std::optional<double> parse_speed(std::string_view text) { return ticks_after("speed", text); }
+std::optional<double> parse_cooldown(std::string_view text) { return ticks_after("cooldown", text); }
+
 }  // namespace
 
 // The spellbook pages holding an attack table. Lunar has none - it is a
@@ -245,7 +248,7 @@ OMap<int> parse_cost(std::string_view cost) {
 // hour it cannot reach. The larger is the cycle, which is what a player
 // actually waits.
 std::optional<double> parse_cadence(std::string_view text) {
-  const auto speed = ticks_after("speed", text), cooldown = ticks_after("cooldown", text);
+  const auto speed = parse_speed(text), cooldown = parse_cooldown(text);
   return speed && cooldown ? std::optional(std::max(*speed, *cooldown)) : speed ? speed : cooldown;
 }
 

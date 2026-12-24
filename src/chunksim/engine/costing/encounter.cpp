@@ -40,22 +40,25 @@
 // question a caller asks, but answering it is the raid's job.
 //
 // Pure: every input is an argument, including the clock.
+#include <limits>
+#include <stdexcept>
+
 #include "costing/activities.hpp"
 #include "costing/instanced.hpp"
 
 namespace chunksim::costing::encounter {
-namespace {
-
-
-
-
-}  // namespace
 
 double Mechanic::seconds(double time_to_kill) const { return uptime <= 0 ? 0.0 : time_to_kill / uptime + idle_seconds; }
 
 double Encounter::seconds() const {
   std::vector<double> all;
   for (const Stage& stage : stages) all.push_back(stage.seconds);
+  return py::sum(all);
+}
+
+double Encounter::points() const {
+  std::vector<double> all;
+  for (const Stage& stage : stages) all.push_back(stage.points);
   return py::sum(all);
 }
 
@@ -79,16 +82,87 @@ std::optional<Encounter> build(std::string name, const std::vector<Plan>& plans,
   Encounter out{std::move(name), {}};
   for (const Plan& plan : plans) {
     if (!plan.target) {
-      out.stages.push_back({plan.name, plan.seconds, kNoSym});
+      out.stages.push_back({plan.name, plan.seconds, plan.points, {}});
       continue;
     }
     const Sym target = intern(plan.target);
     const auto found = kill_seconds(target);
     if (!found || *found <= 0) return std::nullopt;
     const Mechanic* mechanic = mechanics.find(target);
-    out.stages.push_back({plan.name, (mechanic ? *mechanic : Mechanic{}).seconds(*found / attackers) * plan.count, target});
+    out.stages.push_back({plan.name, (mechanic ? *mechanic : Mechanic{}).seconds(*found / attackers) * plan.count,
+                          plan.points, plan.target});
   }
   return out;
+}
+
+Objective for_unique(std::string item) { return {kUnique, std::move(item)}; }
+
+// Runs to see something that happens with probability `chance` a run.
+//
+// The mean of a geometric distribution, which is the honest figure for
+// something run for hours - `costing/gathering.cpp`'s reason throughout.
+double expected_runs(double chance) { return chance > 0 ? 1.0 / chance : std::numeric_limits<double>::infinity(); }
+
+// Expected runs to see **every** one of `chances` at least once.
+//
+// **The coupon collector's problem with unequal probabilities**, which is
+// what a green log is: the answer is not the slowest item's own expectation,
+// because the others are still being collected while it is awaited, and it is
+// not the sum either. It is
+// `integral from 0 to inf of (1 - product(1 - exp(-p_i t))) dt`, and the
+// inclusion-exclusion form of that integral is exact for the handful of items
+// a raid chest holds:
+//
+//     E = sum over non-empty subsets S of (-1)^(|S|+1) / sum(p_i for i in S)
+//
+// Exponential in the item count, which is why it is used here and not
+// somewhere with hundreds: a raid chest holds seven.
+double runs_for_all(const std::vector<double>& chances) {
+  // A drop that cannot happen is never collected, so the log never closes.
+  if (chances.empty() || std::ranges::any_of(chances, [](double p) { return p <= 0; }))
+    return std::numeric_limits<double>::infinity();
+  double total = 0.0;
+  std::vector<double> subset;
+  for (std::uint64_t mask = 1; mask < std::uint64_t{1} << chances.size(); ++mask) {
+    subset.clear();
+    for (std::size_t i = 0; i < chances.size(); ++i)
+      if (mask >> i & 1) subset.push_back(chances[i]);
+    total += (subset.size() % 2 == 0 ? -1.0 : 1.0) / py::sum(subset);
+  }
+  return total;
+}
+
+std::vector<double> chances_of(const OMap<double>& items) {
+  std::vector<double> found;
+  for (const auto& [_, chance] : items) found.push_back(chance);
+  return found;
+}
+
+// Runs until `objective` is met, or `None` for the one no chest answers: a
+// raid's combat experience is its bosses' hitpoints against a party's damage
+// share, which is `costing/combat_xp.cpp`'s question.
+std::optional<double> runs_for(const OMap<double>& chances, const Objective& objective) {
+  if (objective.kind == kExperience) return std::nullopt;
+  if (objective.kind != kUnique) return runs_for_all(chances_of(chances));
+  if (objective.item.empty()) throw std::invalid_argument("a unique objective must name an item");
+  const double* chance = chances.find(intern(objective.item));
+  return expected_runs(chance != nullptr ? *chance : 0.0);
+}
+
+double Answer::seconds() const { return run.seconds() * runs + entry_seconds; }
+double Answer::hours() const { return seconds() / 3600.0; }
+
+std::optional<Answer> soonest(const std::vector<Answer>& found) {
+  const Answer* best = nullptr;
+  for (const Answer& answer : found)
+    if (std::isfinite(answer.seconds()) && (best == nullptr || answer.seconds() < best->seconds())) best = &answer;
+  return best != nullptr ? std::optional(*best) : std::nullopt;
+}
+
+std::unordered_set<Sym> lowered(const OMap<double>& items) {
+  std::unordered_set<Sym> found;
+  for (const auto& [item, _] : items) found.insert(intern(py::lower(str(item))));
+  return found;
 }
 
 }  // namespace chunksim::costing::encounter

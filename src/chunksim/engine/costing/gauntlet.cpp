@@ -105,12 +105,63 @@ const Lut<Lut<double>> kUniqueChance = {
   }},
 };
 
-double run_seconds(std::string_view variant, const OMap<double>& overrides) {
-  const double* got = overrides.find(intern(variant));
-  return got != nullptr && *got > 0 ? *got : variant == kCorrupted ? kCorruptedSeconds : kPublishedSeconds;
+const Lut<const char*> kBoss = {{kRegular, kHunllef}, {kCorrupted, kCorruptedHunllef}};
+// This project's own estimate - see the module docstring on why the wiki's
+// 600s/450s timer caps are not it. Midpoints of "2-3 minutes" (regular) and
+// "5-6 minutes" (corrupted).
+const Lut<double> kPrepSeconds = {{kRegular, 150.0}, {kCorrupted, 330.0}};
+// `Money making guide/Completing The Gauntlet`: `kph = 7`.
+// `Money making guide/Completing The Corrupted Gauntlet`: `kph = 6`.
+const Lut<double> kPublishedRunsPerHour = {{kRegular, 7.0}, {kCorrupted, 6.0}};
+const Lut<double> kPublishedSeconds = [] {
+  Lut<double> found;
+  for (const auto& [variant, rate] : kPublishedRunsPerHour) found[variant] = 3600.0 / rate;
+  return found;
+}();
+
+// `{item: chance one completion of variant gives it}`.
+OMap<double> item_chances(std::string_view variant) {
+  const auto* held = kUniqueChance.find(intern(variant));
+  if (held == nullptr) return {};
+  return *held;
+}
+
+// The variant likelier to give `item`.
+const char* best_variant_for(Sym item) {
+  const double *regular = kUniqueChance.find(intern(kRegular))->find(item),
+               *corrupted = kUniqueChance.find(intern(kCorrupted))->find(item);
+  return (corrupted != nullptr ? *corrupted : 0.0) > (regular != nullptr ? *regular : 0.0) ? kCorrupted : kRegular;
+}
+
+// Every item either gives, at the better of the two chances.
+OMap<double> best_item_chances() {
+  OMap<double> found;
+  for (const char* variant : {kRegular, kCorrupted})
+    for (const auto& [item, chance] : item_chances(variant))
+      if (const double* held = found.find(item); held == nullptr || chance > *held) found[item] = chance;
+  return found;
+}
+
+std::vector<Plan> plans(std::string_view variant) {
+  const char* boss = *kBoss.find(intern(variant));
+  return {puzzle("preparation", *kPrepSeconds.find(intern(variant))), fight(boss, boss)};
+}
+
+// What unlocks `variant`, in this map's own kill time: the crystalline Hunllef
+// has to be beaten before the corrupted one opens.
+double entry_seconds(std::string_view variant, const KillSeconds& kill_seconds) {
+  if (variant != kCorrupted) return 0.0;
+  const auto regular = run(kRegular, kill_seconds);
+  return regular ? regular->seconds() : 0.0;
 }
 
 }  // namespace
+
+// Seconds for one completed `variant`, correction applied.
+double total_seconds(std::string_view variant, const OMap<double>& overrides) {
+  const double* got = overrides.find(intern(variant));
+  return got != nullptr && *got > 0 ? *got : *kPublishedSeconds.find(intern(variant));
+}
 
 // Seconds for **one** kill of `monster`, one of the two Hunllefs, or
 // `None`.
@@ -120,10 +171,21 @@ double run_seconds(std::string_view variant, const OMap<double>& overrides) {
 // one regular completion's published total, matching
 // `costing/tzhaar.kill_seconds`'s own shape for the Inferno's entry fee.
 std::optional<double> kill_seconds(std::string_view monster, const OMap<double>& overrides) {
-  if (monster == kHunllef) return run_seconds(kRegular, overrides);
-  // The crystalline one has to be beaten before the corrupted one opens.
-  if (monster == kCorruptedHunllef) return run_seconds(kCorrupted, overrides) + run_seconds(kRegular, overrides);
+  if (monster == kHunllef) return total_seconds(kRegular, overrides);
+  if (monster == kCorruptedHunllef) return total_seconds(kCorrupted, overrides) + total_seconds(kRegular, overrides);
   return std::nullopt;
+}
+
+std::optional<Encounter> run(std::string_view variant, const KillSeconds& kill_seconds) {
+  return encounter::build(std::string(variant), plans(variant), kill_seconds);
+}
+
+std::optional<encounter::Answer> answer(std::string_view variant, const KillSeconds& kill_seconds,
+                                        const Objective& objective) {
+  auto built = run(variant, kill_seconds);
+  const auto runs = encounter::runs_for(item_chances(variant), objective);
+  if (!built || !runs) return std::nullopt;
+  return encounter::Answer{std::string(variant), std::move(*built), *runs, "drops", entry_seconds(variant, kill_seconds)};
 }
 
 // `{item: seconds}` for the item walk, at `PUBLISHED_SECONDS` - see
@@ -134,17 +196,20 @@ std::optional<double> kill_seconds(std::string_view monster, const OMap<double>&
 // published unlock condition, matching `costing/tzhaar.item_seconds`'s
 // own Inferno entries carrying a Fight Caves run.
 OMap<double> item_seconds() {
-  const Lut<double>& regular = *kUniqueChance.find(intern(kRegular));
-  const Lut<double>& corrupted = *kUniqueChance.find(intern(kCorrupted));
   OMap<double> found;
-  for (const Lut<double>* table : {&regular, &corrupted})
-    for (const auto& [item, _] : *table) {
-      const double *often = regular.find(item), *better = corrupted.find(item);
-      const bool hard = better != nullptr && (often == nullptr || *better > *often);
-      const double chance = hard ? *better : *often;
-      if (chance > 0) found[item] = (hard ? kCorruptedSeconds + kPublishedSeconds : kPublishedSeconds) / chance;
-    }
+  for (const auto& [item, chance] : best_item_chances()) {
+    if (chance <= 0) continue;
+    const char* variant = best_variant_for(item);
+    double run = *kPublishedSeconds.find(intern(variant));
+    if (std::string_view(variant) == kCorrupted) run += *kPublishedSeconds.find(intern(kRegular));
+    found[item] = run / chance;
+  }
   return found;
+}
+
+Sym activity_for(Sym item) {
+  static const auto priced = encounter::lowered(best_item_chances());
+  return priced.contains(intern(py::lower(str(item)))) ? intern(kRegular) : kNoSym;
 }
 
 }  // namespace chunksim::costing::gauntlet

@@ -10,16 +10,16 @@ from __future__ import annotations
 
 import json
 
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from chunksim.costing.combat_xp import (
+from engine.costing.combat_xp import (
     MAGIC_XP_PER_DAMAGE,
     XP_PER_DAMAGE,
     slayer_credit,
     CAST_SECONDS,
+    StyleRate,
     HITPOINTS_XP_PER_DAMAGE,
     MAGIC_XP_PER_DAMAGE,
     XP_PER_DAMAGE,
@@ -31,9 +31,9 @@ from chunksim.costing.combat_xp import (
     hitpoints_credit,
     spawn_caps,
 )
-from chunksim.costing.heuristics import Heuristics, Rate
-from chunksim.costing.heuristics import spell_materials
-from chunksim.remote.combat import (
+from engine.costing.heuristics import Heuristics, Rate
+from engine.costing.heuristics import spell_materials
+from engine.remote.combat import (
     SpellCost,
     parse_cost,
     parse_speed,
@@ -43,23 +43,24 @@ from chunksim.remote.combat import (
     parse_attack_spells,
     parse_monster_stats,
 )
-from chunksim.derive.active_tasks import TaskClassification
-from chunksim.derive.bis import BisResult
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.challenges import ChallengeResult
-from chunksim.derive.other_tasks import OtherTasks
-from chunksim.derive.pipeline import Derived
-from chunksim.derive.sources import SourceIndex
+from engine.derive.active_tasks import TaskClassification
+from engine.derive.bis import BisResult
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.challenges import ChallengeResult
+from engine.derive.other_tasks import OtherTasks
+from engine.derive.pipeline import Derived
+from engine.derive.sources import SourceIndex
 
 
-def _derived(monsters: tuple[str, ...]) -> Derived:
+def _derived(monsters: tuple[str, ...] | dict[str, dict[str, bool]]) -> Derived:
+    """Each monster in the one chunk, or wherever the dict puts it."""
     return Derived(
         reachable_sections={},
         expanded_chunks={"100": True},
         source_index=SourceIndex(
             items={},
             objects={},
-            monsters={name: {"100": True} for name in monsters},
+            monsters=monsters if isinstance(monsters, dict) else {name: {"100": True} for name in monsters},
             npcs={},
             shops={},
             drop_rates={},
@@ -147,16 +148,14 @@ def test_the_best_spell_is_the_one_that_pays_most_not_the_highest_level() -> Non
     )
 
     assert best_spell(spells, 99) is not None
-    assert best_spell(spells, 99).name == "Ice Barrage"  # type: ignore[union-attr]
-    assert best_spell(spells, 94).name == "Ice Barrage"  # type: ignore[union-attr]
+    assert best_spell(spells, 99).name == "Ice Barrage"
+    assert best_spell(spells, 94).name == "Ice Barrage"
     assert best_spell(spells, 50) is None
 
 
-def _target_rate(monster: str, style: str = "Melee") -> Any:
-    """Enough of `dps_bridge.CombatRate` for `combat_curves` to read - it
-    only ever asks for `.monster`, so `styled`'s own typing (`Mapping[str,
-    Any]`, matching `combat_rates`) is exactly as loose here."""
-    return SimpleNamespace(monster=monster, style=style)
+def _target_rate(monster: str) -> Any:
+    """What `combat_curves` reads of a style's target: only ever `.monster`."""
+    return StyleRate(monster=monster)
 
 
 class TestCombatCurves:
@@ -210,7 +209,7 @@ class TestCombatCurves:
         """A climb through Fire Bolt, then Fire Wave is two different
         actions, not one method sampled twice - `method` carries the spell
         the way `combat_rates`'s own flat `source` already does."""
-        styled = {"Magic": _target_rate("Ice troll king", style="Magic")}
+        styled = {"Magic": _target_rate("Ice troll king")}
         spells = (
             AttackSpell(name="Fire Bolt", level=35, experience=22.5),
             AttackSpell(name="Fire Wave", level=75, experience=36.0),
@@ -333,14 +332,11 @@ def test_a_monster_you_can_only_meet_inside_a_raid_is_not_a_training_target() ->
     `Chambers of Xeric` and the derivation rightly calls them reachable - you
     really can get their drops by doing the raid. What you cannot do is kill
     Muttadile over and over to train Strength."""
-    derived = _derived(("Muttadile#Small", "Bloodveld"))
-    object.__setattr__(
-        derived.source_index,
-        "monsters",
+    derived = _derived(
         {
             "Muttadile#Small": {"Chambers of Xeric": True},
             "Bloodveld": {"Chambers of Xeric": True, "Catacombs of Kourend": True},
-        },
+        }
     )
 
     farmable = farmable_providers(derived, ChunkInfo({}))
@@ -503,7 +499,7 @@ def test_a_spell_needs_both_halves_to_be_stored() -> None:
         {"page_name": "Not json", "json": "{"},
     ]
 
-    costs = parse_spell_costs(rows)
+    costs = parse_spell_costs(rows, {})
 
     assert set(costs) == {"Ardougne Teleport"}
     assert costs["Ardougne Teleport"].experience == 61.0
@@ -517,7 +513,7 @@ def test_a_cast_task_joins_the_spell_page_by_its_own_words() -> None:
             "Cast ~|ardougne teleport|~ from a spell sack": {"Level": 51},
         }}}
     )
-    costs = {"Ardougne Teleport": SpellCost("Ardougne Teleport", 61.0, {"Law rune": 2})}
+    costs = {"Ardougne Teleport": SpellCost(61.0, {"Law rune": 2})}
 
     joined = spell_materials(info, costs)
 
@@ -538,7 +534,7 @@ def test_the_three_spellings_the_export_and_the_wiki_disagree_on(task: str, page
     misspelling** - three unrelated causes, which is why it is a table."""
     info = ChunkInfo({"challenges": {"Magic": {task: {"Level": 1}}}})
 
-    assert spell_materials(info, {page: SpellCost(page, 10.0, {"Law rune": 1})}) != {}
+    assert spell_materials(info, {page: SpellCost(10.0, {"Law rune": 1})}) != {}
 
 
 @pytest.mark.real_cache
@@ -550,8 +546,8 @@ def test_most_of_the_exports_cast_challenges_have_a_rune_cost(real_export: Chunk
     where the runes come out of a container rather than being supplied - so a
     miss is the right answer there, not a gap.
     """
-    from chunksim.costing.heuristics import load
-    from chunksim.store.cache import data_root, read_blob
+    from engine.costing.heuristics import load
+    from engine.store.cache import data_root, read_blob
 
     priced = load(read_blob("wiki_rates", data_root())["data"]).spell_costs
     casts = {n for n in real_export.challenges["Magic"] if n.startswith("Cast ")}
@@ -650,7 +646,7 @@ def test_no_pages_leaves_every_cost_untimed() -> None:
         }
     ]
 
-    assert parse_spell_costs(rows)["High Level Alchemy"].ticks is None
+    assert parse_spell_costs(rows, {})["High Level Alchemy"].ticks is None
 
 
 class TestACooldownIsACastSpeed:
@@ -661,7 +657,7 @@ class TestACooldownIsACastSpeed:
     def test_a_cooldown_answers_where_the_speed_is_blank(self) -> None:
         """Eleven of the seventeen spells with a blank `speed` state one: the
         Arceuus offerings, corruptions, wards and charges."""
-        from chunksim.remote.combat import parse_cadence, parse_cooldown
+        from engine.remote.combat import parse_cadence, parse_cooldown
 
         page = "|speed =\n|cooldown = 50 ticks\n"
 
@@ -669,7 +665,7 @@ class TestACooldownIsACastSpeed:
         assert parse_cadence(page) == 50.0
 
     def test_a_speed_wins_where_there_is_no_cooldown(self) -> None:
-        from chunksim.remote.combat import parse_cadence
+        from engine.remote.combat import parse_cadence
 
         assert parse_cadence("|speed = 5 ticks\n") == 5.0
 
@@ -678,7 +674,7 @@ class TestACooldownIsACastSpeed:
         ticks` with `cooldown = 10`, and the nine resurrections `speed = 4`
         with `cooldown = 16` - so the speed alone priced an instant cast as
         free and the resurrections four times too fast."""
-        from chunksim.remote.combat import parse_cadence
+        from engine.remote.combat import parse_cadence
 
         assert parse_cadence("|speed = 0 ticks\n|cooldown = 10 ticks\n") == 10.0
         assert parse_cadence("|speed = 4 ticks\n|cooldown = 16 ticks\n") == 16.0
@@ -687,6 +683,6 @@ class TestACooldownIsACastSpeed:
         """The four reanimations, `Monster Examine` and `Resurrect Crops`
         state a blank `speed` and no cooldown at all - and a duration priced
         at zero is the fastest method in the game."""
-        from chunksim.remote.combat import parse_cadence
+        from engine.remote.combat import parse_cadence
 
         assert parse_cadence("|speed =\n|quest = None\n") is None

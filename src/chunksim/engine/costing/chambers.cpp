@@ -83,8 +83,8 @@ double catches_per_hour() { return 3600.0 / (kCatchTicks * 0.6); }
 //
 // **One skill, not two** - see the module docstring on the sentence that
 // used to be read as a compound gate.
-std::pair<const char*, double> best(const Tables& tables, const Family& family, int level) {
-  std::pair<const char*, double> found{nullptr, 0.0};
+std::optional<std::pair<const char*, double>> best(const Tables& tables, const Family& family, int level) {
+  std::optional<std::pair<const char*, double>> found;
   if (const auto* entries = tables.skill_info.find(intern(family.skill)))
     for (const auto& [name, page] : family.members)
       if (const auto* entry = entries->find(intern(page));
@@ -100,8 +100,9 @@ Methods methods(const Tables& tables, const Nested& valid) {
   Offers out;
   for (const Family& family : kFamilies)
     for (const int level : levels_from(1)) {
-      const auto [name, paid] = best(tables, family, level);
-      if (name == nullptr) continue;
+      const auto found = best(tables, family, level);
+      if (!found) continue;
+      const auto [name, paid] = *found;
       const std::string task = std::string("Catch a ~|") + name + "|~";
       if (offered(valid, family.skill, task))
         out.add(family.skill, name, paid * catches_per_hour(), level, confirmed(), task);

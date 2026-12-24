@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import dps_bridge, royal_titans
-from chunksim.costing.dps_bridge import load_monster_index
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import dps_bridge, royal_titans
+from engine.costing.dps_bridge import load_monster_index
+from engine.model.chunkinfo import ChunkInfo
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -45,7 +45,7 @@ class TestTheScripts:
 class TestWiredIntoDpsBridge:
     def test_both_are_registered(self) -> None:
         for name, script in royal_titans.SCRIPTS.items():
-            assert dps_bridge.SCRIPTS[name] is script
+            assert dps_bridge.SCRIPTS[name] == script
 
     def test_eldric_and_branda_price_identically(self) -> None:
         """Same stat blocks, same `hp_share=2.0` - a loadout must price
@@ -58,10 +58,9 @@ class TestWiredIntoDpsBridge:
             _chunk_info(), picks, {"Attack": 90, "Strength": 90, "Hitpoints": 90}
         )
         index = load_monster_index()
-        versions = dps_bridge.version_index(index)
         results = {}
         for name in (royal_titans.ELDRIC, royal_titans.BRANDA):
-            candidates = dps_bridge.candidate_targets(index, name, versions)
+            candidates = dps_bridge.candidate_targets(index, name)
             kill = dps_bridge.best_kill(loadouts, name, candidates, index=index, boss=True)
             assert kill is not None
             assert kill.match == "scripted"

@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import cox
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import cox
+from engine.model.chunkinfo import ChunkInfo
 
 
 def _valid() -> dict[str, dict[str, object]]:
@@ -48,7 +48,7 @@ class TestTheHerbPatchesArePublishedEndToEnd:
     def test_it_is_a_ceiling_in_two_stated_ways(self) -> None:
         """The four clicks a cycle costs are not added, and the seeds are not
         charged - both said in the module docstring rather than hidden."""
-        source = pathlib.Path(cox.__file__).read_text(encoding="utf-8")
+        source = cox.__doc__ or ""
 
         assert "ceiling rather than a rate" in source
         assert "seeds are not\ncharged" in source
@@ -111,17 +111,17 @@ class TestTheBrazierIsRefusedRatherThanGuessed:
 
 class TestItIsWiredIn:
     def test_inputs_calls_both_halves(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "cox.methods(" in source
-        assert "cox.refused(" in source
+        assert "cox::methods(" in source
+        assert "cox::refused(" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(cox.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(cox.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`cox.py`" in listing
+        assert "`cox`" in listing
 
     @pytest.mark.real_export
     def test_every_named_task_exists_and_upstream_tags_it_cox(

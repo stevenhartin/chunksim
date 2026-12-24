@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import barrows, encounter
-from chunksim.costing.dps_bridge import load_monster_index
+from engine.costing import barrows, encounter
+from engine.costing.dps_bridge import load_monster_index
 
 
 def _seconds(target: str) -> float | None:
@@ -129,7 +129,7 @@ class TestTheItemWalk:
         assert barrows.activity_for("Twisted bow") is None
 
     def test_nothing_collides_with_the_raids_or_tzhaar(self) -> None:
-        from chunksim.costing import raids, tzhaar
+        from engine.costing import raids, tzhaar
 
         priced = set(barrows.item_seconds())
         assert not priced & set(raids.item_seconds())
@@ -143,13 +143,13 @@ class TestAnswer:
         assert got.runs == pytest.approx(barrows._full_log_runs())
 
     def test_a_named_unique_uses_its_own_chance(self) -> None:
-        from chunksim.costing.encounter import Objective
+        from engine.costing.encounter import Objective
 
         got = barrows.answer(_seconds, Objective.for_unique("Karil's coif"))
         assert got is not None
         assert got.runs == pytest.approx(encounter.expected_runs(barrows.UNIQUE_CHANCE))
 
     def test_experience_is_refused_not_guessed(self) -> None:
-        from chunksim.costing.encounter import Objective
+        from engine.costing.encounter import Objective
 
         assert barrows.answer(_seconds, Objective(kind="experience")) is None

@@ -7,8 +7,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import encounter, xeric
-from chunksim.costing.dps_bridge import load_monster_index
+from engine.costing import encounter, xeric
+from engine.costing.dps_bridge import load_monster_index
 
 
 def _factory(seconds: float = 60.0) -> xeric.KillSecondsFor:
@@ -210,18 +210,17 @@ class TestAgainstTheLibrary:
         """"All enemies' stats and health (barring the Great Olm, who only has
         increased stats) are increased" - measured at 1.5x on everything but
         Olm, who is untouched."""
-        from osrs_dps import RaidInputs, scale
+        from engine.costing import dps_bridge
 
-        from chunksim.costing import dps_bridge
+        index = load_monster_index()  # skips where there is no library to import
+        from engine.osrs_dps import RaidInputs, scale
 
-        index = load_monster_index()
-        versions = dps_bridge.version_index(index)
         for target in ("Tekton#Normal", "Vasa Nistirio#Normal"):
-            pair = dps_bridge.candidate_targets(index, target, versions)[0][1]
+            pair = dps_bridge.candidate_targets(index, target)[0][1]
             plain = scale(pair, RaidInputs(party_size=1))
             hard = scale(pair, RaidInputs(party_size=1, challenge_mode=True))
             assert hard.hitpoints == pytest.approx(plain.hitpoints * 1.5)
-        head = dps_bridge.candidate_targets(index, xeric.OLM[-1], versions)[0][1]
+        head = dps_bridge.candidate_targets(index, xeric.OLM[-1])[0][1]
         assert scale(head, RaidInputs(party_size=1, challenge_mode=True)).hitpoints == (
             scale(head, RaidInputs(party_size=1)).hitpoints
         )
@@ -231,7 +230,7 @@ class TestItIsListed:
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
         listing = (
             pathlib.Path(xeric.__file__)
-            .with_name("__init__.py")
+            .with_name("README.md")
             .read_text(encoding="utf-8")
         )
-        assert "`xeric.py`" in listing
+        assert "`xeric`" in listing

@@ -65,6 +65,14 @@ void capes(OMap<double>& into, const char* raid, double run) {
 
 }  // namespace
 
+// Seconds one raid takes, from each raid's own published rate. **Published
+// rather than modelled**, and the reason is ordering: the item walk runs before
+// any fight here has been priced, so it has no map-specific duration to divide
+// by. A map's own figure arrives through `overrides` once there is one.
+//
+// Challenge Mode publishes no rate, so the solo time limit its kit and dust are
+// gated on stands in: a bound rather than a pace, which makes every Challenge
+// Mode answer here conservative.
 const OMap<double>& published_seconds() {
   static const Lut<double> held{{kChambers, xeric::kPublishedSeconds},
                                 {kChallengeMode, xeric::kCmSoloTimeLimitSeconds},
@@ -72,6 +80,8 @@ const OMap<double>& published_seconds() {
                                 {kTombs, 3600.0 / tombs::kGuideRaidsPerHour}};
   return held;
 }
+
+namespace {
 
 // `item_seconds()`'s contributions, kept apart by which raid earns them.
 //
@@ -95,7 +105,7 @@ const OMap<double>& published_seconds() {
 // as a correction while actually mixing a Challenge Mode pace into a
 // Normal Mode drop chance, or vice versa. See `_raid_run_seconds`'s own
 // docstring for the real case that found it.
-std::vector<std::pair<const char*, OMap<double>>> by_raid(const OMap<double>& overrides) {
+std::vector<std::pair<const char*, OMap<double>>> by_raid(const OMap<double>& overrides = {}) {
   const auto run_of = [&](const char* raid) {
     const double* said = overrides.find(intern(raid));
     return said != nullptr ? *said : *published_seconds().find(intern(raid));
@@ -109,7 +119,7 @@ std::vector<std::pair<const char*, OMap<double>>> by_raid(const OMap<double>& ov
   OMap<double>& chambers = found[0].second;
   found[0].first = kChambers;
   const double cox = run_of(kChambers), challenge = run_of(kChallengeMode);
-  const OMap<double> chances = xeric::item_chances(xeric::Mode::Normal, true);
+  const OMap<double> chances = xeric::item_chances(xeric::kNormal);
   over(chambers, cox, chances);
   over(chambers, challenge, xeric::challenge_only());
   std::vector<double> each;
@@ -120,7 +130,7 @@ std::vector<std::pair<const char*, OMap<double>>> by_raid(const OMap<double>& ov
   OMap<double>& theatre_items = found[1].second;
   found[1].first = kTheatre;
   const double tob = run_of(kTheatre);
-  over(theatre_items, tob, theatre::item_chances());
+  over(theatre_items, tob, theatre::item_chances(theatre::kNormal));
   theatre_items[intern("Lil' Zik")] = tob / kLilZikChance;
   capes(theatre_items, kTheatre, tob);
 
@@ -135,6 +145,75 @@ std::vector<std::pair<const char*, OMap<double>>> by_raid(const OMap<double>& ov
   capes(tombs_items, kTombs, toa);
   for (const auto& [item, seconds] : tombs::item_seconds()) tombs_items[item] = seconds;
   return found;
+}
+
+}  // namespace
+
+// `{item: seconds}` for every raid reward, to merge into the item walk.
+//
+// The export models each raid as a monster carrying a drop table, so without
+// this the walk priced a raid at 150 completions an hour. Three shapes go in:
+// **uniques**, one raid over the chance it gives that item; **capes**, the
+// completions the tier wants times one raid, there being no rate at all; and
+// the common items `costing/tombs.cpp` answers for from its guide.
+OMap<double> item_seconds(const OMap<double>& overrides) {
+  OMap<double> found;
+  for (const auto& [_, items] : by_raid(overrides))
+    for (const auto& [item, seconds] : items) found[item] = seconds;
+  return found;
+}
+
+// Which raid earns `item`, or `None`, so a reward names the raid behind it.
+// **Whatever its capitals**: the walk asks in the export's spelling (`Scythe of
+// vitur`) and the tables here are in the wiki's.
+Sym activity_for(Sym item) {
+  static const OMap<Sym> held = [] {
+    OMap<Sym> found;
+    for (const auto& [raid, items] : by_raid())
+      for (const auto& [name, _] : items)
+        if (const Sym lowered = intern(py::lower(str(name))); !found.contains(lowered)) found[lowered] = intern(raid);
+    return found;
+  }();
+  const Sym* raid = held.find(intern(py::lower(str(item))));
+  return raid != nullptr ? *raid : kNoSym;
+}
+
+// **Summed, because all three logs must close.** See the module docstring.
+double Comparison::hours() const {
+  std::vector<double> all;
+  for (const RaidAnswer& answer : answers) all.push_back(answer.hours());
+  return py::sum(all);
+}
+
+// Each raid at its own best setting for `objective`; one that cannot be priced
+// or never finishes is left out.
+//
+// The three callables differ because the raids do: the Theatre's modes are
+// separate monsters, the Chambers' mode is a scaling flag, and the Tombs'
+// setting is a dial.
+Comparison compare(const KillSecondsFor& chambers, const KillSeconds& theatre_seconds, const tombs::StatsAt& tombs_stats,
+                   const Objective& objective) {
+  Comparison out;
+  const auto lay = [&](const char* raid, const std::optional<encounter::Answer>& got) {
+    if (got) out.answers.push_back({raid, got->setting, got->run.seconds(), got->runs, got->bound_by});
+  };
+  lay(kChambers, xeric::best(chambers, objective));
+  lay(kTheatre, theatre::best(theatre_seconds, objective));
+  lay(kTombs, tombs::best(tombs_stats, objective));
+  return out;
+}
+
+// The leg that decides how long the three together take.
+std::optional<RaidAnswer> slowest(const Comparison& comparison) {
+  const auto at = std::ranges::max_element(comparison.answers, {}, &RaidAnswer::hours);
+  return at != comparison.answers.end() ? std::optional(*at) : std::nullopt;
+}
+
+// The single fastest raid. **Only meaningful for a named unique**: a green log
+// needs all three, so their minimum would answer a question nobody asked.
+std::optional<RaidAnswer> best_for(const Comparison& comparison) {
+  const auto at = std::ranges::min_element(comparison.answers, {}, &RaidAnswer::hours);
+  return at != comparison.answers.end() ? std::optional(*at) : std::nullopt;
 }
 
 }  // namespace chunksim::costing::raids

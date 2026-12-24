@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing.fightscripts import FightScript, Phase
+from engine.costing.fightscripts import FightScript, Phase
 
 
 class TestPhase:
@@ -72,7 +72,7 @@ class TestFightScript:
     def test_frozen(self) -> None:
         phase = Phase(name="a", target="A", hp_share=1.0)
         with pytest.raises(AttributeError):
-            phase.hp_share = 0.5  # type: ignore[misc]
+            phase.hp_share = 0.5
         script = FightScript(name="X", phases=(phase,))
         with pytest.raises(AttributeError):
-            script.name = "Y"  # type: ignore[misc]
+            script.name = "Y"

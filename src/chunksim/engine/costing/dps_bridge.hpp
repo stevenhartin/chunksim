@@ -156,6 +156,8 @@ struct Coverage {
   int monsters = 0, offered = 0, slayer_tasks = 0;
   std::vector<std::string> styles;  // sorted
   int pinned = 0;
+  // Whether the calculator contributed anything at all.
+  bool priced_anything() const { return monsters != 0 || slayer_tasks != 0; }
 };
 
 // The calculator's monsters, with the export's `Name#version` keys grouped.
@@ -164,9 +166,15 @@ struct Index;
 std::shared_ptr<const Index> load_index();
 
 // One priced target, for a style.
+//
+// **Damage an hour, never kills**: experience is paid per point of damage, so the
+// quickest kill on a map is routinely its worst training.
 struct CombatRate {
   Sym monster = kNoSym;
-  double damage_per_hour = 0;
+  double damage_per_hour = 0;  // `kills_per_hour * hitpoints * xp_multiplier`
+  double kills_per_hour = 0;   // after the spawn's own cap
+  double hitpoints = 0, xp_multiplier = 1.0;
+  Sym match = kNoSym;          // as `KillEstimate::match`
 };
 
 // What one state's fights came to, for the next to start from. **A fight

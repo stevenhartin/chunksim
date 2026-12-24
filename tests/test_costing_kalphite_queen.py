@@ -7,10 +7,11 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import dps_bridge, kalphite_queen, oracle
-from chunksim.costing.dps_bridge import load_monster_index
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.wiki import mmg_rates
+from engine.costing import dps_bridge, kalphite_queen
+from engine import published_rates as oracle
+from engine.costing.dps_bridge import load_monster_index
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.wiki import mmg_rates
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -71,14 +72,13 @@ _LEVELS = {"Attack": 90, "Strength": 90, "Ranged": 90, "Magic": 80, "Hitpoints":
 
 class TestWiredIntoDpsBridge:
     def test_registered(self) -> None:
-        assert dps_bridge.SCRIPTS[kalphite_queen.KALPHITE_QUEEN] is kalphite_queen.SCRIPT
+        assert dps_bridge.SCRIPTS[kalphite_queen.KALPHITE_QUEEN] == kalphite_queen.SCRIPT
 
     def test_a_scripted_kill_carries_both_forms_health(self) -> None:
         picks = {"Crush-2h": "Abyssal bludgeon", "Ranged-weapon": "Twisted bow"}
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         idx = load_monster_index()
-        versions = dps_bridge.version_index(idx)
-        candidates = dps_bridge.candidate_targets(idx, kalphite_queen.KALPHITE_QUEEN, versions)
+        candidates = dps_bridge.candidate_targets(idx, kalphite_queen.KALPHITE_QUEEN)
         kill = dps_bridge.best_kill(
             loadouts, kalphite_queen.KALPHITE_QUEEN, candidates, index=idx, boss=True
         )

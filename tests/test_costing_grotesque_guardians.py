@@ -8,9 +8,10 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import dps_bridge, grotesque_guardians as gg, oracle
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.wiki import mmg_rates
+from engine.costing import dps_bridge, grotesque_guardians as gg
+from engine import published_rates as oracle
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.wiki import mmg_rates
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -104,7 +105,7 @@ class TestWiredIntoDpsBridge:
     damage in-game."""
 
     def test_the_guardians_are_registered(self) -> None:
-        assert dps_bridge.SCRIPTS["Grotesque Guardians"] is gg.SCRIPT
+        assert dps_bridge.SCRIPTS["Grotesque Guardians"] == gg.SCRIPT
 
     def _kill(self) -> "dps_bridge.KillEstimate | None":
         picks = {
@@ -115,8 +116,7 @@ class TestWiredIntoDpsBridge:
         }
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
-        candidates = dps_bridge.candidate_targets(index, "Grotesque Guardians", versions)
+        candidates = dps_bridge.candidate_targets(index, "Grotesque Guardians")
         return dps_bridge.best_kill(
             loadouts, "Grotesque Guardians", candidates, index=index, boss=True
         )
@@ -129,8 +129,7 @@ class TestWiredIntoDpsBridge:
         picks = {"Ranged-2h": "Twisted bow", "Ranged-feet": "Rune boots"}
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
-        candidates = dps_bridge.candidate_targets(index, "Grotesque Guardians", versions)
+        candidates = dps_bridge.candidate_targets(index, "Grotesque Guardians")
         kill = dps_bridge.best_kill(
             loadouts, "Grotesque Guardians", candidates, index=index, boss=True
         )
@@ -239,8 +238,7 @@ class TestAgainstTheGuide:
         loadouts = dps_bridge.build_loadouts(real_export, picks, levels)
         assert "Melee" in loadouts and "Ranged" in loadouts
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
-        candidates = dps_bridge.candidate_targets(index, "Grotesque Guardians", versions)
+        candidates = dps_bridge.candidate_targets(index, "Grotesque Guardians")
         kill = dps_bridge.best_kill(
             loadouts, "Grotesque Guardians", candidates, index=index, boss=True
         )

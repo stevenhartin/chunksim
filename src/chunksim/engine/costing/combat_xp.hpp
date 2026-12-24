@@ -120,7 +120,15 @@ std::vector<Sym> farmable_providers(const Derived& derived, const ChunkInfo& inf
 // with no counted spawn is absent rather than capped at zero - `skillItems`
 // activities and superiors are reachable providers with no square of their
 // own, and capping those at nothing would delete them.
-OMap<double> spawn_caps(const ChunkInfo& info, const Derived& derived);
+// Seconds before a killed monster comes back. **An assumption, and the only
+// one here** - the export has no respawn timer and neither does
+// `infobox_monster`, so this is the ordinary NPC figure rather than a
+// measurement. It exists to stop a kill rate assuming an endless queue: a
+// chunk holding two of something cannot be farmed at 900 an hour whatever
+// the gear says. Where a map holds plenty of spawns the cap does not bind
+// and the number is unchanged.
+inline constexpr double kRespawnSeconds = 30.0;
+OMap<double> spawn_caps(const ChunkInfo& info, const Derived& derived, double respawn = kRespawnSeconds);
 
 struct CombatRates {
   OMap<Rate> rates;

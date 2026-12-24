@@ -52,6 +52,9 @@ struct Argument;
 namespace reflected {
 
 namespace nb = nanobind;
+// A type of somebody else's that Python knows as something plainer. A
+// specialisation gives `to_py` and `from_py`.
+template <class T> struct Foreign : std::false_type {};
 using std::meta::info;
 using namespace chunksim;
 
@@ -166,6 +169,7 @@ template <class T> consteval bool crosses() {
   if constexpr (std::is_reference_v<T>) return crosses<std::remove_cvref_t<T>>();
   // The parser is only ever built where it is: it owns what it hands out.
   else if constexpr (std::is_same_v<U, cli::argparse::Parser> || std::is_same_v<U, cli::argparse::Argument>) return false;
+  else if constexpr (Foreign<U>::value) return true;
   else if constexpr (std::is_same_v<U, Value> || std::is_same_v<U, Dict> || std::is_same_v<U, List>) return true;
   else if constexpr (std::is_arithmetic_v<U> || std::is_enum_v<U>) return true;
   else if constexpr (std::is_same_v<U, std::string> || std::is_same_v<U, std::string_view>) return true;
@@ -196,7 +200,8 @@ template <class T> consteval bool is_wrapper() {
 
 template <class T> nb::object to_py(const T& value) {
   using U = std::remove_cv_t<T>;
-  if constexpr (std::is_same_v<U, Value>) return binding::from_value(value);
+  if constexpr (Foreign<U>::value) return Foreign<U>::to_py(value);
+  else if constexpr (std::is_same_v<U, Value>) return binding::from_value(value);
   else if constexpr (std::is_same_v<U, Dict>) return binding::from_value(Value::of(&value));
   else if constexpr (std::is_same_v<U, List>) return binding::from_value(Value::of(&value));
   else if constexpr (std::is_same_v<U, cache::Document>) return binding::from_value(Value::of(value.data));
@@ -283,8 +288,9 @@ template <class T> std::shared_ptr<T> from_py(nb::handle object) {
   using U = T;
   PyObject* o = object.ptr();
   const auto refuse = [&] { throw Mismatch(std::string("cannot read ") + std::define_static_string(display_string_of(^^U)) + " from " + nb::cast<std::string>(nb::str(object.type()))); };
+  if constexpr (Foreign<U>::value) return std::make_shared<U>(Foreign<U>::from_py(object));
   // What an answer is built in: one for the whole process, and no test's business.
-  if constexpr (std::is_same_v<U, Arena>) return std::shared_ptr<U>(std::shared_ptr<void>(), &arena());
+  else if constexpr (std::is_same_v<U, Arena>) return std::shared_ptr<U>(std::shared_ptr<void>(), &arena());
   else if constexpr (std::is_same_v<U, Value>) return std::make_shared<U>(binding::to_value(object, arena()));
   else if constexpr (std::is_same_v<U, Dict>) {
     if (object.is_none()) return std::make_shared<U>();
@@ -653,6 +659,7 @@ struct Module {
   nb::module_ python;
   std::map<std::string, std::shared_ptr<Overloads>> functions;
   nb::dict skipped;
+  std::set<std::string> own;  // named in the module's own namespace, which beats a neighbour's in the same file
 };
 
 consteval bool from_file(info m, std::string_view stem) {
@@ -672,6 +679,9 @@ template <info NS, info Stem, bool Whole> void walk(Module& into) {
       else if constexpr (!is_namespace_alias(m)) walk<m, Stem, identifier_of(m) == leaf>(into);
     } else if constexpr (has_identifier(m) && (Whole || from_file(m, stem))) {
       constexpr const char* name = std::define_static_string(identifier_of(m));
+      if constexpr (Whole) {
+        if (into.own.insert(name).second) into.functions.erase(name);
+      } else if (into.own.contains(name)) continue;
       if constexpr (is_function(m)) {
         if constexpr (callable<m>()) {
           auto& entry = into.functions[name];
@@ -688,7 +698,7 @@ template <info NS, info Stem, bool Whole> void walk(Module& into) {
         using T = typename [:m:];
         if constexpr (is_record<T>) {
           if constexpr (crosses_all<T>()) into.python.attr(name) = record_class<T>();
-        } else if constexpr (std::is_class_v<T> && std::is_copy_constructible_v<T>) into.python.attr(name) = wrapped_class<T>();
+        } else if constexpr (std::is_class_v<T> && (std::is_copy_constructible_v<T> || is_ours<T>())) into.python.attr(name) = wrapped_class<T>();
       }
     }
   }
@@ -705,6 +715,9 @@ struct Register {
 };
 
 }  // namespace reflected
+#ifdef CHUNKSIM_DPS
+#include "calculator.hpp"
+#endif
 
 #define ENGINE_MODULE(path, tag)                                                    \
   namespace {                                                                       \

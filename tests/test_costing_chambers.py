@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import chambers
-from chunksim.costing.gathering import Tables
+from engine.costing import chambers
+from engine.costing.gathering import Tables
 
 BATS = chambers.FAMILIES[0]
 FISH = chambers.FAMILIES[1]

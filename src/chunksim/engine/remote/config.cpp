@@ -469,13 +469,12 @@ Value slayer_of(const ChunkInfo& info, const Findings& found, Arena& arena) {
 }
 
 // Each cast challenge joined to its spell's page, by name or by the one word the two spell differently.
-Value spell_costs_of(const ChunkInfo& info, const OMap<combat_pages::SpellCost>& costs, Arena& arena) {
+OMap<costing::MaterialCost> spell_materials(const ChunkInfo& info, const OMap<combat_pages::SpellCost>& costs) {
   static const std::map<std::string, std::string> aliases = {{"ape atoll teleport", "ape atoll teleport (standard)"}, {"fenkenstain's castle teleport", "fenkenstrain's castle teleport"}, {"teleport block", "tele block"}};
   std::unordered_map<std::string, const combat_pages::SpellCost*> by_page;
   for (const auto& [name, cost] : costs) by_page[py::lower(str(name))] = &cost;
-  const Dict& magic = mapping(mapping(info.data(), "challenges"), "Magic");
-  Obj out(arena);
-  for (const Sym name : sorted_keys(magic)) {
+  OMap<costing::MaterialCost> out;
+  for (const auto& [name, _] : mapping(mapping(info.data(), "challenges"), "Magic")) {
     std::string words(py::strip(strip_task_markup(str(name))));
     std::string spell;
     if (str(name).starts_with("Cast ")) spell = py::lower(py::strip(words.starts_with("Cast ") ? words.substr(5) : words));
@@ -484,11 +483,22 @@ Value spell_costs_of(const ChunkInfo& info, const OMap<combat_pages::SpellCost>&
     if (cost == by_page.end())
       if (const auto alias = aliases.find(spell); alias != aliases.end()) cost = by_page.find(alias->second);
     if (cost == by_page.end()) continue;
-    const combat_pages::SpellCost& held = *cost->second;
+    costing::MaterialCost& made = out[name];
+    made = {cost->second->experience, {}, intern(cost->second->kind), cost->second->ticks};
+    for (const auto& [item, count] : cost->second->items) made.items[item] = count;
+  }
+  return out;
+}
+
+Value spell_costs_of(const ChunkInfo& info, const OMap<combat_pages::SpellCost>& costs, Arena& arena) {
+  const OMap<costing::MaterialCost> joined = spell_materials(info, costs);
+  Obj out(arena);
+  for (const Sym name : sorted_keys(joined)) {
+    const costing::MaterialCost& held = *joined.find(name);
     Obj items(arena), entry(arena);
     for (const Sym item : sorted_keys(held.items)) items(item, Value::real(*held.items.find(item)));
     entry("experience", Value::real(held.experience))("items", items);
-    if (!held.kind.empty()) entry("kind", text_value(held.kind));
+    if (!str(held.kind).empty()) entry("kind", text_value(str(held.kind)));
     if (held.ticks) entry("ticks", Value::real(*held.ticks));
     out(name, entry);
   }
