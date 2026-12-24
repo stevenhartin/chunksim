@@ -28,7 +28,6 @@ SOURCES = Path(__file__).resolve().parents[2] / "src" / "chunksim" / "engine"
 _FILLERS: dict[str, Any] = _reflected.FILLERS
 # What a file of its own held before two or three of them shared one.
 _SHARED = {
-    "remote.bounty": "remote.courier",
     "remote.farming": "remote.skillcalc",
     "remote.hiscores": "remote.courier",
     "runs.grind": "runs.batch",
@@ -71,7 +70,7 @@ class _Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             views.ADAPT[inner](module)
 
 
-from engine import adapt, views  # noqa: E402,F401
+from engine import adapt, offline, views  # noqa: E402,F401
 from engine.spelling import SPELT  # noqa: E402
 
 sys.meta_path.append(_Finder())

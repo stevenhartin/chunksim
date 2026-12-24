@@ -107,6 +107,16 @@ SAME = {
     "strength_level": ("strength",),
     "bucket_rows": ("rows",),
     "costs": ("spell_costs",),
+    "linked_experience": ("linked",),
+    "experience": ("set",),
+    "base_payload": ("base",),
+    "start_time_ms": ("start_ms",),
+    "base_held": ("base",),
+    "batch_dir": ("batch",),
+    "template": ("name",),
+    "clue_complete_amount": ("amount",),
+    "rare_drop_amount": ("amount",),
+    "secondary_primary_amount": ("amount",),
 }
 # The engine takes a struct where the tests pass keywords: which one, and as what.
 GATHERED = {
@@ -115,6 +125,8 @@ GATHERED = {
     "derive.bis.compute_bis": ("in", "derive.bis.BisInputs"),
     "derive.active_tasks.classify_tasks": ("in", "derive.active_tasks.ClassifyInputs"),
     "derive.sections.unlocked_sections": ("options", "derive.sections.SectionOptions"),
+    "store.cache.write_player": ("player", "store.cache.Player"),
+    "store.cache.write_sim_run": ("run", "store.cache.SimRun"),
 }
 
 

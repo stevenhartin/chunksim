@@ -63,6 +63,9 @@ bool named(Sym sym);
 // The Python half: `Seq`, a tuple equal to a list, and the dataclass maker.
 nb::object helper(const char* name);
 nb::object seq(nb::list items);
+// A `std::string` holds text or a file's bytes: what is not UTF-8 is `bytes`.
+nb::object text(std::string_view value);
+const std::string& blob(nb::handle bytes);
 
 template <class T, template <class...> class C> constexpr bool is_a = false;
 template <template <class...> class C, class... A> constexpr bool is_a<C<A...>, C> = true;
@@ -202,7 +205,7 @@ template <class T> nb::object to_py(const T& value) {
   }
   else if constexpr (std::is_floating_point_v<U>) return nb::float_(value);
   else if constexpr (std::is_integral_v<U>) return nb::int_(value);
-  else if constexpr (std::is_same_v<U, std::string> || std::is_same_v<U, std::string_view>) return binding::text_of(intern(value));
+  else if constexpr (std::is_same_v<U, std::string> || std::is_same_v<U, std::string_view>) return text(value);
   else if constexpr (std::is_same_v<U, std::filesystem::path>) return nb::module_::import_("pathlib").attr("Path")(value.string().c_str());
   else if constexpr (std::is_same_v<U, const char*>) return value == nullptr ? nb::object(nb::none()) : nb::object(nb::str(value));
   else if constexpr (std::is_pointer_v<U>) {
@@ -273,6 +276,7 @@ template <class T> std::shared_ptr<T> from_py(nb::handle object) {
   PyObject* o = object.ptr();
   const auto refuse = [&] { throw Mismatch(std::string("cannot read ") + std::define_static_string(display_string_of(^^U)) + " from " + nb::cast<std::string>(nb::str(object.type()))); };
   if constexpr (std::is_same_v<U, Value>) return std::make_shared<U>(binding::to_value(object, arena()));
+  else if constexpr (std::is_same_v<U, Arena>) return std::shared_ptr<U>(std::shared_ptr<void>(), &arena());  // no test has one to pass
   else if constexpr (std::is_same_v<U, Dict>) {
     if (object.is_none()) return std::make_shared<U>();
     if (!PyMapping_Check(o) || PyTuple_Check(o) || PyList_Check(o) || PyUnicode_Check(o)) refuse();
@@ -304,10 +308,12 @@ template <class T> std::shared_ptr<T> from_py(nb::handle object) {
     return std::make_shared<U>(static_cast<U>(PyLong_AsLongLong(o)));
   }
   else if constexpr (std::is_same_v<U, std::string>) {
+    if (PyBytes_Check(o)) return std::make_shared<U>(blob(object));
     if (!PyUnicode_Check(o)) refuse();
     return std::make_shared<U>(str(binding::sym_of(object)));
   }
   else if constexpr (std::is_same_v<U, std::string_view>) {
+    if (PyBytes_Check(o)) return std::make_shared<U>(blob(object));
     if (!PyUnicode_Check(o)) refuse();
     return std::make_shared<U>(str(binding::sym_of(object)));
   }
@@ -500,8 +506,10 @@ template <info F> nb::object call(nb::handle self, const nb::args& args, const n
   if (named != kwargs.size()) throw Mismatch("a keyword names no parameter");
   std::size_t count = ps.size();
   while (count > 0 && !given[count - 1].is_valid()) --count;
+  // Python's `| None = None` for a table is an empty one here, and has to be said.
+  count = std::max(count, required<F>());
   for (std::size_t i = 0; i < count; ++i)
-    if (!given[i].is_valid()) throw Mismatch("an argument is missing before one that was given");
+    if (!given[i].is_valid()) given[i] = nb::none();
   nb::object out;
   template for (constexpr std::size_t n : std::define_static_array(std::views::iota(required<F>(), ps.size() + 1)))
     if (!out.is_valid() && n == count) out = call_with<F>(self, given, std::make_index_sequence<n>());

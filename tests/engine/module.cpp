@@ -136,6 +136,15 @@ bool named(Sym sym) {
 }
 nb::object helper(const char* name) { return nb::object(helpers()[name]); }
 nb::object seq(nb::list items) { return helper("Seq")(items); }
+nb::object text(std::string_view value) {
+  PyObject* made = PyUnicode_DecodeUTF8(value.data(), static_cast<Py_ssize_t>(value.size()), "surrogatepass");
+  if (made != nullptr) return nb::steal(made);
+  PyErr_Clear();
+  return nb::bytes(value.data(), value.size());
+}
+const std::string& blob(nb::handle bytes) {
+  return str(intern(std::string_view(PyBytes_AS_STRING(bytes.ptr()), static_cast<std::size_t>(PyBytes_GET_SIZE(bytes.ptr())))));
+}
 void write_back(nb::handle original, nb::object now) { helper("write_back")(original, now); }
 
 nb::object held_class(const std::type_info&, const char* name, nb::object construct) { return helper("held")(name, construct); }
