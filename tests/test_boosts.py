@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from chunksim.derive import boosts
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.sources import SourceIndex
+from engine.derive import boosts
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.sources import SourceIndex
 
 _ON = {"Boosting": True}
 

@@ -61,7 +61,7 @@ from collections.abc import Mapping
 
 import pytest
 
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.model.chunkinfo import ChunkInfo
 
 #: One entry per real mismatch: `(category, challenge_name, field_label,
 #: broken_name)`. `category`/`challenge_name` name the challenge carrying

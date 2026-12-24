@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import forestry
-from chunksim.costing.gathering import Tables
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import forestry
+from engine.costing.gathering import Tables
+from engine.model.chunkinfo import ChunkInfo
 
 TABLES = Tables(
     forestry={

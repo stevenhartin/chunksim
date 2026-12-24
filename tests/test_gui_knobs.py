@@ -263,7 +263,7 @@ class TestATrainingKnobDoesNotQuoteAFallback:
     def test_the_model_really_does_price_that_knob(self) -> None:
         """Why 1,000 was so wrong: `costing/wintertodt.py` stamps this exact
         knob on a curve running to six figures."""
-        from chunksim.costing import wintertodt
+        from engine.costing import wintertodt
 
         methods = wintertodt.methods(
             {"Firemaking": {"Burn wood at ~|Wintertodt|~": 50}}

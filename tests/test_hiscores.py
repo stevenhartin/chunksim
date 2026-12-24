@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.remote import hiscores
+from engine.remote import hiscores
 
 _PAYLOAD = {
     "name": "canifischunk",
@@ -59,7 +59,7 @@ class TestTheJoinNeedsNoAliases:
         all 24; the export's only extra is `Combat`, a derived pseudo-skill
         rather than a trainable one. A rename upstream fails this rather than
         silently dropping a skill."""
-        from chunksim.store import cache
+        from engine.store import cache
 
         info = cache.read_chunkinfo()
         named = set(info["challenges"])
@@ -78,12 +78,12 @@ _REAL_SKILLS = (
 
 class TestTheEndpoint:
     def test_the_url_quotes_the_name(self) -> None:
-        from chunksim.remote import api
+        from engine.remote import api
 
         assert "player=a%20b" in api.hiscores_url(" a b ")
 
     def test_an_empty_name_is_refused_before_the_socket(self) -> None:
-        from chunksim.remote import api
+        from engine.remote import api
 
         with pytest.raises(api.FetchError):
             api.fetch_hiscores("   ")

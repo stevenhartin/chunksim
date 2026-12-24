@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import keyed_chests
+from engine.costing import keyed_chests
 
 
 class TestKeySeconds:

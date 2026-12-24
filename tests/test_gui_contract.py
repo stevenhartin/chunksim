@@ -2198,7 +2198,7 @@ def test_the_status_vocabulary_is_the_pure_layers() -> None:
     """`costing/coverage.status_of` sorts a `match` into a status and the page
     renders one; a `match` the page has never heard of must read as unpriced
     rather than as blank."""
-    from chunksim.costing import coverage
+    from engine.costing import coverage
 
     _, js, _ = _resources()
     table = js[js.index("const METHOD_STATUS = {"):]

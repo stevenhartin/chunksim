@@ -11,7 +11,7 @@ from typing import Any, cast
 import pytest
 
 from chunksim.gui import cache, panels
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.model.chunkinfo import ChunkInfo
 from chunksim.gui.derivation import Derivations, DerivedState
 
 
@@ -536,12 +536,12 @@ def _replay_and_compare(
     """
     from dataclasses import replace
 
-    from chunksim.derive import boosts
-    from chunksim.derive.active_tasks import _level_proven_elsewhere
-    from chunksim.derive.pipeline import derive, load_map_state
-    from chunksim.derive.unlock import delta_from
+    from engine.derive import boosts
+    from engine.derive.active_tasks import _level_proven_elsewhere
+    from engine.derive.pipeline import derive, load_map_state
+    from engine.derive.unlock import delta_from
     from chunksim.gui.routes_view import _raise_ceiling
-    from chunksim.store.cache import data_root, read_base_payload, read_rolls
+    from engine.store.cache import data_root, read_base_payload, read_rolls
 
     run = "verf-sim/run-001"
     base = read_base_payload(run, data_root())

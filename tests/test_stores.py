@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.remote.stores import (
+from engine.remote.stores import (
     SAWMILL_PAGE,
     ShopPrice,
     parse_conversion_fees,

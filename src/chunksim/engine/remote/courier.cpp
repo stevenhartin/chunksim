@@ -231,13 +231,15 @@ Value Tables::as_dict(Arena& arena) const {
 // only thing that opens the socket.
 namespace hiscores {
 
+// The sum row, which is not a skill.
+inline constexpr const char* kOverall = "Overall";
+
 // `{skill: experience}` from `index_lite.json`, minus `Overall`.
 //
 // Tolerant in the way `model/` is tolerant: a row missing a name or an
 // experience is skipped rather than raising, because the shape of a live
 // endpoint is not this project's to guarantee.
 //
-// The sum row, which is not a skill.
 OMap<std::int64_t> parse(const Dict& payload) {
   OMap<std::int64_t> out;
   const Value* rows = get(payload, "skills");
@@ -245,7 +247,7 @@ OMap<std::int64_t> parse(const Dict& payload) {
   for (const Value& row : *rows->list) {
     if (row.as_dict() == nullptr) continue;
     const Value *name = get(*row.dict, "name"), *experience = get(*row.dict, "xp");
-    if (name == nullptr || !name->is_str() || str(name->s) == "Overall" || experience == nullptr || !experience->is_strict_num()) continue;
+    if (name == nullptr || !name->is_str() || str(name->s) == kOverall || experience == nullptr || !experience->is_strict_num()) continue;
     // An unranked skill is `-1`, which is no experience rather than less than none.
     out[name->s] = std::max<std::int64_t>(0, static_cast<std::int64_t>(experience->num()));
   }

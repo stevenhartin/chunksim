@@ -61,9 +61,21 @@ markers = [
 [tool.mypy]
 python_version = "3.14"
 strict = true
+warn_return_any = false
 files = ["src", "tests"]
 # Lets the system mypy resolve intra-package imports without an install.
 mypy_path = "src"
 # pytest is a dev extra in .venv, not a system package, so point the system
 # mypy at the venv's interpreter to find its stubs.
 python_executable = ".venv/bin/python"
+
+# The engine as the tests see it is made at import, so there is nothing to read.
+[[tool.mypy.overrides]]
+module = ["engine.*"]
+follow_imports = "skip"
+ignore_missing_imports = true
+
+# What comes back from it is therefore untyped, which only the tests may return.
+[[tool.mypy.overrides]]
+module = ["chunksim.*"]
+warn_return_any = true

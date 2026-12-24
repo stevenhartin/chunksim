@@ -228,3 +228,4 @@ cache/
 # artefacts; `packaging/build_windows.py` reproduces the first from a wheel and
 # a download, and Inno Setup the second from that.
 packaging/build/
+/tests/engine/_reflected*

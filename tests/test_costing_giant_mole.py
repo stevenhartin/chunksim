@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import giant_mole
+from engine.costing import giant_mole
 
 
 class TestThePublishedMechanic:

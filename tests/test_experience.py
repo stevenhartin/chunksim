@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.model.experience import (
+from engine.model.experience import (
     MAX_LEVEL,
     level_for_xp,
     xp_between,

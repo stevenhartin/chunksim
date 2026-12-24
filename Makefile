@@ -21,13 +21,15 @@ check: engine
 #   extra's nanobind. Links the combat calculator where a checkout of `osrs-dps`
 #   sits beside this one. The program is copied over the installed one, so the
 #   `chunksim` in the venv is always the one just built.
+#   Also builds `tests/engine/`'s extension, the engine's private names bound for
+#   the tests: that one needs GCC 16 and takes minutes the first time.
 #   The touch is not cosmetic: a source whose mtime moved without its bytes
 #   changing may relink nothing, and the staleness guard would then refuse for
 #   ever.
 engine:
 	@cmake -S . -B build/engine -G Ninja -DPython_EXECUTABLE=$(CURDIR)/$(VENV)/python > /dev/null
 	cmake --build build/engine
-	@touch src/chunksim/_engine*.so
+	@touch src/chunksim/_engine*.so tests/engine/_reflected*.so
 	@install -m 755 build/engine/chunksim $(VENV)/chunksim
 
 compile: engine
@@ -48,7 +50,7 @@ slow: engine
 
 ## clean: remove everything built
 clean:
-	rm -f src/chunksim/_engine*.so
+	rm -f src/chunksim/_engine*.so tests/engine/_reflected*.so
 	rm -rf build/
 
 ## help: list these targets

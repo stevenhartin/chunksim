@@ -810,7 +810,7 @@ RowList parse_cooking(std::string_view text) {
   RowList out;
   for (const std::string_view table : tables(section_about(text, "Meat / fish"))) {
     const auto headers = wikitable::header_columns(table);
-    if (!std::ranges::contains(headers, "level") || !std::ranges::contains(headers, "xp")) continue;
+    if (!std::ranges::contains(headers, std::string("level")) || !std::ranges::contains(headers, std::string("xp"))) continue;
     for (const Cells& cells : rows(table)) {
       const auto item = item_in(together(cells));
       const auto level = number(cells[0]);

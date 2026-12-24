@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.delta import diff_names
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.delta import diff_names
+from chunksim.gui.derivation import Export
 from chunksim.gui.worldmap import (
     GRID_COLUMNS,
     GRID_ROWS,
@@ -480,7 +481,7 @@ def test_the_real_export_has_nothing_left_unplaced(real_export: ChunkInfo) -> No
     a *map* rather than about the export.
     """
     info = real_export
-    view = build_view(map_id="real", unlocked=list(info.chunks), areas=info.area_names())
+    view = build_view(map_id="real", unlocked=list(info.chunks), areas=Export(info.data, dict).area_names())
 
     assert view.skipped == ()
     assert len(view.cells) == len({c.chunk_id for c in view.cells})

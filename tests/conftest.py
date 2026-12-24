@@ -48,10 +48,10 @@ from typing import Any
 
 import pytest
 
-from chunksim.store.cache import data_root, read_blob, read_cache, read_chunkinfo
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.model.firebase import reverse_tasks_map
-from chunksim.derive.pipeline import Derived, MapState, derive, load_map_state
+from engine.store.cache import data_root, read_blob, read_cache, read_chunkinfo
+from engine.model.chunkinfo import ChunkInfo
+from engine.model.firebase import reverse_tasks_map
+from engine.derive.pipeline import Derived, MapState, derive, load_map_state
 
 #: The raw export, or `chunksim chunkinfo`'s envelope around one - `read_chunkinfo`
 #: takes either since `cache._unwrapped_export`.
@@ -94,14 +94,20 @@ def _stale_extensions() -> list[str]:
     failure this has to make impossible, because a green suite run against code
     you have just changed is worse than no suite at all.
     """
-    package = Path(__file__).resolve().parent.parent / "src" / "chunksim"
+    root = Path(__file__).resolve().parent.parent
+    package, mine = root / "src" / "chunksim", root / "tests" / "engine"
     return sorted(
-        str(source.relative_to(package.parent.parent))
-        for built in package.glob("_engine*")
-        if built.suffix in (".so", ".pyd")
-        for directory in ("engine", "binding")
-        for source in (package / directory).rglob("*.[ch]pp")
-        if source.stat().st_mtime > built.stat().st_mtime
+        {
+            str(source.relative_to(root))
+            for built, directories in (
+                *((found, (package / "engine", package / "binding")) for found in package.glob("_engine*")),
+                *((found, (package / "engine", mine)) for found in mine.glob("_reflected*")),
+            )
+            if built.suffix in (".so", ".pyd")
+            for directory in directories
+            for source in directory.rglob("*.[ch]pp")
+            if source.stat().st_mtime > built.stat().st_mtime
+        }
     )
 
 
