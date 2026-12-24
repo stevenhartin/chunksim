@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from chunksim.remote.recipes import Recipe, parse_recipes, recipe_query
+from engine.remote.recipes import Recipe, parse_recipes, recipe_query
 
 
 def _row(page: str, **production: Any) -> dict[str, Any]:
@@ -151,7 +151,7 @@ def test_two_recipes_on_one_page_are_told_apart_by_their_variant() -> None:
 
     recipes = parse_recipes(rows, "Smithing")
 
-    assert {recipe.key for recipe in recipes} == {
+    assert {(recipe.page, recipe.variant) for recipe in recipes} == {
         ("Bronze bar", "Normal furnace"),
         ("Bronze bar", "Blast Furnace"),
     }
@@ -203,7 +203,7 @@ class TestARecipeThatPaysNothingIsStillARoute:
     for want of an input."""
 
     def test_a_skill_less_row_becomes_a_zero_xp_recipe(self) -> None:
-        from chunksim.remote.recipes import UNSKILLED, parse_unskilled
+        from engine.remote.recipes import UNSKILLED, parse_unskilled
 
         row = _row(
             "Spider on stick (raw)",
@@ -225,7 +225,7 @@ class TestARecipeThatPaysNothingIsStillARoute:
         assert [m.name for m in recipe.materials] == ["Skewer stick", "Spider carcass"]
 
     def test_a_row_that_pays_a_skill_is_left_to_the_per_skill_sweep(self) -> None:
-        from chunksim.remote.recipes import parse_unskilled
+        from engine.remote.recipes import parse_unskilled
 
         row = _row(
             "Bread",
@@ -239,7 +239,7 @@ class TestARecipeThatPaysNothingIsStillARoute:
 
     def test_a_row_with_no_materials_is_not_a_route(self) -> None:
         """Nothing to charge and nothing to walk through."""
-        from chunksim.remote.recipes import parse_unskilled
+        from engine.remote.recipes import parse_unskilled
 
         row = _row(
             "Thing",
@@ -254,10 +254,10 @@ class TestARecipeThatPaysNothingIsStillARoute:
     def test_the_query_pages_past_the_row_cap(self) -> None:
         """Measured: `limit(6000)` yields 5,000 exactly where `limit(4000)`
         yields 4,000, so it is a server cap and the table is bigger."""
-        from chunksim.remote.recipes import BUCKET_PAGE, unskilled_query
+        from engine.remote.recipes import BUCKET_PAGE, unskilled_query
 
-        first = unskilled_query(BUCKET_PAGE, 0)
-        second = unskilled_query(BUCKET_PAGE, BUCKET_PAGE)
+        first = unskilled_query(0)
+        second = unskilled_query(BUCKET_PAGE)
 
         assert "offset" not in first
         assert f".offset({BUCKET_PAGE})" in second
@@ -267,30 +267,34 @@ class TestARecipeThatPaysNothingIsStillARoute:
         """Everything that reads the corpus by skill has to be inert for
         these: `computed_rates` looks challenges up under the key and finds
         none."""
-        from chunksim.costing import coverage
-        from chunksim.remote.recipes import UNSKILLED
+        from engine.costing import coverage
+        from engine.remote.recipes import UNSKILLED
 
         assert UNSKILLED not in coverage.SKILLS
 
 
+def _shipped() -> Any:
+    """The recipes this checkout ships, as the estimator reads them."""
+    from engine.costing.inputs import recipes_from
+    from engine.store.cache import RECIPES_BLOB_NAME, read_blob
+
+    return recipes_from(read_blob(RECIPES_BLOB_NAME)["data"])
+
+
 class TestAgainstTheShippedCorpus:
     def test_the_unskilled_rows_are_there_and_pay_nothing(self) -> None:
-        from chunksim.costing.inputs import load_reference
-        from chunksim.remote.recipes import UNSKILLED
+        from engine.remote.recipes import UNSKILLED
 
-        rows = load_reference(None, None).recipes.get(UNSKILLED, ())
+        rows = _shipped().get(UNSKILLED, ())
 
         assert len(rows) > 100
         assert {recipe.experience for recipe in rows} == {0.0}
         assert all(recipe.materials for recipe in rows)
 
     def test_the_three_that_prompted_it_are_present(self) -> None:
-        from chunksim.costing.inputs import load_reference
-        from chunksim.remote.recipes import UNSKILLED
+        from engine.remote.recipes import UNSKILLED
 
-        made = {
-            recipe.output for recipe in load_reference(None, None).recipes.get(UNSKILLED, ())
-        }
+        made = {recipe.output for recipe in _shipped().get(UNSKILLED, ())}
 
         assert {"Raw batta", "Spider on stick (raw)", "Spider on shaft (raw)"} <= made
 
@@ -302,7 +306,7 @@ class TestOnlyTheReachableUnskilledRecipesAreKept:
     one already in the set"."""
 
     def _recipe(self, output: str, materials: list[str], skill: str) -> Recipe:
-        from chunksim.remote.recipes import Material
+        from engine.remote.recipes import Material
 
         return Recipe(
             page=output,
@@ -316,7 +320,7 @@ class TestOnlyTheReachableUnskilledRecipesAreKept:
         )
 
     def test_a_material_a_skilled_recipe_wants_is_kept(self) -> None:
-        from chunksim.remote.recipes import UNSKILLED, reachable_unskilled
+        from engine.remote.recipes import UNSKILLED, reachable_unskilled
 
         skilled = [self._recipe("Pie", ["Raw batta"], "Cooking")]
         unskilled = [self._recipe("Raw batta", ["Gianne dough"], UNSKILLED)]
@@ -324,7 +328,7 @@ class TestOnlyTheReachableUnskilledRecipesAreKept:
         assert reachable_unskilled(skilled, unskilled) == tuple(unskilled)
 
     def test_the_closure_follows_the_chain(self) -> None:
-        from chunksim.remote.recipes import UNSKILLED, reachable_unskilled
+        from engine.remote.recipes import UNSKILLED, reachable_unskilled
 
         skilled = [self._recipe("Pie", ["Shell"], "Cooking")]
         unskilled = [
@@ -335,7 +339,7 @@ class TestOnlyTheReachableUnskilledRecipesAreKept:
         assert reachable_unskilled(skilled, unskilled) == tuple(unskilled)
 
     def test_what_no_chain_asks_for_is_dropped(self) -> None:
-        from chunksim.remote.recipes import UNSKILLED, reachable_unskilled
+        from engine.remote.recipes import UNSKILLED, reachable_unskilled
 
         skilled = [self._recipe("Pie", ["Shell"], "Cooking")]
         unskilled = [
@@ -346,7 +350,7 @@ class TestOnlyTheReachableUnskilledRecipesAreKept:
         assert [r.output for r in reachable_unskilled(skilled, unskilled)] == ["Shell"]
 
     def test_a_cycle_does_not_hang_it(self) -> None:
-        from chunksim.remote.recipes import UNSKILLED, reachable_unskilled
+        from engine.remote.recipes import UNSKILLED, reachable_unskilled
 
         skilled = [self._recipe("Pie", ["A"], "Cooking")]
         unskilled = [
@@ -359,9 +363,8 @@ class TestOnlyTheReachableUnskilledRecipesAreKept:
     def test_the_shipped_corpus_is_the_closure_rather_than_the_table(self) -> None:
         """Carrying all 1,950 doubled a cold every-rollable-chunk estimate and
         added 900KB to a blob that ships in the wheel."""
-        from chunksim.costing.inputs import load_reference
-        from chunksim.remote.recipes import UNSKILLED
+        from engine.remote.recipes import UNSKILLED
 
-        rows = load_reference(None, None).recipes.get(UNSKILLED, ())
+        rows = _shipped().get(UNSKILLED, ())
 
         assert 100 < len(rows) < 800

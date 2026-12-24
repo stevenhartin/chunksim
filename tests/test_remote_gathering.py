@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.remote import gathering, skillcalc
+from engine.remote import gathering, skillcalc
 
 WILLOW_CHART = """
 Some prose about willow trees.

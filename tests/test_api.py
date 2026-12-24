@@ -15,7 +15,7 @@ from typing import Any, cast
 
 import pytest
 
-from chunksim.remote.api import (
+from engine.remote.api import (
     CHUNKINFO_URL,
     DEFAULT_TIMEOUT,
     RELEASES_URL,
@@ -273,7 +273,7 @@ def test_fetch_wiki_page_titles_follows_the_continue_cursor(
 def test_fetch_text_returns_the_decoded_body(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_urlopen(monkeypatch, _responds(b'"Task","XP/Kill"\n"Gargoyle","105"\n'))
 
-    assert fetch_text(slayer_sheet_url(), what="slayer sheet").startswith('"Task","XP/Kill"')
+    assert fetch_text(slayer_sheet_url(), DEFAULT_TIMEOUT, what="slayer sheet").startswith('"Task","XP/Kill"')
 
 
 def test_fetch_text_reports_the_http_status(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -281,7 +281,7 @@ def test_fetch_text_reports_the_http_status(monkeypatch: pytest.MonkeyPatch) -> 
     _patch_urlopen(monkeypatch, _raises(error))
 
     with pytest.raises(FetchError, match="HTTP 404 fetching slayer sheet"):
-        fetch_text("https://example.test", what="slayer sheet")
+        fetch_text("https://example.test", DEFAULT_TIMEOUT, what="slayer sheet")
 
 
 def test_the_slayer_sheet_url_names_the_tab() -> None:

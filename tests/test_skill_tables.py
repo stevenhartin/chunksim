@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.skill_tables import (
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.skill_tables import (
     parse_fishing,
     parse_herblore,
     parse_mining,
@@ -441,12 +441,12 @@ def test_a_place_parenthetical_is_not_stripped_from_a_join_key() -> None:
     parentheticals and at their own rates, so stripping those would fall back
     to a different row's number while still calling the join exact.
     """
-    from chunksim.costing.heuristics import _DISAMBIGUATOR
+    from engine.costing.heuristics import _join_keys
 
-    assert _DISAMBIGUATOR.sub("", "black chinchompa (hunter)") == "black chinchompa"
-    assert _DISAMBIGUATOR.sub("", "chaos altar (prayer)") == "chaos altar"
+    assert _join_keys({}, "black chinchompa (hunter)") == ["black chinchompa (hunter)", "black chinchompa"]
+    assert _join_keys({}, "chaos altar (prayer)") == ["chaos altar (prayer)", "chaos altar"]
     for kept in ("gem stall (mor ul rek)", "counter (gu'tanoth)", "fish stall (port roberts)"):
-        assert _DISAMBIGUATOR.sub("", kept) == kept, kept
+        assert _join_keys({}, kept) == [kept], kept
 
 
 def test_fishing_joins_only_the_headings_that_name_one_fish() -> None:
@@ -796,7 +796,7 @@ def test_the_modelled_dart_pace_is_one_set_a_tick() -> None:
     xp/hr and dragon at 1,500,000. Pinned because a silent edit here moves the
     top of a whole climb.
     """
-    from chunksim.costing.heuristics import DART_CYCLE_SECONDS
+    from engine.costing.heuristics import DART_CYCLE_SECONDS
 
     assert DART_CYCLE_SECONDS == pytest.approx(0.06), "ten darts per 0.6s tick"
     assert 3600.0 / DART_CYCLE_SECONDS == pytest.approx(60_000.0)
@@ -851,13 +851,12 @@ def test_the_plunder_names_are_the_words_the_export_uses() -> None:
     therefore carries the export's phrasing, the same way `COURSE_ALIASES`
     carries the four course spellings upstream gets wrong.
     """
-    from chunksim.costing.heuristics import _join_keys
-    from chunksim.remote.skill_tables import COURSE_ALIASES, PLUNDER_BY_LEVEL
+    from engine.costing.heuristics import _join_keys
+    from engine.remote.skill_tables import PLUNDER_BY_LEVEL
 
     keys = _join_keys(
         {"Level": 71, "Primary": True},
         "Access the sixth room of ~|Pyramid Plunder|~",
-        COURSE_ALIASES,
     )
     assert PLUNDER_BY_LEVEL[71].lower() in keys
 
@@ -961,7 +960,7 @@ def test_tithe_falls_back_to_the_published_row_without_the_minigame_page() -> No
     """A cache fetched before the minigame page was read holds one row, which
     is what this returned before the tiers were computed. Degrading to that is
     right; computing a curve off half the mechanics is not."""
-    rows = parse_tithe(_TITHE_GUIDE)
+    rows = parse_tithe(_TITHE_GUIDE, "")
 
     assert len(rows) == 1
     assert (rows[0].level, rows[0].xp_per_hour) == (74, 90_000.0)
@@ -1086,7 +1085,7 @@ def test_the_modelled_cooking_pace_is_an_inventory_plus_a_bank_trip() -> None:
     Checkable against a figure it did not come from: anglerfish at 230 xp
     works out at 300,311/hr where the community quotes ~300,000.
     """
-    from chunksim.costing.heuristics import COOK_CYCLE_SECONDS
+    from engine.costing.heuristics import COOK_CYCLE_SECONDS
 
     assert 3600.0 / COOK_CYCLE_SECONDS == pytest.approx(1305.7, abs=0.1)
     assert 230.0 * 3600.0 / COOK_CYCLE_SECONDS == pytest.approx(300_311, abs=1)
@@ -1168,7 +1167,7 @@ Some prose.
 """
 
     def test_both_tables_are_read(self) -> None:
-        from chunksim.remote.skill_tables import shortcut_pages
+        from engine.remote.skill_tables import shortcut_pages
 
         found = shortcut_pages(self._PAGE)
 
@@ -1178,21 +1177,21 @@ Some prose.
     def test_table_with_still_returns_only_the_first(self) -> None:
         """The singular is unchanged - callers that really do want one table
         keep it, and only `shortcut_pages` asked for the plural."""
-        from chunksim.remote.wikitable import table_with, tables_with
+        from engine.remote.wikitable import table_with, tables_with
 
         assert "!Shortcut" in table_with(self._PAGE, "!Level(s)", "!XP")
         assert len(list(tables_with(self._PAGE, "!Level(s)", "!XP"))) == 2
 
     def test_the_hand_listed_pages_are_appended(self) -> None:
         """Eight obstacles are on neither list - see `EXTRA_SHORTCUT_PAGES`."""
-        from chunksim.remote.skill_tables import EXTRA_SHORTCUT_PAGES, shortcut_pages
+        from engine.remote.skill_tables import EXTRA_SHORTCUT_PAGES, shortcut_pages
 
         found = shortcut_pages(self._PAGE)
 
         assert set(EXTRA_SHORTCUT_PAGES) <= set(found)
 
     def test_nothing_is_listed_twice(self) -> None:
-        from chunksim.remote.skill_tables import shortcut_pages
+        from engine.remote.skill_tables import shortcut_pages
 
         found = shortcut_pages(self._PAGE + self._PAGE)
 
@@ -1224,7 +1223,7 @@ class TestAFetchedPageStillHasToBeReachedByName:
     }
 
     def test_each_is_aliased(self) -> None:
-        from chunksim.remote.skill_tables import SHORTCUT_ALIASES
+        from engine.remote.skill_tables import SHORTCUT_ALIASES
 
         for key, page in self._WANT.items():
             assert SHORTCUT_ALIASES.get(key) == page, key
@@ -1237,7 +1236,7 @@ class TestAFetchedPageStillHasToBeReachedByName:
         keys the result by what was asked for, so `ShortcutInfo.name` carries
         the list's spelling and an alias written from the address bar joins
         nothing."""
-        from chunksim.remote.skill_tables import shortcut_pages
+        from engine.remote.skill_tables import shortcut_pages
 
         found = set(shortcut_pages(TestTheShortcutListHasTwoTables._PAGE))
 
@@ -1279,7 +1278,7 @@ class TestAnUnversionedFieldCoversEveryVersion:
 }}"""
 
     def test_both_versions_take_the_shared_experience(self) -> None:
-        from chunksim.remote.skill_tables import parse_agility_info
+        from engine.remote.skill_tables import parse_agility_info
 
         found = parse_agility_info(self._BOX, "Pipe (Brimhaven Dungeon)")
 
@@ -1288,7 +1287,7 @@ class TestAnUnversionedFieldCoversEveryVersion:
     def test_a_versioned_experience_still_wins(self) -> None:
         """The fallback fills, it does not overwrite - a page stating `xp1`
         means that version pays it."""
-        from chunksim.remote.skill_tables import parse_agility_info
+        from engine.remote.skill_tables import parse_agility_info
 
         found = parse_agility_info(
             self._BOX.replace("|xp = 10", "|xp1 = 25\n|xp = 10"),

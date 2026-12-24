@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.remote import courier
+from engine.remote import courier
 
 _TASKS = """
 {{CourierTaskLine|level=1|xp=78|noticeBoard=Port Sarim|cargoLocation=Port Sarim|destination=The Pandemonium|item=Crate of platebodies|qty=1|taskId=1}}
@@ -32,7 +32,7 @@ class TestTheTaskTable:
     def test_rows_parse_with_their_shape(self) -> None:
         tasks = courier.parse_tasks(_TASKS)
         assert [t.experience for t in tasks] == [78, 155]
-        assert [t.displaced for t in tasks] == [False, True]
+        assert [t.notice_board != t.cargo for t in tasks] == [False, True]
         assert tasks[1].crates == 2
 
     def test_a_row_with_no_payout_is_dropped(self) -> None:
@@ -118,7 +118,7 @@ class TestAgainstTheRealBlob:
         """Upstream is live, so this defends the argument rather than the
         magnitude: the table must be a few hundred deliveries over ~30 ports,
         and every port must have a chunk."""
-        from chunksim.store import cache
+        from engine.store import cache
 
         blob = cache.read_blob(cache.COURIER_BLOB_NAME)["data"]
         assert len(blob["tasks"]) > 300
@@ -131,7 +131,7 @@ class TestAgainstTheRealBlob:
         """**The structural fact the model rests on.** If a board could be a
         third place, taking a task would cost a detour and the best-leg
         argument would not hold."""
-        from chunksim.store import cache
+        from engine.store import cache
 
         blob = cache.read_blob(cache.COURIER_BLOB_NAME)["data"]
         for row in blob["tasks"]:
