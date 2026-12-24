@@ -6,9 +6,9 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import coxchest as cx
-from chunksim.costing.gathering import GUESS, success_chance
-from chunksim.model.experience import xp_for_level
+from engine.costing import coxchest as cx
+from engine.costing.gathering import GUESS, success_chance
+from engine.model.experience import xp_for_level
 
 _VALID: dict[str, dict[str, object]] = {"Thieving": {cx.TASK: {}}}
 
@@ -127,13 +127,13 @@ class TestBands:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "coxchest.methods(" in source
+        assert "coxchest::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(cx.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(cx.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`coxchest.py`" in listing
+        assert "`coxchest`" in listing

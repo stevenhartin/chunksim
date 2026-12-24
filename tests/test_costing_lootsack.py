@@ -4,12 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from chunksim.costing import lootsack, rumours
-
-
-class _Info:
-    def __init__(self, tables: dict[str, Any]) -> None:
-        self.skill_items = {"Nonskill": tables}
+from engine.costing import lootsack, rumours
+from engine.model.chunkinfo import ChunkInfo
 
 
 #: A basic sack cut down to its shape: six resource rows at `1/7` and one
@@ -27,11 +23,11 @@ _NOVICE = "Complete a novice ~|Hunters' Rumour|~"
 _MASTER = "Complete a master ~|Hunters' Rumour|~"
 
 
-def _info(**tables: Any) -> _Info:
-    return _Info(dict(tables))
+def _info(**tables: Any) -> ChunkInfo:
+    return ChunkInfo({"skillItems": {"Nonskill": tables}})
 
 
-def _basic_only() -> _Info:
+def _basic_only() -> ChunkInfo:
     return _info(**{"Hunters' loot sack (basic) loot": _BASIC})
 
 
@@ -119,12 +115,7 @@ def test_the_pace_is_rumours_own_and_nothing_is_added_to_it() -> None:
     valid: dict[str, dict[str, Any]] = {"Hunter": {_NOVICE: {}}}
     before = lootsack.seconds_for(_basic_only(), valid)
 
-    original = rumours.RUMOURS_PER_HOUR
-    try:
-        rumours.RUMOURS_PER_HOUR = original * 2
-        after = lootsack.seconds_for(_basic_only(), valid)
-    finally:
-        rumours.RUMOURS_PER_HOUR = original
+    after = lootsack.seconds_for(_basic_only(), valid, rumours.RUMOURS_PER_HOUR * 2)
 
     assert before is not None and after is not None
     assert round(before / after, 6) == 2.0

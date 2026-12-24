@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import implings
-from chunksim.costing.gathering import Tables
+from engine.costing import implings
+from engine.costing.gathering import Tables
 
 TABLES = Tables(
     curves={
@@ -50,14 +50,14 @@ class TestSupply:
 
 class TestRate:
     def test_the_best_impling_is_taken_first(self) -> None:
-        _total, caught = implings.puro_puro_rate(TABLES, 99, 4.2) or (0.0, {})
+        _total, caught = implings.puro_puro_rate(TABLES, 99, 4.2)
         # Every lucky impling the two high-tier points offer, and no more.
         assert caught["Lucky impling"] == pytest.approx(
             implings.supply_per_hour(TABLES)["Lucky impling"]
         )
 
     def test_the_low_tier_fills_whatever_time_is_left(self) -> None:
-        _total, caught = implings.puro_puro_rate(TABLES, 99, 4.2) or (0.0, {})
+        _total, caught = implings.puro_puro_rate(TABLES, 99, 4.2)
         assert caught["Eclectic impling"] > caught["Nature impling"]
 
     def test_a_level_that_unlocks_nothing_prices_nothing(self) -> None:

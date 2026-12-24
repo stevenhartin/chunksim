@@ -94,7 +94,7 @@ Methods methods(const Nested& valid);
 OMap<Sym> refused(const Nested& valid);
 }
 namespace coxchest { Methods methods(const Nested& valid); }
-namespace crane { Methods methods(const Nested& valid, const SkillLevels&, const Collect&); }
+namespace crane { Methods methods(const Nested& valid, const SkillLevels&, const Collect& = {}); }
 namespace denserunestone { Methods methods(const std::vector<ComputedMethod>* mining, const Nested& valid); }
 namespace desiccated { Methods methods(const Nested& valid); }
 namespace driftnet { Methods methods(const Tables&, const Nested& valid); }

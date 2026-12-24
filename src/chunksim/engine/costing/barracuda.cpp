@@ -69,15 +69,21 @@
 namespace chunksim::costing::barracuda {
 namespace {
 
+// Seconds between one run ending and the next beginning. **The `Sailing
+// training` table's own `+10`**, and the only figure in this module that does
+// not come off a trial's page - see the module docstring.
+constexpr double kRestartSeconds = 10.0;
+
 struct Rank {
   double completion;
   std::vector<std::pair<int, double>> extras;
   double target_seconds;
-  double xp_per_hour(double restart) const {
+  double lap_experience() const {
     std::vector<double> parts;
     for (const auto& [count, each] : extras) parts.push_back(count * each);
-    return (completion + py::sum(parts)) * 3600.0 / (target_seconds + restart);
+    return completion + py::sum(parts);
   }
+  double xp_per_hour() const { return lap_experience() * 3600.0 / (target_seconds + kRestartSeconds); }
 };
 struct Trial {
   int level;
@@ -91,10 +97,6 @@ constexpr const char* kBarracudaMatch = "modelled";
 constexpr const char* kBarracudaSource = "computed:barracuda";
 // The skill every trial pays.
 constexpr const char* kSkill = "Sailing";
-// Seconds between one run ending and the next beginning. **The `Sailing
-// training` table's own `+10`**, and the only figure in this module that does
-// not come off a trial's page - see the module docstring.
-constexpr double kRestartSeconds = 10.0;
 // Trial name -> its ranks, transcribed from each trial's own reward table.
 //
 // **Every figure is stated on the trial's page** except where a note says
@@ -146,7 +148,31 @@ const Lut<Trial> kTrials = {
     }()},
 };
 
+// Upstream's own name for one trial at one rank, markup and all, since the
+// raw task name is the key everywhere.
+std::string task_name(std::string_view trial, std::string_view rank) {
+  return "Complete ~|" + std::string(trial) + "|~ at " + std::string(rank) + " rank";
+}
 
+// `(trial, rank)` for a Barracuda trial challenge.
+//
+// Joined on the task name with its markup stripped, which is the same join the
+// scrape this replaces makes - so the two cannot disagree about which challenge
+// a figure is about.
+std::optional<std::pair<Sym, Sym>> rank_of(std::string_view task) {
+  const std::string plain = strip_task_markup(task);
+  for (const auto& [trial, found] : kTrials)
+    for (const auto& [rank, _] : found.ranks)
+      if (plain == strip_task_markup(task_name(str(trial), str(rank)))) return std::pair(trial, rank);
+  return std::nullopt;
+}
+
+// A trial's Sailing experience an hour at `rank`, or `0.0` if unknown.
+double xp_per_hour(Sym trial, Sym rank) {
+  const Trial* found = kTrials.find(trial);
+  const Rank* at_rank = found == nullptr ? nullptr : found->ranks.find(rank);
+  return at_rank == nullptr ? 0.0 : at_rank->xp_per_hour();
+}
 
 }  // namespace
 
@@ -161,12 +187,11 @@ const Lut<Trial> kTrials = {
 Methods methods(const ChunkInfo& info, const Nested& valid) {
   Offers out;
   for (const Challenge* c : primary_tasks(info, valid, kSkill)) {
-    const std::string plain = strip_task_markup(str(c->name));
-    for (const auto& [trial, found] : kTrials)
-      for (const auto& [rank, paid] : found.ranks)
-        if (plain == "Complete " + str(trial) + " at " + str(rank) + " rank")
-          if (const double rate = paid.xp_per_hour(kRestartSeconds); rate > 0)
-            out.add(kSkill, kActivity, rate, found.level, modelled(), str(c->name));
+    const auto named = rank_of(str(c->name));
+    if (!named) continue;
+    const auto& [trial, rank] = *named;
+    if (const double rate = xp_per_hour(trial, rank); rate > 0)
+      out.add(kSkill, kActivity, rate, kTrials.find(trial)->level, modelled(), str(c->name));
   }
   return std::move(out.found);
 }

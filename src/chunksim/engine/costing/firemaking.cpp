@@ -103,10 +103,22 @@ constexpr double kTickSeconds = 0.6;
 // The suffix upstream gives the campfire half of each pair.
 constexpr const char* kCampfireSuffix = " at a fire";
 
+// The chance one attempt at lighting a log succeeds at `level`.
+double light_chance(int level) { return success_chance(level, kSuccessLow, kSuccessHigh); }
+
+// Seconds one log takes to light, failed attempts included.
+//
+// A failure costs the whole cycle and you try again, so the expected time is
+// the cycle over the chance - the same shape `shortcuts` gives an Agility
+// shortcut and `gathering` a tree.
+double line_seconds(int level) {
+  const double chance = light_chance(level);
+  return chance > 0 ? kLineTicks * kTickSeconds / chance : 0.0;
+}
+
 // Experience an hour lighting logs worth `experience` on the ground.
 double line_xp_per_hour(double experience, int level) {
-  const double chance = success_chance(level, kSuccessLow, kSuccessHigh);
-  const double seconds = chance > 0 ? kLineTicks * kTickSeconds / chance : 0.0;
+  const double seconds = line_seconds(level);
   if (seconds <= 0 || experience <= 0) return 0.0;
   const double trip = kLineLogsPerTrip * seconds + kBankSeconds;
   return kLineLogsPerTrip * experience * 3600.0 / trip;
@@ -136,6 +148,16 @@ std::vector<int> steps_for(int level) {
   return out;
 }
 
+// Whether a challenge feeds an existing fire rather than lighting one.
+//
+// **Upstream's own `Objects`, not the task's words.** `at a fire` is a suffix
+// a rename could take away; the `ForesterFire[+]` requirement is the thing that
+// makes the action what it is.
+bool is_campfire(const Challenge& challenge) {
+  return std::ranges::any_of(names_in(challenge, "Objects"),
+                             [](Sym object) { return str(object).starts_with("ForesterFire"); });
+}
+
 }  // namespace
 
 // `{skill: methods}` for every log a map can burn, either way.
@@ -162,7 +184,7 @@ Methods methods(const ChunkInfo& info, const Nested& valid, const OMap<double>& 
     }
     if (experience == nullptr) continue;
     const int opens = c->level.is_num() ? static_cast<int>(c->level.num()) : 1;
-    if (std::ranges::any_of(names_in(*c, "Objects"), [](Sym o) { return str(o).starts_with("ForesterFire"); })) {
+    if (is_campfire(*c)) {
       out.add(kSkill, kCampfireActivity, campfire_xp_per_hour(*experience), opens, modelled(), str(c->name));
       continue;
     }

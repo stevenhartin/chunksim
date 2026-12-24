@@ -197,10 +197,11 @@ Setup set_up(const Reference& reference, const MapState& state, const Derived& d
   auto memo = make_memo();
   ItemWalk drops(inputs, memo);  // only for its drop tables: nothing is priced on it
   if (const std::vector<Sym> grimy = herbs::herb_items(derived.index.items); !grimy.empty()) {
-    double active = 0.0;
-    for (const auto& [provider, _] : w.available)
-      if (const double rate = heuristics.kills_per_hour(provider).value; rate > 0)
-        active = std::max(active, drops.pooled_yield(provider, grimy) * rate);
+    const double active =
+        herbs::pooled_rate(
+            w.available, grimy, [&](Sym provider, const std::vector<Sym>& wanted) { return drops.pooled_yields(provider, wanted); },
+            [&](Sym provider) { return heuristics.kills_per_hour(provider).value; })
+            .second;
     const int patches =
         herbs::patch_count(reference.index.entity_locations(intern("Herb patch")), derived.expanded, derived.reachable);
     w.herb_seconds = herbs::costs(grimy, patches, active);

@@ -137,8 +137,11 @@ struct Valid {
   };
   std::vector<Names> categories;
   std::vector<std::uint8_t> has;
+  // Where each held name stands in its category: a map of every chunk forces
+  // tens of thousands of names, and each may replace one already there.
+  std::vector<std::uint32_t> where;
 
-  explicit Valid(std::size_t count) : has(count, 0) {}
+  explicit Valid(std::size_t count) : has(count, 0), where(count, 0) {}
 
   Names* find(Sym skill) {
     for (Names& names : categories) if (names.skill == skill) return &names;
@@ -152,10 +155,11 @@ struct Valid {
   }
   void set(Names& names, ChalId id, const Value& value) {
     if (has[id]) {
-      for (auto& [known, held] : names.names) if (known == id) held = value;
+      names.names[where[id]].second = value;
       return;
     }
     has[id] = 1;
+    where[id] = static_cast<std::uint32_t>(names.names.size());
     names.names.emplace_back(id, value);
   }
   // Drops every name `gone` says to, in order, then the category if empty.
@@ -163,8 +167,12 @@ struct Valid {
   void drop_if(Names& names, F gone) {
     std::size_t kept = 0;
     for (std::size_t i = 0; i < names.names.size(); ++i) {
-      if (gone(names.names[i])) has[names.names[i].first] = 0;
-      else names.names[kept++] = names.names[i];
+      if (gone(names.names[i])) {
+        has[names.names[i].first] = 0;
+        continue;
+      }
+      where[names.names[i].first] = static_cast<std::uint32_t>(kept);
+      names.names[kept++] = names.names[i];
     }
     names.names.resize(kept);
   }
@@ -935,6 +943,7 @@ Seeded Solver::seed_objects(const Valid& valid) const {
 Valid Solver::group(const Valid& valid, const Seeded& items) const {
   if (highest_level_) return valid;
   Valid out(all_.size());
+  out.where = valid.where;
   std::vector<Sym> processing;
   for (const char* skill : kProcessingSkills) processing.push_back(intern(skill));
   for (const Valid::Names& names : valid.categories) {

@@ -56,6 +56,9 @@ constexpr const char* kDefaultFish = "Bluegill";
 // guide's stated range at both ends.
 constexpr double kCatchesPerHour = 1600.0;
 
+// `X` in Mod Ash's formula: the exclusive top of the roll.
+int roll_ceiling(int fishing, int hunter) { return (fishing * 2 + hunter) / 3; }
+
 // What share of catches is each fish, at these two levels.
 //
 // Walked roll by roll rather than solved, because the thresholds interact
@@ -63,7 +66,7 @@ constexpr double kCatchesPerHour = 1600.0;
 // *catch* a siren falls through to the next one it qualifies for, and that is
 // the "very small chance for newly unlocked fish" the page describes.
 std::map<Sym, double> catch_mix(const std::vector<gathering::AerialFish>& fish, int fishing, int hunter) {
-  const int ceiling = (fishing * 2 + hunter) / 3;
+  const int ceiling = roll_ceiling(fishing, hunter);
   std::unordered_set<Sym> allowed;
   for (const auto& row : fish)
     if (fishing >= row.fishing && hunter >= row.hunter) allowed.insert(row.name);
@@ -85,11 +88,11 @@ std::map<Sym, double> catch_mix(const std::vector<gathering::AerialFish>& fish, 
 
 // The blended experience one catch pays in `skill`.
 double experience_per_catch(const std::vector<gathering::AerialFish>& fish, const std::map<Sym, double>& mix,
-                            bool fishing) {
+                            std::string_view skill) {
   std::vector<double> parts;
   for (const auto& row : fish)
     if (const auto found = mix.find(row.name); found != mix.end())
-      parts.push_back(found->second * (fishing ? row.fishing_xp : row.hunter_xp));
+      parts.push_back(found->second * (skill == "Fishing" ? row.fishing_xp : row.hunter_xp));
   return py::sum(parts);
 }
 
@@ -122,7 +125,7 @@ gathering::Priced methods(const Tables& tables, const Nested& valid) {
     for (const int level : levels_from(opens)) {
       const auto mix = catch_mix(fish, level, level);
       if (mix.empty()) continue;
-      const double paid = experience_per_catch(fish, mix, std::string_view(skill) == "Fishing");
+      const double paid = experience_per_catch(fish, mix, skill);
       if (paid <= 0) continue;
       rates.push_back({kNoSym, intern(skill), level, paid * kCatchesPerHour, paid, 1.0, 3600.0 / kCatchesPerHour, 1.0,
                        kAerialNode, "Cormorant", 0.0, confirmed()});

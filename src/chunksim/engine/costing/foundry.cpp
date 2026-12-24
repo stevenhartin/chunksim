@@ -147,10 +147,17 @@ double experience_per_sword(double quality_score) {
   return (std::floor(static_cast<double>(q * q) / 73) + std::floor(1.5 * q) + 1) * 30;
 }
 
+// `mould score + metal score`, mistakes assumed away.
+double quality(int metal_score, double mould_score = kMouldScore) { return mould_score + metal_score; }
+
+// The preamble, plus a section's worth of work for each section.
+double seconds_per_sword(int metal_score) { return kPreambleSeconds + kSecondsPerSection * sections_for(metal_score); }
+
+double swords_per_hour(int metal_score) { return 3600.0 / seconds_per_sword(metal_score); }
+
 // Smithing experience an hour running this alloy at its best ratio.
-double rate_for(const Alloy& alloy) {
-  const double paid = experience_per_sword(kMouldScore + alloy.metal_score);
-  return paid * (3600.0 / (kPreambleSeconds + kSecondsPerSection * sections_for(alloy.metal_score)));
+double rate_for(const Alloy& alloy, double mould_score = kMouldScore) {
+  return experience_per_sword(quality(alloy.metal_score, mould_score)) * swords_per_hour(alloy.metal_score);
 }
 
 // The fastest alloy a player at `level` holding `metals` can run.

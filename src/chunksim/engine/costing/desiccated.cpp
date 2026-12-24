@@ -138,7 +138,11 @@ constexpr double kKillsPerHour = 48.0;
 // an assumption about how anybody plays.
 constexpr double kContribution = 0.5;
 
+// Desiccated pages one player collects in an hour of Royal Titans.
+double pages_per_hour() { return kKillsPerHour * kContribution * kPagesPerKill; }
 
+// Runecraft experience an hour, if the plinth trip is free.
+double xp_per_hour() { return pages_per_hour() * kXpPerPage; }
 
 }  // namespace
 
@@ -151,8 +155,7 @@ Methods methods(const Nested& valid) {
   Offers out;
   for (const char* task : kTasks)
     if (offered(valid, kSkill, task))
-      out.add(kSkill, "reinvigorating desiccated pages", kKillsPerHour * kContribution * kPagesPerKill * kXpPerPage,
-              kLevel, confirmed(), task);
+      out.add(kSkill, "reinvigorating desiccated pages", xp_per_hour(), kLevel, confirmed(), task);
   return std::move(out.found);
 }
 

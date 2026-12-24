@@ -202,17 +202,27 @@ const std::vector<Course> kCourses = {
   }(),
   Course{"Access the ~|Ardougne Rooftop Course|~", 90, 889.0, 45.6},
 };
+// Courses left to the guide, and why. **Empty, and worth keeping as a place to
+// say so**: every one of the eighteen the export offers is derived from a lap
+// and a lap time, and a course that stops being derivable should be named here
+// with the reason rather than quietly falling back.
+const Lut<const char*> kUnmodelled;
 
 // Laps an hour, from the lap time and any stated downtime.
-double laps_per_hour(const Course& course) { return 3600.0 / (course.lap_seconds + course.downtime_seconds); }
+double laps_per_hour(const Course& course, bool diary = false) {
+  return 3600.0 / ((diary ? course.diary_lap_seconds.value_or(course.lap_seconds) : course.lap_seconds) +
+                   course.downtime_seconds);
+}
 
 // Agility experience an hour: the lapping, and any lap-counter bonus.
 //
 // No level in it. A course is a fixed lap for a fixed reward, and what a
 // level buys is *a better course* - which is why each carries its own
 // opening level instead.
-double rate_at(const Course& course) {
-  return course.experience_per_lap * laps_per_hour(course) + course.bonus_per_hour;
+double rate_at(const Course& course, bool diary = false) {
+  const double paid =
+      diary ? course.diary_experience_per_lap.value_or(course.experience_per_lap) : course.experience_per_lap;
+  return paid * laps_per_hour(course, diary) + course.bonus_per_hour;
 }
 
 // `(level, experience an hour)` for a course, one point or two.

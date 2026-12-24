@@ -119,6 +119,20 @@ OMap<Rune> gotr_runes(const ChunkInfo& info, const OMap<double>& experience) {
   return found;
 }
 
+// `(level, xp per hour)` for the minigame, at each of `levels`.
+//
+// Levels below `GOTR_LEVEL` are dropped rather than priced at zero: the
+// minigame refuses them, which is not the same as being slow.
+std::vector<std::pair<int, double>> rates(const OMap<Rune>& runes, const std::vector<std::pair<int, double>>& bands) {
+  std::vector<std::pair<int, double>> found;
+  for (const int level : kCurveSteps) {
+    if (level < kGotrLevel) continue;
+    const double mix = rune_mix(runes, level), essence = essence_per_hour(bands, runes, level);
+    if (mix > 0 && essence > 0) found.emplace_back(level, mix * essence);
+  }
+  return found;
+}
+
 }  // namespace
 
 // `{skill: bands}` for Guardians of the Rift, over all twelve challenges.
@@ -146,12 +160,8 @@ Methods methods(const ChunkInfo& info, const Nested& valid, const std::vector<st
     if (str(task).find(kGuardianSuffix) != std::string::npos) tasks.push_back(str(task));
   std::ranges::sort(tasks);
   if (runes.empty() || bands.empty()) return {};
-  for (const int level : kCurveSteps) {
-    if (level < kGotrLevel) continue;
-    const double mix = rune_mix(runes, level), essence = essence_per_hour(bands, runes, level);
-    if (mix > 0 && essence > 0)
-      for (const std::string& task : tasks) out.add("Runecraft", kActivity, mix * essence, level, modelled(), task);
-  }
+  for (const auto& [level, rate] : rates(runes, bands))
+    for (const std::string& task : tasks) out.add("Runecraft", kActivity, rate, level, modelled(), task);
   return std::move(out.found);
 }
 

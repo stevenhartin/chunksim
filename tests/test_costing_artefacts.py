@@ -6,7 +6,7 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import artefacts as af
+from engine.costing import artefacts as af
 
 
 class TestItReproducesThePublishedTable:
@@ -111,13 +111,13 @@ class TestReachability:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "artefacts.methods(" in source
+        assert "artefacts::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(af.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(af.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`artefacts.py`" in listing
+        assert "`artefacts`" in listing

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from chunksim.costing import greenman
-from chunksim.remote.recipes import Recipe
+from engine.costing import greenman
+from engine.remote.recipes import Recipe
 
 
 def _recipe(output: str, ticks: float | None) -> Recipe:

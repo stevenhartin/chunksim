@@ -520,7 +520,7 @@ def test_active_tasks_match_the_live_oracle(
             continue
         state, unlocked = load_map_state(payload, real_export, real_tasks_map)
         tasks = derive(state, unlocked).other_tasks.categories[category]
-        ours = {name for group in tasks.groups for name in group.active} | tasks.current_chunk
+        ours = {name for group in tasks.groups for name in group.active} | set(tasks.current_chunk)
 
         expected = _KNOWN_ORACLE_DELTA.get((map_id, category))
         assert expected is not None, (

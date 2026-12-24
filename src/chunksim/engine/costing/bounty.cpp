@@ -112,10 +112,9 @@ int slots_at(int level) {
 
 struct Bounty {
   int level, experience;
-  Sym board, monster, item;
+  Sym notice_board, monster, item;
   double kills;
 };
-using Hits = OMap<int>;
 
 // `quantity` over a rarity written `1/10`: exact there, so one division is.
 double kills_for(int quantity, std::string_view rarity) {
@@ -152,27 +151,113 @@ std::unordered_map<Sym, std::vector<int>> monster_chunks(const Dict& chunks, con
   return found;
 }
 
+// The scraped table as `Bounty`s.
+std::vector<Bounty> bounties_from(const Dict& blob) {
+  std::vector<Bounty> found;
+  const Value* rows = get(blob, "tasks");
+  if (rows == nullptr || rows->as_list() == nullptr) return found;
+  for (const Value& row : *rows->list) {
+    if (row.as_dict() == nullptr) continue;
+    const auto name = [&](const char* field, const char* otherwise) {
+      const Value* said = get(*row.dict, field);
+      return said != nullptr && said->is_str() ? said->s : intern(otherwise);
+    };
+    const auto count = [&](const char* field) { return static_cast<int>(get(*row.dict, field)->num()); };
+    found.push_back({count("level"), count("experience"), name("notice_board", ""), name("monster", ""),
+                     name("item", ""), kills_for(count("quantity"), str(name("rarity", "1/1")))});
+  }
+  return found;
+}
+
+// `Boat combat`'s health table.
+OMap<int> hitpoints_from(const Dict& blob) {
+  OMap<int> found;
+  for (const auto& [monster, health] : mapping(blob, "hitpoints")) found[monster] = static_cast<int>(health.num());
+  return found;
+}
+
+// The tasks a player would hold for one monster, fewest kills first.
+//
+// **One per distinct item**, since two bounties for the same drop cannot be
+// held at once, and no more than the level allows.
+std::vector<Bounty> chosen(std::vector<Bounty> bounties, int level) {
+  std::ranges::stable_sort(bounties, {}, &Bounty::kills);
+  std::unordered_set<Sym> items;
+  std::vector<Bounty> picked;
+  for (const Bounty& bounty : bounties)
+    if (bounty.level <= level && static_cast<int>(picked.size()) < slots_at(level) && items.insert(bounty.item).second)
+      picked.push_back(bounty);
+  return picked;
+}
+
+// One monster's best answer at a level.
 struct Hunt {
   Sym monster;
-  double xp_per_hour;
+  int hitpoints, hops;
+  std::vector<Bounty> tasks;
+  double player_dps = 0;
+  double kills() const {
+    std::vector<double> each;
+    for (const Bounty& task : tasks) each.push_back(task.kills);
+    return py::sum(each);
+  }
+  double seconds() const {
+    const double dps = player_dps + kCannonDps;
+    return dps <= 0 ? 0.0 : kills() * hitpoints / dps + 2 * hops * courier::kSecondsPerHop;
+  }
+  // The damage plus the hand-ins.
+  double experience() const {
+    std::vector<double> paid;
+    for (const Bounty& task : tasks) paid.push_back(task.experience);
+    return kills() * hitpoints * kXpPerDamage + py::sum(paid);
+  }
+  double xp_per_hour() const { return seconds() > 0 ? experience() * kSecondsPerHour / seconds() : 0.0; }
 };
 
-// The nearest hour's worth of one monster: every task it offers at this level,
-// one an item, cheapest first.
-std::optional<double> hunt_rate(std::vector<const Bounty*> offered, int level, int health, int hops, double player_dps) {
-  std::ranges::stable_sort(offered, {}, &Bounty::kills);
-  std::unordered_set<Sym> items;
-  std::vector<double> kills, paid;
-  for (const Bounty* bounty : offered)
-    if (bounty->level <= level && static_cast<int>(kills.size()) < slots_at(level) && items.insert(bounty->item).second) {
-      kills.push_back(bounty->kills);
-      paid.push_back(bounty->experience);
-    }
-  if (kills.empty()) return std::nullopt;
-  const double dps = player_dps + kCannonDps, killed = py::sum(kills);
-  const double seconds = dps <= 0 ? 0.0 : killed * health / dps + 2 * hops * courier::kSecondsPerHop;
-  const double experience = killed * health * kXpPerDamage + py::sum(paid);
-  return seconds > 0 ? experience * kSecondsPerHour / seconds : 0.0;
+// One monster this map can hunt: all of a hunt that no level changes.
+struct Quarry {
+  Sym monster;
+  int hitpoints, hops;
+  double player_dps;
+  std::vector<Bounty> offered;
+};
+
+// Every monster this map can hunt, whatever the level.
+//
+// `boards` is one sea-hop map per reachable notice board, so the trip charged
+// is from the nearest board to the nearest water the monster is in.
+std::vector<Quarry> quarries_for(const std::vector<Bounty>& bounties, const OMap<int>& hitpoints,
+                                 const SourceTable& reachable_monsters,
+                                 const std::unordered_map<Sym, std::vector<int>>& placements,
+                                 const std::vector<courier::Hops>& boards, const OMap<double>& kills_per_hour) {
+  OMap<std::vector<Bounty>> by_monster;
+  for (const Bounty& bounty : bounties) by_monster[bounty.monster].push_back(bounty);
+  std::vector<Quarry> found;
+  for (const auto& [monster, offered] : by_monster) {
+    const Sym upstream = upstream_name(monster);
+    if (!reachable_monsters.contains(upstream)) continue;
+    const int* health = hitpoints.find(monster);
+    if (health == nullptr || *health == 0) health = hitpoints.find(upstream);
+    if (health == nullptr || *health == 0) continue;
+    std::optional<int> hops;
+    if (const auto placed = placements.find(upstream); placed != placements.end())
+      for (const int chunk : placed->second)
+        for (const courier::Hops& from : boards)
+          if (const auto at = from.find(chunk); at != from.end() && (!hops || at->second < *hops)) hops = at->second;
+    const double* rate = kills_per_hour.find(upstream);
+    if (hops && rate != nullptr && *rate > 0)
+      found.push_back({monster, *health, *hops, *rate * *health / kSecondsPerHour, offered});
+  }
+  return found;
+}
+
+// Every one of them at `level`, priced.
+std::vector<Hunt> hunts_for(const std::vector<Quarry>& quarries, int level) {
+  std::vector<Hunt> found;
+  for (const Quarry& q : quarries)
+    if (auto tasks = chosen(q.offered, level); !tasks.empty())
+      found.push_back({q.monster, q.hitpoints, q.hops, std::move(tasks), q.player_dps});
+  return found;
 }
 
 }  // namespace
@@ -185,32 +270,19 @@ Methods methods(const Nested& valid, const SourceTable& monsters, const Dict& he
                 const Dict& courier_blob, const Dict& bounty_blob, const Heuristics& heuristics) {
   Offers out;
   if (!offered(valid, kSkill, kTask)) return {};
-  const Dict& hitpoints = mapping(bounty_blob, "hitpoints");
-  const Value* rows = get(bounty_blob, "tasks");
-  if (rows == nullptr || rows->as_list() == nullptr || hitpoints.empty()) return {};
+  std::vector<Bounty> bounties = bounties_from(bounty_blob);
+  const OMap<int> hitpoints = hitpoints_from(bounty_blob);
+  if (bounties.empty() || hitpoints.empty()) return {};
   const OMap<courier::Port> ports = courier::ports_from(courier_blob);
   const courier::Seas seas(info, held);
   const courier::Reach reach = courier::reachable_ports(ports, valid, seas);
   if (reach.boards.empty()) return {};
 
-  std::vector<Bounty> bounties;
-  OMap<std::vector<const Bounty*>> by_monster;
-  std::set<int> levels;
-  for (const Value& row : *rows->list) {
-    if (row.as_dict() == nullptr) continue;
-    const auto name = [&](const char* field, const char* otherwise) {
-      const Value* said = get(*row.dict, field);
-      return said != nullptr && said->is_str() ? said->s : intern(otherwise);
-    };
-    const auto count = [&](const char* field) { return static_cast<int>(get(*row.dict, field)->num()); };
-    if (const Sym board = name("notice_board", ""); reach.boards.contains(board))
-      bounties.push_back({count("level"), count("experience"), board, name("monster", ""), name("item", ""),
-                          kills_for(count("quantity"), str(name("rarity", "1/1")))});
-  }
+  std::erase_if(bounties, [&](const Bounty& bounty) { return !reach.boards.contains(bounty.notice_board); });
   if (bounties.empty()) return {};
+  std::set<int> levels;
   std::unordered_set<Sym> wanted;
   for (const Bounty& bounty : bounties) {
-    by_monster[bounty.monster].push_back(&bounty);
     levels.insert(bounty.level);
     wanted.insert(upstream_name(bounty.monster));
   }
@@ -219,46 +291,20 @@ Methods methods(const Nested& valid, const SourceTable& monsters, const Dict& he
   std::vector<courier::Hops> boards;
   for (const Sym name : reach.boards) boards.push_back(seas.hops_from(ports.find(name)->chunk));
   const auto placements = monster_chunks(info.chunks(), wanted);
-  std::unordered_set<Sym> rated;  // `BountyMonster[+]`, the only ones asked about
+  OMap<double> kills_per_hour;  // of `BountyMonster[+]`, the only ones asked about
   if (const Value* family = get(mapping(info.code_items(), "monstersPlus"), "BountyMonster[+]");
       family != nullptr && family->as_list() != nullptr)
     for (const Value& member : *family->list)
-      if (member.is_str()) rated.insert(member.s);
-
-  struct Quarry {
-    Sym monster;
-    int health, hops;
-    double dps;
-    const std::vector<const Bounty*>* offered;
-  };
-  std::vector<Quarry> quarries;
-  for (const auto& [monster, offered] : by_monster) {
-    const Sym upstream = upstream_name(monster);
-    if (!monsters.contains(upstream) || !rated.contains(upstream)) continue;
-    const auto health_of = [&](Sym name) {
-      const Value* said = hitpoints.find(name);
-      return said == nullptr ? 0 : static_cast<int>(said->num());
-    };
-    int health = health_of(monster);
-    if (health == 0) health = health_of(upstream);
-    if (health == 0) continue;
-    std::optional<int> hops;
-    if (const auto placed = placements.find(upstream); placed != placements.end())
-      for (const int chunk : placed->second)
-        for (const courier::Hops& from : boards)
-          if (const auto at = from.find(chunk); at != from.end() && (!hops || at->second < *hops)) hops = at->second;
-    const double rate = heuristics.kills_per_hour(upstream).value;
-    if (hops && rate > 0) quarries.push_back({monster, health, *hops, rate * health / kSecondsPerHour, &offered});
-  }
+      if (member.is_str()) kills_per_hour[member.s] = heuristics.kills_per_hour(member.s).value;
+  const std::vector<Quarry> quarries = quarries_for(bounties, hitpoints, monsters, placements, boards, kills_per_hour);
   double best = 0.0;
   for (const int level : levels) {
-    std::optional<Hunt> chosen;
-    for (const Quarry& q : quarries)
-      if (const auto rate = hunt_rate(*q.offered, level, q.health, q.hops, q.dps); rate && (!chosen || *rate > chosen->xp_per_hour))
-        chosen = Hunt{q.monster, *rate};
-    if (!chosen || chosen->xp_per_hour <= best + 1.0) continue;
-    best = chosen->xp_per_hour;
-    out.add(kSkill, std::string(kMethod) + " (" + str(chosen->monster) + ")", best, level, guess(), kTask);
+    const std::vector<Hunt> hunts = hunts_for(quarries, level);
+    if (hunts.empty()) continue;
+    const Hunt& hunt = *std::ranges::max_element(hunts, {}, &Hunt::xp_per_hour);
+    if (hunt.xp_per_hour() <= best + 1.0) continue;
+    best = hunt.xp_per_hour();
+    out.add(kSkill, std::string(kMethod) + " (" + str(hunt.monster) + ")", best, level, guess(), kTask);
   }
   return std::move(out.found);
 }

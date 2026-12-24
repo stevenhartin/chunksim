@@ -7,10 +7,10 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import courier
-from chunksim.costing.gathering import GUESS
-from chunksim.costing.heuristics import ComputedMethod
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import courier
+from engine.costing.gathering import GUESS
+from engine.costing.heuristics import ComputedMethod
+from engine.model.chunkinfo import ChunkInfo
 
 #: Four ports in a row on one east-west line, so the sea hops are readable:
 #: chunk ids differ by 1 along x. `Cove` has no board.
@@ -57,17 +57,30 @@ def _methods(**kw: Any) -> dict[str, tuple[ComputedMethod, ...]]:
     return courier.methods(**args)
 
 
+def _seas(held: Any) -> Any:
+    """The water a map holding these chunks has, out of `_OCEAN`."""
+    ocean = ChunkInfo({"rollingChunks": {"ocean": _OCEAN}})
+    return courier.Seas(ocean, dict.fromkeys(held, True))
+
+
+def _sea_hops(source: str, held: Any) -> dict[str, int]:
+    return {str(chunk): hops for chunk, hops in _seas(held).hops_from(int(source)).items()}
+
+
 class TestTheSea:
     def test_a_coastal_chunk_is_navigable_through_its_water_section(self) -> None:
         """A port is land; what makes it sailable is the `W` section beside
         the land ones, which is how the export carries a chunk's water."""
         found = courier.navigable_chunks(
-            ["50"], {"60": {"1": [], "W1": []}, "70": {"1": [], "2": []}}
+            ChunkInfo({
+                "rollingChunks": {"ocean": ["50"]},
+                "sections": {"60": {"1": [], "W1": []}, "70": {"1": [], "2": []}},
+            })
         )
-        assert found == frozenset({"50", "60"})
+        assert found == frozenset({50, 60})
 
     def test_hops_are_grid_adjacency_over_water_the_map_holds(self) -> None:
-        hops = courier.sea_hops("1000", frozenset(_OCEAN), frozenset(_OCEAN))
+        hops = _sea_hops("1000", frozenset(_OCEAN))
         assert hops["1002"] == 2
         assert hops["1006"] == 6
 
@@ -76,18 +89,18 @@ class TestTheSea:
         locations and says nothing about the sea; requiring the crossing is
         stricter than upstream, deliberately."""
         held = frozenset(_OCEAN) - {"1003"}
-        hops = courier.sea_hops("1000", frozenset(_OCEAN), held)
+        hops = _sea_hops("1000", held)
         assert "1002" in hops
         assert "1006" not in hops
 
     def test_a_chunk_the_map_does_not_hold_is_not_a_source(self) -> None:
-        assert courier.sea_hops("1000", frozenset(_OCEAN), frozenset()) == {}
+        assert _sea_hops("1000", frozenset()) == {}
 
 
 class TestWhatCounts:
     def test_a_ledger_only_port_is_reachable_by_its_chunk(self) -> None:
         ports = courier.ports_from(_BLOB)
-        usable, boards = courier.reachable_ports(ports, _VALID, frozenset(_OCEAN))
+        usable, boards = courier.reachable_ports(ports, _VALID, _seas(_OCEAN))
         assert usable == {"Alpha", "Beta", "Gamma", "Cove"}
         assert boards == {"Alpha", "Beta", "Gamma"}
 
@@ -98,7 +111,7 @@ class TestWhatCounts:
         thin: dict[str, dict[str, object]] = {
             "Sailing": {courier.BOARD_TASK.format(port="Alpha"): {}}
         }
-        usable, boards = courier.reachable_ports(ports, thin, frozenset(_OCEAN))
+        usable, boards = courier.reachable_ports(ports, thin, _seas(_OCEAN))
         assert boards == {"Alpha"}
         assert "Beta" in usable  # its chunk is held, so it can still be a ledger
 
@@ -114,9 +127,11 @@ class TestTheBestLeg:
         legs = courier.legs_for(
             courier.tasks_from(_BLOB),
             courier.ports_from(_BLOB),
-            frozenset({"Alpha", "Beta", "Gamma"}),
-            frozenset({"Alpha", "Beta", "Gamma"}),
-            {"1000": {"1002": 2, "1006": 6}},
+            courier.Reach(
+                usable=frozenset({"Alpha", "Beta", "Gamma"}),
+                boards=frozenset({"Alpha", "Beta", "Gamma"}),
+            ),
+            {"Alpha": {1002: 2, 1006: 6}},
             1,
         )
         (leg,) = legs
@@ -133,9 +148,10 @@ class TestTheBestLeg:
         legs = courier.legs_for(
             courier.tasks_from(_BLOB),
             courier.ports_from(_BLOB),
-            frozenset({"Alpha", "Beta"}),
-            frozenset({"Alpha", "Beta"}),
-            {"1000": {"1002": 2}},
+            courier.Reach(
+                usable=frozenset({"Alpha", "Beta"}), boards=frozenset({"Alpha", "Beta"})
+            ),
+            {"Alpha": {1002: 2}},
             7,
         )
         (leg,) = legs
@@ -192,6 +208,12 @@ class TestReachability:
         assert _methods(blob={}) == {}
 
 
+def _whole_sea(real_export: ChunkInfo) -> Any:
+    """Every navigable chunk, all of them held."""
+    held = {str(chunk): True for chunk in courier.navigable_chunks(real_export)}
+    return courier.Seas(real_export, held)
+
+
 @pytest.mark.real_export
 class TestAgainstTheRealTable:
     def test_the_fitted_constants_still_reproduce_the_published_figure(
@@ -201,21 +223,16 @@ class TestAgainstTheRealTable:
         anchor is the optimisation guide's "around 200k/hr" for a good route on
         a complete port set. If the table or the sea changes under them, this
         is what says so."""
-        from chunksim.store import cache
+        from engine.store import cache
 
         blob = cache.read_blob(cache.COURIER_BLOB_NAME)["data"]
         ports = courier.ports_from(blob)
         every = frozenset(ports)
         boards = frozenset(n for n, p in ports.items() if p.board)
-        navigable = courier.navigable_chunks(
-            real_export.rolling_chunks.get("ocean") or (), real_export.sections
-        )
-        distances = {
-            ports[n].chunk: courier.sea_hops(ports[n].chunk, navigable, navigable)
-            for n in every
-        }
+        seas = _whole_sea(real_export)
+        distances = {n: seas.hops_from(ports[n].chunk) for n in every}
         leg = courier.best_leg(
-            courier.legs_for(courier.tasks_from(blob), ports, every, boards, distances, 99)
+            courier.legs_for(courier.tasks_from(blob), ports, courier.Reach(every, boards), distances, 99)
         )
         assert leg is not None
         assert courier.rate_of(leg) == pytest.approx(
@@ -228,21 +245,16 @@ class TestAgainstTheRealTable:
         """The second half of the calibration, and the only check available on
         the *ranking*: `Guide:Courier Task Optimizations` names prif-to-lunar
         among its routes, and the model picks it out of 271 legs."""
-        from chunksim.store import cache
+        from engine.store import cache
 
         blob = cache.read_blob(cache.COURIER_BLOB_NAME)["data"]
         ports = courier.ports_from(blob)
         every = frozenset(ports)
         boards = frozenset(n for n, p in ports.items() if p.board)
-        navigable = courier.navigable_chunks(
-            real_export.rolling_chunks.get("ocean") or (), real_export.sections
-        )
-        distances = {
-            ports[n].chunk: courier.sea_hops(ports[n].chunk, navigable, navigable)
-            for n in every
-        }
+        seas = _whole_sea(real_export)
+        distances = {n: seas.hops_from(ports[n].chunk) for n in every}
         leg = courier.best_leg(
-            courier.legs_for(courier.tasks_from(blob), ports, every, boards, distances, 99)
+            courier.legs_for(courier.tasks_from(blob), ports, courier.Reach(every, boards), distances, 99)
         )
         assert leg is not None
         assert (leg.origin, leg.destination) == ("Prifddinas", "Lunar Isle")
@@ -253,24 +265,22 @@ class TestAgainstTheRealTable:
         """**Why grid adjacency and not the `sections` branch.** That branch is
         walking connectivity and breaks the water into dozens of pieces; open
         water should be one."""
-        navigable = courier.navigable_chunks(
-            real_export.rolling_chunks.get("ocean") or (), real_export.sections
-        )
+        navigable = courier.navigable_chunks(real_export)
         first = next(iter(sorted(navigable)))
-        assert len(courier.sea_hops(first, navigable, navigable)) == len(navigable)
+        assert len(_whole_sea(real_export).hops_from(first)) == len(navigable)
 
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "courier.methods(" in source
+        assert "courier::methods(" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
         listing = (
             pathlib.Path(courier.__file__)
-            .with_name("__init__.py")
+            .with_name("README.md")
             .read_text(encoding="utf-8")
         )
-        assert "`courier.py`" in listing
+        assert "`courier`" in listing

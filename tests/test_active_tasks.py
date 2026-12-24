@@ -386,7 +386,6 @@ def test_the_active_skill_task_matches_the_live_oracle(
     boost table, the availability lookup or the arithmetic right.
     """
     from engine.derive import boosts
-    from engine.derive.other_tasks import CATEGORIES
     from engine.derive.pipeline import derive, load_map_state
     from engine.model.firebase import decode_challenge_keyed
     from engine.store.cache import data_root, list_maps, read_cache
@@ -394,7 +393,7 @@ def test_the_active_skill_task_matches_the_live_oracle(
     root = data_root()
     fetched = [entry.map_id for entry in list_maps(root) if entry.kind == "fetched"]
     assert fetched, "no fetched maps cached to compare against"
-    not_a_skill = {*CATEGORIES, "BiS"}
+    not_a_skill = {"Diary", "Quest", "Extra", "BiS"}
 
     checked = 0
     for map_id in fetched:

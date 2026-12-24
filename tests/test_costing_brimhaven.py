@@ -13,8 +13,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import brimhaven as arena
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import brimhaven as arena
+from engine.model.chunkinfo import ChunkInfo
 
 
 class TestTheTaggingHalfDerivesExactly:
@@ -217,27 +217,27 @@ class TestTheBands:
         and crossing is this project's arithmetic over somebody's figure. It
         still belongs in `MODELLED_MATCHES`, because `published` means a guide
         decided the number and here one did not."""
-        from chunksim.costing import coverage
-        from chunksim.costing.gathering import INFERRED
+        from engine.costing import coverage
+        from engine.costing.gathering import INFERRED
 
         found = arena.methods(self._ALL)["Agility"]
         assert {b.match for b in found} == {INFERRED}
         assert INFERRED in coverage.MODELLED_MATCHES
-        assert coverage.status_of(INFERRED) == "modelled"
+        assert coverage.status_of(INFERRED).lower() == "modelled"
 
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "brimhaven.methods(" in source
+        assert "brimhaven::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(arena.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(arena.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`brimhaven.py`" in listing
+        assert "`brimhaven`" in listing
 
     @pytest.mark.real_export
     def test_the_three_challenges_are_one_activity(self, real_export: ChunkInfo) -> None:

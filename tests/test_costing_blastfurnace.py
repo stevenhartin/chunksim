@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pathlib
 
-from chunksim.costing import blastfurnace as bf
-from chunksim.costing.gathering import CONFIRMED, GUESS
+from engine.costing import blastfurnace as bf
+from engine.costing.gathering import CONFIRMED, GUESS
 
 _PUMP, _PEDALS = bf.TREADMILLS
 _VALID: dict[str, dict[str, object]] = {
@@ -95,13 +95,13 @@ class TestReachability:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "blastfurnace.methods(" in source
+        assert "blastfurnace::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(bf.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(bf.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`blastfurnace.py`" in listing
+        assert "`blastfurnace`" in listing

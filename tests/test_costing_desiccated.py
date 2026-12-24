@@ -6,9 +6,9 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import desiccated
-from chunksim.costing.gathering import CONFIRMED
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import desiccated
+from engine.costing.gathering import CONFIRMED
+from engine.model.chunkinfo import ChunkInfo
 
 _ALL: dict[str, dict[str, object]] = {
     "Runecraft": {task: {} for task in desiccated.TASKS}
@@ -126,7 +126,7 @@ class TestUpstreamStillCarriesWhatThisNames:
     def test_a_page_comes_only_from_the_titans(self, real_export: ChunkInfo) -> None:
         """The rate is the Royal Titans' kill rate, so a second source of
         desiccated pages would make it wrong rather than incomplete."""
-        from chunksim.derive.search import build_world_index
+        from engine.derive.search import build_world_index
 
         world = build_world_index(real_export)
         sources = world.item_sources.get("Desiccated page") or ()
@@ -140,15 +140,15 @@ class TestUpstreamStillCarriesWhatThisNames:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "desiccated.methods(" in source
+        assert "desiccated::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
         listing = (
             pathlib.Path(desiccated.__file__)
-            .with_name("__init__.py")
+            .with_name("README.md")
             .read_text(encoding="utf-8")
         )
-        assert "`desiccated.py`" in listing
+        assert "`desiccated`" in listing

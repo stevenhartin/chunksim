@@ -52,7 +52,8 @@ constexpr int kLevel = 38;
 // What a report calls it.
 constexpr const char* kActivity = "dense essence block";
 
-
+// Crafting experience per Mining experience on one swing.
+double share() { return kCraftingExperience / kMiningExperience; }
 
 }  // namespace
 
@@ -67,8 +68,7 @@ Methods methods(const std::vector<ComputedMethod>* mining, const Nested& valid) 
   const std::string knob = std::string("training/") + kTask + "/" + kFromSkill;
   for (const ComputedMethod& band : *mining)
     if (band.knob == knob && band.xp_per_hour > 0)
-      out.add(kSkill, kActivity, band.xp_per_hour * (kCraftingExperience / kMiningExperience), band.level, band.match,
-              kTask);
+      out.add(kSkill, kActivity, band.xp_per_hour * share(), band.level, band.match, kTask);
   return std::move(out.found);
 }
 

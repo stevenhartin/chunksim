@@ -50,7 +50,11 @@ constexpr const char* kLibraryMatch = "modelled";
 // The words upstream gives the two challenges.
 constexpr const char* kLibraryPhrase = "at the ~|Arceuus Library|~ for ";
 
-
+// Experience an hour at `level`, spending every tome on `skill`.
+double xp_per_hour(Sym skill, int level) {
+  const double* per_level = kExperiencePerLevel.find(skill);
+  return per_level == nullptr || level <= 0 ? 0.0 : *per_level * level * kBooksPerHour;
+}
 
 }  // namespace
 
@@ -61,12 +65,12 @@ constexpr const char* kLibraryPhrase = "at the ~|Arceuus Library|~ for ";
 // 5 experience a tome and a level-99 player 495.
 Methods methods(const ChunkInfo& info, const Nested& valid) {
   Offers out;
-  for (const auto& [skill, per_level] : kExperiencePerLevel)
+  for (const auto& [skill, _] : kExperiencePerLevel)
     for (const Challenge* c : known_tasks(info, valid, str(skill))) {
       const std::string& task = str(c->name);
       if (!c->primary || task.find(kLibraryPhrase) == std::string::npos || !task.ends_with(str(skill) + " xp")) continue;
       for (const int level : levels_from(1))
-        out.add(str(skill), kActivity, per_level * level * kBooksPerHour, level, modelled(), task);
+        out.add(str(skill), kActivity, xp_per_hour(skill, level), level, modelled(), task);
     }
   return std::move(out.found);
 }

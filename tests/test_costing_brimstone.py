@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import brimstone
-from chunksim.costing.heuristics import Heuristics, Superior
-from chunksim.costing.slayer import MasterRate, TaskRate
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.combat import MonsterStats
+from engine.costing import brimstone
+from engine.costing.heuristics import Heuristics, Superior
+from engine.costing.slayer import MasterRate, TaskRate
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.combat import MonsterStats
 
 
 class TestKeyDropChance:
@@ -187,7 +187,7 @@ class TestEffectiveSeconds:
 class TestPriced:
     def test_no_master_is_a_no_op(self) -> None:
         heuristics = Heuristics()
-        assert brimstone.priced(heuristics, None, _info(), frozenset()) is heuristics
+        assert brimstone.priced(heuristics, None, _info(), frozenset()) == heuristics
 
     def test_the_chest_gets_a_real_derived_rate(self) -> None:
         info = _info(

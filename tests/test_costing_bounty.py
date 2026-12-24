@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import bounty, courier
-from chunksim.costing.gathering import GUESS
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import bounty, courier
+from engine.costing.gathering import GUESS
+from engine.model.chunkinfo import ChunkInfo
 
 _BLOB: dict[str, Any] = {
     "tasks": [
@@ -162,9 +162,9 @@ class TestTheBands:
         assert {b.knob for b in bands} == {f"training/{bounty.TASK}/Sailing"}
 
     def test_a_monster_is_found_in_a_section_as_well_as_a_chunk(self) -> None:
-        placed = bounty.monster_chunks(_CHUNKS)
-        assert placed["Tern"] == frozenset({"1002"})
-        assert placed["Orca"] == frozenset({"1004"})
+        placed = bounty.monster_chunks(_CHUNKS, {"Tern", "Orca"})
+        assert placed["Tern"] == frozenset({1002})
+        assert placed["Orca"] == frozenset({1004})
 
 
 @pytest.mark.real_export
@@ -175,7 +175,7 @@ class TestAgainstTheRealTables:
         """`BountyMonster[+]` and the wiki's table are two vocabularies for one
         set, and `MONSTER_ALIASES` is what reconciles them. A miss here is a
         monster silently priced at nothing."""
-        from chunksim.store import cache
+        from engine.store import cache
 
         blob = cache.read_blob(cache.BOUNTY_BLOB_NAME)["data"]
         family = real_export.code_items["monstersPlus"]["BountyMonster[+]"]
@@ -193,7 +193,7 @@ class TestAgainstTheRealTables:
         trials, with optimal rates in-between the two", which is why
         `CANNON_DPS` is zero: five damage a second of crew puts the ceiling map
         at 211,027, outside the band on the wrong side."""
-        from chunksim.store import cache
+        from engine.store import cache
 
         blob = cache.read_blob(cache.BOUNTY_BLOB_NAME)["data"]
         rows = bounty.bounties_from(blob)
@@ -202,11 +202,13 @@ class TestAgainstTheRealTables:
         # A generous stand-in for a complete map: every monster reachable,
         # every board three hops away.
         family = real_export.code_items["monstersPlus"]["BountyMonster[+]"]
-        hunts = bounty.hunts_for(
-            rows, health, family, bounty.monster_chunks(real_export.chunks),
-            {"board": {chunk: 3 for chunk in real_export.chunks}},
-            {name: 120.0 for name in family}, 99,
+        quarries = bounty.quarries_for(
+            rows, health, dict.fromkeys(family, {}),
+            bounty.monster_chunks(real_export.chunks, set(family)),
+            [{int(chunk): 3 for chunk in real_export.chunks if chunk.isdigit()}],
+            {name: 120.0 for name in family},
         )
+        hunts = bounty.hunts_for(quarries, 99)
         assert hunts
         best = max(h.xp_per_hour for h in hunts)
         assert 80_000 < best < 200_000, best
@@ -217,18 +219,18 @@ class TestItIsWiredIn:
         """**Order is load-bearing.** Before `enrich` the kill rates are
         `DEFAULT_KPH`, so boat combat would price off a stand-in and throw the
         simulated answer away."""
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "bounty.methods(" in source
-        assert source.index("dps_bridge.enrich_incremental(") < source.index(
-            "bounty.methods("
+        assert "bounty::methods(" in source
+        assert source.index("session.enrich(") < source.index(
+            "bounty::methods("
         )
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
         listing = (
             pathlib.Path(bounty.__file__)
-            .with_name("__init__.py")
+            .with_name("README.md")
             .read_text(encoding="utf-8")
         )
-        assert "`bounty.py`" in listing
+        assert "`bounty`" in listing

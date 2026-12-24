@@ -67,7 +67,8 @@ constexpr double kTicksPerHour = 6000.0;
 // pay Prayer rather than Smithing.
 constexpr double kShardsPerDeposit = 7.5;
 
-
+// Smithing experience an hour smashing deposits, supply aside.
+double xp_per_hour() { return kExperience * kTicksPerHour / kTicks; }
 
 }  // namespace
 
@@ -75,7 +76,7 @@ constexpr double kShardsPerDeposit = 7.5;
 Methods methods(const Nested& valid) {
   Offers out;
   if (offered(valid, kSkill, kTask))
-    out.add(kSkill, kActivity, kExperience * kTicksPerHour / kTicks, kLevel, confirmed(), kTask);
+    out.add(kSkill, kActivity, xp_per_hour(), kLevel, confirmed(), kTask);
   return std::move(out.found);
 }
 

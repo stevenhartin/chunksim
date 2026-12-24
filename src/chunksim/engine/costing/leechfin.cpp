@@ -51,7 +51,8 @@ constexpr const char* kFish = "Leechfin";
 // level, and holding one means having reached Fishing 78 already.
 constexpr int kOpensAt = 1;
 
-
+// The cut alone, before the fish is charged.
+double xp_per_hour() { return kExperience * kSecondsPerHour / (kCutTicks * kTickSeconds); }
 
 }  // namespace
 
@@ -59,7 +60,7 @@ constexpr int kOpensAt = 1;
 Methods methods(const Nested& valid) {
   Offers out;
   if (offered(valid, kSkill, kTask))
-    out.add(kSkill, "leechfin", kExperience * kSecondsPerHour / (kCutTicks * kTickSeconds), kOpensAt, confirmed(), kTask);
+    out.add(kSkill, "leechfin", xp_per_hour(), kOpensAt, confirmed(), kTask);
   return std::move(out.found);
 }
 

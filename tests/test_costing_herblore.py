@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import herblore
-from chunksim.costing.recipe_rates import rate_for
-from chunksim.remote.recipes import Material, Recipe
+from engine.costing import herblore
+from engine.costing.recipe_rates import RecipeBook, ticks_for
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.recipes import Material, Recipe
 
 
 def _recipe(output: str, materials: tuple[str, ...], ticks: int | None) -> Recipe:
@@ -59,10 +60,16 @@ def test_an_untimed_recipe_prices_once_a_duration_is_stated() -> None:
     def seconds(name: str, quantity: float) -> float | None:
         return 19.2 * quantity
 
-    assert rate_for([untimed], seconds) is None
-    priced = rate_for([untimed], seconds, {"Ranarr weed": herblore.CLEAN_TICKS})
-    assert priced is not None
-    assert priced[1] > 0
+    assert ticks_for(untimed, {}) is None
+    assert ticks_for(untimed, {"Ranarr weed": herblore.CLEAN_TICKS}) == herblore.CLEAN_TICKS
+
+    task = "Clean the ~|ranarr weed|~"
+    info = ChunkInfo(
+        {"challenges": {"Herblore": {task: {"Output": "Ranarr weed", "Primary": True, "Level": 25}}}}
+    )
+    book = RecipeBook(info, {"Herblore": (untimed,)}, {})
+    ((priced, *_), _coverage) = book.computed_rates({"Herblore": {task: 25}}, seconds)
+    assert priced.xp_per_hour > 0
 
 
 def test_the_stated_tick_is_not_truncated_to_zero() -> None:

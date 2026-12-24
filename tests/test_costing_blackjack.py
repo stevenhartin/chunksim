@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import dataclasses
 import pathlib
 
 import pytest
 
-from chunksim.costing import blackjack as bj
-from chunksim.costing.gathering import CONFIRMED
+from engine.costing import blackjack as bj
+from engine.costing.gathering import CONFIRMED
 
 #: `Thieving training`'s brews column, which is this model's oracle.
 PUBLISHED: dict[int, float] = {
@@ -66,7 +67,7 @@ class TestItLandsOnThePagesOwnCeiling:
     def test_a_knockout_bonus_would_break_that(self) -> None:
         # Which is the reading that settles the thug's silent page: with 10
         # experience a knockout it would be 285,000 at perfect play.
-        with_bonus = bj.TARGETS[-1]._replace(knockout=10.0)
+        with_bonus = dataclasses.replace(bj.TARGETS[-1], knockout=10.0)
         assert bj.ceiling(with_bonus) > 280_000.0
 
 
@@ -111,7 +112,7 @@ class TestItBeatsTheAwakeMethodEverywhere:
     pickpocket and nobody does that to these three."""
 
     def test_the_thug_is_worth_more_than_twice_its_awake_rate(self) -> None:
-        from chunksim.costing import pickpocket
+        from engine.costing import pickpocket
 
         awake = pickpocket.xp_per_hour(137.5, 99, 50.0, 160.0)
         assert bj.xp_per_hour(bj.TARGETS[-1], 99) > 2 * awake
@@ -139,13 +140,13 @@ class TestBands:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "blackjack.methods(" in source
+        assert "blackjack::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(bj.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(bj.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`blackjack.py`" in listing
+        assert "`blackjack`" in listing

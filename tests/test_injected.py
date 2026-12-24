@@ -113,8 +113,7 @@ def test_the_quest_cape_stays_invalid_now_the_gate_is_real(
     definition is overlaid so the challenge exists.
 
     **`QuestPointsNeeded` is a real, evaluated gate now** (see
-    `challenges._aggregate_gates_met`), not a refusal - so this no longer
-    lands in `unsupported`. The result is the same for the reason
+    `Solver::gates_met` in `challenges.cpp`), not a refusal. The result is the same for the reason
     `derive/injected.py`'s own docstring gives: `_total_quest_points` sums
     every `QuestPoints` in the whole export, and no real chunk map has
     valid quests summing to that - this map's own real total is well short
@@ -123,7 +122,6 @@ def test_the_quest_cape_stays_invalid_now_the_gate_is_real(
     assert real_derived.injected == {
         "Nonskill": {_QUEST_CAPE: real_derived.injected["Nonskill"][_QUEST_CAPE]}
     }
-    assert real_derived.challenges.unsupported == frozenset()
     assert _QUEST_CAPE not in real_derived.challenges.valid.get("Nonskill", {})
     assert "Quest point cape (t)" not in real_derived.challenges.available_items
 

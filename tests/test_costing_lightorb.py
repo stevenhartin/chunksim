@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import lightorb
-from chunksim.costing.gathering import GUESS
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import lightorb
+from engine.costing.gathering import GUESS
+from engine.model.chunkinfo import ChunkInfo
 
 _VALID: dict[str, dict[str, object]] = {
     "Crafting": {lightorb.TASK: {}},
@@ -87,11 +87,11 @@ class TestItSupersedesTheWrongJoin:
         """Dropping the credit is the half that matters: blowing an orb is
         glassblowing, so it pays Crafting, and a Firemaking climb credited
         with it read 169,656 against a true 90,950."""
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "per_xp.pop(stale, None)" in source
-        assert "credited.pop(stale, None)" in source
+        assert "per_xp.erase(intern(lightorb::kSuperseded))" in source
+        assert "credited.erase(intern(lightorb::kSuperseded))" in source
 
 
 @pytest.mark.real_export
@@ -109,15 +109,15 @@ class TestUpstreamStillCarriesIt:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "lightorb.methods(" in source
+        assert "lightorb::methods(" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
         listing = (
             pathlib.Path(lightorb.__file__)
-            .with_name("__init__.py")
+            .with_name("README.md")
             .read_text(encoding="utf-8")
         )
-        assert "`lightorb.py`" in listing
+        assert "`lightorb`" in listing
