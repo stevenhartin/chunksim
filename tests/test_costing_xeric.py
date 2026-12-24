@@ -210,11 +210,11 @@ class TestAgainstTheLibrary:
         """"All enemies' stats and health (barring the Great Olm, who only has
         increased stats) are increased" - measured at 1.5x on everything but
         Olm, who is untouched."""
-        from engine.osrs_dps import RaidInputs, scale
-
         from engine.costing import dps_bridge
 
-        index = load_monster_index()
+        index = load_monster_index()  # skips where there is no library to import
+        from engine.osrs_dps import RaidInputs, scale
+
         for target in ("Tekton#Normal", "Vasa Nistirio#Normal"):
             pair = dps_bridge.candidate_targets(index, target)[0][1]
             plain = scale(pair, RaidInputs(party_size=1))

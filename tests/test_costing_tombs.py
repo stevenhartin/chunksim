@@ -136,11 +136,11 @@ class TestAgainstTheLibrary:
         """**Which is why `best` takes a factory per level**: every level is
         the same monsters at different health, so one lookup would price them
         all alike."""
-        from engine.osrs_dps import RaidInputs, scale
-
         from engine.costing import dps_bridge
 
-        index = load_monster_index()
+        index = load_monster_index()  # skips where there is no library to import
+        from engine.osrs_dps import RaidInputs, scale
+
         target = dps_bridge.candidate_targets(index, "Ba-Ba")[0][1]
         low = scale(target, RaidInputs(party_size=1, toa_invocation_level=150))
         high = scale(target, RaidInputs(party_size=1, toa_invocation_level=600))

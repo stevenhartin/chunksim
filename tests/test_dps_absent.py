@@ -11,8 +11,6 @@ from __future__ import annotations
 import pytest
 
 from engine.costing import dps_bridge
-from engine.derive.pipeline import Derived
-from engine.model.chunkinfo import ChunkInfo
 
 pytestmark = pytest.mark.skipif(dps_bridge.AVAILABLE, reason="this build has the calculator in it")
 
@@ -25,6 +23,9 @@ def test_there_is_nothing_to_load() -> None:
 
 
 def test_pricing_a_fight_refuses() -> None:
-    """Loading being safe must not make *using* it quietly answer nothing."""
+    """Loading being safe must not make *using* it quietly answer nothing.
+
+    A fight cannot be asked for at all, since a `Session` wants the `Index` there is
+    none of; what stands behind every one of its methods here is this."""
     with pytest.raises(dps_bridge.DpsUnavailableError):
-        dps_bridge.Session(ChunkInfo({}), Derived(), {}, dps_bridge.Index(), None)
+        dps_bridge.refuse()
