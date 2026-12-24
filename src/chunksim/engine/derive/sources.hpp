@@ -22,7 +22,7 @@ using Sources = OMap<Sym>;           // source -> tag
 using SourceTable = OMap<Sources>;   // name -> sources
 using RateTable = OMap<OMap<Sym>>;   // monster -> item -> rate
 using QuantityTable = OMap<OMap<OMap<Sym>>>;
-using TaskTable = OMap<OMap<Value>>;  // category -> name -> value
+using TaskTable = Nested;  // category -> name -> value
 
 struct SourceIndex {
   SourceTable items, objects, monsters, npcs, shops;
@@ -32,7 +32,7 @@ struct SourceIndex {
 
 struct GatherInputs {
   const Dict& chunk_ids;
-  const Dict& reachable_sections;
+  const Nested& reachable_sections;
   const Dict& rules;
   const Dict& backlogged_sources;
   const Dict& manual_monsters;
@@ -44,6 +44,22 @@ struct GatherInputs {
 };
 
 SourceIndex gather_chunks_info(const ChunkInfo& info, const GatherInputs& in);
+
+// What one loot table gives `entity`: item -> rate, and item -> quantity -> rate.
+// Rolled by a skill rather than a kill, so it never reaches a `SourceIndex`.
+struct LootTable {
+  OMap<Sym> rates;
+  OMap<OMap<Sym>> quantities;
+};
+LootTable loot_table(const ChunkInfo& info, const Dict& rules, const Dict& backlogged_sources,
+                     const Dict& table, Sym entity, bool multiply_quantities = true);
+
+// Every `(skill, task)` a `taskUnlocks` gate reads.
+std::vector<std::pair<Sym, Sym>> task_unlock_pairs(const ChunkInfo& info);
+// Whether any monster's Slayer-only drop table sits behind a level.
+bool slayer_gate_can_bite(const ChunkInfo& info);
+// Slayer task by the monster it assigns; the first to name one wins.
+OMap<Sym> slayer_output_tasks(const ChunkInfo& info);
 
 // Whether `sources` holds one a `taskUnlocks.Items` entry for `unlock` gates.
 bool unlock_gates_source(const ItemUnlock& unlock, Sym source);

@@ -473,8 +473,9 @@ Everything but `gui/` is being ported to C++: `src/chunksim/engine/` (the librar
 the Python), `binding/` (nanobind, built as `chunksim._engine`) and, later, `cli2/`. **The Python is
 still what runs** - nothing in the package imports `_engine` yet - so a change to a ported module has
 to land in both, and `tests/test_engine_*.py` is what notices when it did not. The bar is identical
-answers, last bit and iteration order included: `tools/shadow.py` (sources and challenges) and
-`tools/shadow_walk.py` (the item walk) run both implementations over real and randomised maps.
+answers, last bit and iteration order included: `tools/shadow.py` (sources and challenges),
+`tools/shadow_derive.py` (all of `derive/`) and `tools/shadow_walk.py` (the item walk) run both
+implementations over real and randomised maps.
 `make engine` builds it and `make compile` depends on that, so CMake, Ninja, a C++23 compiler and
 `pip install -e ".[dev]"`'s nanobind are needed to run `make check`.
 

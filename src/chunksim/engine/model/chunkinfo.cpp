@@ -113,6 +113,73 @@ Boost::Where where_of(std::string_view category) {
   return Boost::Where::Nowhere;
 }
 
+std::shared_ptr<const std::vector<ChunkSections>> compile_sections(const Dict& data, const Dict& chunks) {
+  constexpr const char* kUnconnected[] = {"Zanaris", "Puro-Puro", "Player-owned house"};
+  auto out = std::make_shared<std::vector<ChunkSections>>();
+  for (const auto& [chunk, declared] : mapping(data, "sections")) {
+    if (declared.as_dict() == nullptr) continue;
+    ChunkSections& entry = out->emplace_back();
+    entry.chunk = chunk;
+    const Dict& bodies = mapping(mapping(chunks, chunk), "Sections");
+    for (const auto& [id, refs] : *declared.dict) {
+      SectionDef& section = entry.sections.emplace_back();
+      section.id = id;
+      section.base = str(id) == "0";
+      section.water = str(id).find('W') != std::string::npos;
+      if (refs.as_list() != nullptr) {
+        section.unresolved_only = !refs.list->empty();
+        for (const Value& ref : *refs.list) {
+          if (!ref.is_str()) {
+            section.unresolved_only = false;
+            continue;
+          }
+          const std::string& text = str(ref.s);
+          if (text.find("???") == std::string::npos) section.unresolved_only = false;
+          SectionDef::Ref target{ref.s};
+          if (const std::size_t dash = text.find('-'); dash != std::string::npos) {
+            target.chunk = intern(std::string_view(text).substr(0, dash));
+            target.section = intern(std::string_view(text).substr(dash + 1));
+          }
+          section.refs.push_back(target);
+        }
+      }
+      for (const auto& [target, _] : mapping(mapping(bodies, id), "Connect")) {
+        const Sym name = string_of(mapping(chunks, target), "Name");
+        if (name == kNoSym) continue;
+        bool skip = false;
+        for (const char* area : kUnconnected) skip = skip || str(name) == area;
+        if (!skip) section.connects.push_back(name);
+      }
+    }
+  }
+  return out;
+}
+
+std::shared_ptr<const OMap<Equip>> compile_equipment(const Dict& data) {
+  constexpr const char* kStats[] = {
+      "attack_crush",  "attack_slash",   "attack_stab",    "attack_magic",  "attack_ranged",
+      "defence_crush", "defence_magic",  "defence_ranged", "defence_slash", "defence_stab",
+      "melee_strength", "ranged_strength", "magic_damage", "prayer", "attack_speed", "weight"};
+  auto out = std::make_shared<OMap<Equip>>();
+  for (const auto& [name, body] : mapping(data, "equipment")) {
+    if (body.as_dict() == nullptr) continue;
+    Equip& item = (*out)[name];
+    item.name = name;
+    item.raw = body.dict;
+    item.slot = string_of(*body.dict, "slot");
+    const Sym formatted = string_of(*body.dict, "formatted_name");
+    item.formatted = formatted != kNoSym ? formatted : intern(py::lower(str(name)));
+    item.has_weight = has(*body.dict, "weight");
+    item.consumable = flag(*body.dict, "is_consumable");
+    for (std::size_t i = 0; i < item.stats.size(); ++i)
+      if (const Value* stat = get(*body.dict, kStats[i]); stat != nullptr && stat->is_num())
+        item.stats[i] = stat->num();
+    for (const auto& [skill, level] : mapping(*body.dict, "requirements"))
+      if (level.is_num() && level.num() > 1) item.requirements.emplace_back(skill, level.num());
+  }
+  return out;
+}
+
 }  // namespace
 
 bool contains_sections(std::string_view ref) {
@@ -133,7 +200,9 @@ ChunkInfo::ChunkInfo(std::shared_ptr<const Arena> arena, const Dict* data)
       keys_(std::make_shared<KeyMap>()),
       boosts_(std::make_shared<OMap<BoostTable>>()),
       item_unlocks_(std::make_shared<std::vector<ItemUnlock>>()),
-      bones_(std::make_shared<std::vector<Sym>>()) {
+      bones_(std::make_shared<std::vector<Sym>>()),
+      sections_(compile_sections(*data, *chunks_)),
+      equipment_(compile_equipment(*data)) {
   records_.push_back(std::make_shared<std::deque<Challenge>>());
   for (const auto& [skill, entries] : mapping(*data, "challenges"))
     if (entries.as_dict() != nullptr) add_category(skill, *entries.dict);

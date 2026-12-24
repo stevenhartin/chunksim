@@ -54,11 +54,11 @@ class Gather {
     const std::string secondary = rule("Secondary Primary Amount", "1");
     secondary_num_ = rates::build_secondary_primary_num(secondary);
     secondary_denominator_ = rates::secondary_primary_denominator(secondary);
-    overrides();
-    slayer_outputs();
   }
 
   SourceIndex run() {
+    overrides();
+    slayer_outputs();
     for (const auto& [item, _] : in_.manual_equipment)
       out_.items[item][intern("Manually Added Equipment")] = secondary_drop_;
     const Sym puro = intern("Puro-Puro"), k_sections = intern("Sections");
@@ -67,7 +67,7 @@ class Gather {
       const Dict& entry = mapping(info_.chunks(), chunk_id);
       if (entry.empty() || (chunk_id == puro && !puro_open)) continue;
       if (const Dict& sections = mapping(entry, k_sections); !sections.empty()) {
-        const Dict& reachable = mapping(in_.reachable_sections, chunk_id);
+        const Dict& reachable = sub(in_.reachable_sections, chunk_id);
         for (const auto& [section_id, section] : sections) {
           const Value* open = reachable.find(section_id);
           if (open == nullptr || !open->truthy() || section.as_dict() == nullptr) continue;
@@ -79,6 +79,15 @@ class Gather {
     manual();
     task_unlocks();
     return std::move(out_);
+  }
+
+  LootTable measure(const Dict& table, Sym entity, bool multiply) {
+    multiply_ = multiply;
+    resolve_table(table, entity);
+    LootTable out;
+    if (auto* rates = out_.drop_rates.find(entity)) out.rates = std::move(*rates);
+    if (auto* quantities = out_.drop_quantities.find(entity)) out.quantities = std::move(*quantities);
+    return out;
   }
 
  private:
@@ -137,17 +146,13 @@ class Gather {
     const Sym chunk = find_sym(std::string_view(text).substr(0, dash));
     const Sym section = find_sym(std::string_view(text).substr(dash + 1));
     if (chunk == kNoSym || section == kNoSym || !in_.chunk_ids.contains(chunk)) return false;
-    const Value* open = mapping(in_.reachable_sections, chunk).find(section);
+    const Value* open = sub(in_.reachable_sections, chunk).find(section);
     return open != nullptr && open->truthy();
   }
 
   void slayer_outputs() {
     slayer_ = intern("Slayer");
-    if (const Category* category = info_.category(slayer_))
-      for (const ChalId id : category->members) {
-        const Challenge& c = info_.at(id);
-        if (c.output != kNoSym && !outputs_.contains(c.output)) outputs_[c.output] = c.name;
-      }
+    outputs_ = slayer_output_tasks(info_);
     valid_slayer_ = in_.valid_tasks.find(slayer_);
   }
 
@@ -226,7 +231,8 @@ class Gather {
       const Sym rate = fraction(combined, seeds);
       out_.drop_rates[monster][row.item] = rate;
       const Sym value = std::isnan(combined) ? raw : rate;
-      out_.drop_quantities[monster][row.item][calced_quantity(row.quantity, quantity)] = value;
+      const Sym count = multiply_ ? calced_quantity(row.quantity, quantity) : quantity;
+      out_.drop_quantities[monster][row.item][count] = value;
     }
   }
 
@@ -274,7 +280,10 @@ class Gather {
     // every write below is an overwrite with the same value, so a monster met
     // in a second chunk has nothing left to add.
     if (!resolved_.emplace(monster, true).second) return;
-    for (const auto& [drop, quantities] : *drops) {
+    resolve_table(*drops, monster);
+  }
+  void resolve_table(const Dict& drops, Sym monster) {
+    for (const auto& [drop, quantities] : drops) {
       if (quantities.as_dict() == nullptr) continue;
       for (const auto& [quantity, raw] : *quantities.dict)
         if (raw.is_str()) resolve_drop(monster, drop, raw.s, quantity);
@@ -377,7 +386,7 @@ class Gather {
              &unlock_spawns_ = mapping(unlocks_, "Spawns"),
              &unlock_objects_ = mapping(unlocks_, "Objects"),
              &unlock_npcs_ = mapping(unlocks_, "NPCs");
-  bool rare_drop_, rdt_, boss_, skiller_, minigame_;
+  bool rare_drop_, rdt_, boss_, skiller_, minigame_, multiply_ = true;
   double rare_drop_num_ = 0, secondary_num_ = 0;
   long long secondary_denominator_ = 0;
   Sym slayer_ = kNoSym;
@@ -406,6 +415,47 @@ bool unlock_gates_source(const ItemUnlock& unlock, Sym source) {
   const std::string& text = str(source);
   return text.find("Slay") != std::string::npos &&
          py::lower(text).find(unlock.lowered) != std::string::npos;
+}
+
+LootTable loot_table(const ChunkInfo& info, const Dict& rules, const Dict& backlogged_sources,
+                     const Dict& table, Sym entity, bool multiply_quantities) {
+  static const Nested none;
+  const GatherInputs in{kEmptyDict, none,       rules,      backlogged_sources, kEmptyDict,
+                        kEmptyDict, kEmptyDict, kEmptyDict, none};
+  return Gather(info, in).measure(table, entity, multiply_quantities);
+}
+
+namespace {
+void unlock_pairs(const Value& node, std::vector<std::pair<Sym, Sym>>& out) {
+  if (node.as_dict() != nullptr) {
+    for (const auto& [key, value] : *node.dict)
+      if (value.is_str()) out.emplace_back(value.s, key); else unlock_pairs(value, out);
+  } else if (node.as_list() != nullptr) {
+    for (const Value& value : *node.list) unlock_pairs(value, out);
+  }
+}
+}  // namespace
+
+std::vector<std::pair<Sym, Sym>> task_unlock_pairs(const ChunkInfo& info) {
+  std::vector<std::pair<Sym, Sym>> out;
+  unlock_pairs(Value::of(&mapping(info.data(), "taskUnlocks")), out);
+  return out;
+}
+
+bool slayer_gate_can_bite(const ChunkInfo& info) {
+  for (const auto& [monster, _] : mapping(info.skill_items(), "Slayer"))
+    if (info.slayer_monsters().contains(monster)) return true;
+  return false;
+}
+
+OMap<Sym> slayer_output_tasks(const ChunkInfo& info) {
+  OMap<Sym> out;
+  if (const Category* category = info.category(intern("Slayer")))
+    for (const ChalId id : category->members) {
+      const Challenge& c = info.at(id);
+      if (c.output != kNoSym && !out.contains(c.output)) out[c.output] = c.name;
+    }
+  return out;
 }
 
 SourceIndex gather_chunks_info(const ChunkInfo& info, const GatherInputs& in) {

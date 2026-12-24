@@ -22,7 +22,7 @@ namespace chunksim {
 
 struct ChallengeInputs {
   const Dict& chunk_ids;
-  const Dict& reachable_sections;
+  const Nested& reachable_sections;
   const SourceIndex& index;
   const Dict& rules;
   const Dict& max_skill;
@@ -42,7 +42,19 @@ struct ChallengeResult {
   TaskTable valid;
   SourceTable available_items;
   SourceTable available_objects;
+  // Whether each skill has a primary method in this answer, with the objects
+  // the *chunks* hold: what the active-task panel asks.
+  OMap<bool> primary;
+  // The same for Slayer counting objects a challenge built, which is what the
+  // next pass of the area loop is told.
+  bool slayer_trainable = false;
 };
+
+// `Primary`, less what a rule the map leaves off takes away.
+bool effective_primary(const Challenge& challenge, const Dict& rules);
+bool is_processing_skill(Sym skill);
+// The 24 skills plus `Combat`.
+bool is_skill(Sym skill);
 
 ChallengeResult calc_challenges(const ChunkInfo& info, const ChallengeInputs& in);
 

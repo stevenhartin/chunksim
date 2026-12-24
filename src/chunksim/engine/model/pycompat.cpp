@@ -206,6 +206,37 @@ std::string lower(std::string_view text) {
   return out;
 }
 
+std::string utf8_replace(std::string_view bytes) {
+  std::string out;
+  for (std::size_t i = 0; i < bytes.size();) {
+    const auto at = [&](std::size_t k) { return static_cast<unsigned char>(bytes[k]); };
+    const unsigned char lead = at(i);
+    if (lead < 0x80) {
+      out += bytes[i++];
+      continue;
+    }
+    int more = lead >= 0xC2 && lead <= 0xDF ? 1 : (lead & 0xF0) == 0xE0 ? 2 : lead >= 0xF0 && lead <= 0xF4 ? 3 : 0;
+    unsigned char low = 0x80, high = 0xBF;
+    if (lead == 0xE0) low = 0xA0;
+    if (lead == 0xED) high = 0x9F;
+    if (lead == 0xF0) low = 0x90;
+    if (lead == 0xF4) high = 0x8F;
+    std::size_t end = i + 1;
+    bool whole = more > 0;
+    for (; more > 0; --more, ++end) {
+      if (end >= bytes.size() || at(end) < low || at(end) > high) {
+        whole = false;
+        break;
+      }
+      low = 0x80;
+      high = 0xBF;
+    }
+    if (whole) out.append(bytes.substr(i, end - i)); else out += "\xEF\xBF\xBD";
+    i = end;
+  }
+  return out;
+}
+
 std::string replace_all(std::string_view text, std::string_view from, std::string_view to) {
   std::string out;
   std::size_t at = 0;

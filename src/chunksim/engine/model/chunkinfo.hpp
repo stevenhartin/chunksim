@@ -14,6 +14,7 @@
 // task may depend on a name no challenge defines; `Challenge::defined` says
 // which, and an undefined one is simply never valid.
 #pragma once
+#include <array>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -131,6 +132,37 @@ struct ItemUnlock {  // one `taskUnlocks.Items` entry
   std::vector<ChalId> any_of;
 };
 
+// One section of a chunk, and what opens it.
+struct SectionDef {
+  struct Ref {
+    Sym whole = kNoSym, chunk = kNoSym, section = kNoSym;  // `section` unset without a dash
+  };
+  Sym id = kNoSym;
+  bool base = false;             // section `0`, which every held chunk has
+  bool water = false;            // a `W` section
+  bool unresolved_only = false;  // every connection is upstream's `???`
+  std::vector<Ref> refs;
+  std::vector<Sym> connects;     // `Sections.<id>.Connect`, as area names
+};
+struct ChunkSections {
+  Sym chunk = kNoSym;
+  std::vector<SectionDef> sections;
+};
+
+enum class Stat : std::uint8_t {
+  AttackCrush, AttackSlash, AttackStab, AttackMagic, AttackRanged,
+  DefenceCrush, DefenceMagic, DefenceRanged, DefenceSlash, DefenceStab,
+  MeleeStrength, RangedStrength, MagicDamage, Prayer, AttackSpeed, Weight, Count
+};
+struct Equip {
+  Sym name = kNoSym, slot = kNoSym, formatted = kNoSym;
+  bool has_weight = false, consumable = false;
+  std::array<double, static_cast<std::size_t>(Stat::Count)> stats{};
+  std::vector<std::pair<Sym, double>> requirements;  // levels above 1
+  const Dict* raw = nullptr;
+  double operator[](Stat stat) const { return stats[static_cast<std::size_t>(stat)]; }
+};
+
 class ChunkInfo {
  public:
   explicit ChunkInfo(std::shared_ptr<const Arena> arena, const Dict* data);
@@ -152,6 +184,15 @@ class ChunkInfo {
   const BoostTable* boosts(Sym skill) const { return boosts_->find(skill); }
   const std::vector<ItemUnlock>& item_unlocks() const { return *item_unlocks_; }
   const std::vector<Sym>& bones() const { return *bones_; }
+  const std::vector<ChunkSections>& sections() const { return *sections_; }
+  const OMap<Equip>& equipment() const { return *equipment_; }
+  // `ChunkInfo.chunk`: the entry, or an empty one.
+  const Dict& chunk(Sym id) const { return mapping(*chunks_, id); }
+  // The defined challenge at a name, or null.
+  const Challenge* challenge(Sym skill, Sym name) const {
+    const ChalId id = find(skill, name);
+    return id != kNoChal && challenges_[id]->defined ? challenges_[id] : nullptr;
+  }
 
  private:
   ChunkInfo(const ChunkInfo&) = default;
@@ -172,6 +213,8 @@ class ChunkInfo {
   std::shared_ptr<OMap<BoostTable>> boosts_;
   std::shared_ptr<std::vector<ItemUnlock>> item_unlocks_;
   std::shared_ptr<std::vector<Sym>> bones_;
+  std::shared_ptr<const std::vector<ChunkSections>> sections_;
+  std::shared_ptr<const OMap<Equip>> equipment_;
 };
 
 bool contains_sections(std::string_view ref);

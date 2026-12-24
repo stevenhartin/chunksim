@@ -431,12 +431,12 @@ _KNOWN_ORACLE_DELTA: dict[tuple[str, str], frozenset[str]] = {
         "~|Kandarin Diary#Easy|~ Task 8",
         "~|Kandarin Diary#Medium|~ Task 5",
     }),
-    # **Eight, down from twenty-three.** The fifteen that went were the
+    # **Eleven, down from twenty-three.** The fifteen that went were the
     # `skillItems.Slayer` leak: a map that cannot train Slayer past its
     # passive floor was still offered abyssal whips. See
     # `challenges._level_attainable` and `sources._SlayerGate`.
     #
-    # **The eight left are two different things, and only two of them are a
+    # **The eleven left are two different things, and only two of them are a
     # disagreement.** This oracle records what the panel last rendered, and
     # across both cached maps its `Extra` branch carries `Collection Log` and
     # nothing else bar a single `Fill Stashes` - no `Untracked Uniques`, no
@@ -448,7 +448,10 @@ _KNOWN_ORACLE_DELTA: dict[tuple[str, str], frozenset[str]] = {
     #   satisfies the `taskUnlocks` gate through `Chasm of fire demons`, the
     #   published alternative to completing `~|A Kingdom Divided|~`), and
     # - `Obtain a ~|herb sack|~`, the `BIS Skilling` half of an item this map
-    #   buys from the Tithe Farm shop.
+    #   buys from the Tithe Farm shop, and
+    # - three `Stuffables` (the big bass, shark and swordfish), fished from the
+    #   raw catch this map reaches. All 17 names in the oracle on 2026-12-24
+    #   were `Collection Log` or `Fill Stashes`.
     #
     # The remaining two *are* `Collection Log`, the group the oracle does
     # record, so they are the real residue and the place to start next:
@@ -457,6 +460,9 @@ _KNOWN_ORACLE_DELTA: dict[tuple[str, str], frozenset[str]] = {
         {
             "(Tithe Farm) Obtain a ~|herb sack|~",
             "Obtain a ~|Golden Gnome|~",
+            "Obtain a ~|big bass|~",
+            "Obtain a ~|big shark|~",
+            "Obtain a ~|big swordfish|~",
             "Obtain a ~|contract of bloodied blows|~",
             "Obtain a ~|contract of divine severance|~",
             "Obtain a ~|contract of forfeit breath|~",

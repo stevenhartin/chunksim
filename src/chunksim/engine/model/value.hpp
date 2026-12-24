@@ -151,6 +151,10 @@ struct Value {
 // Python `==` on scalars: `1 == True == 1.0`, and a string equals only itself.
 bool scalar_equal(const Value& a, const Value& b);
 
+// Python `==` on anything: containers by content, dicts whatever their order.
+bool deep_equal(const Value& a, const Value& b);
+bool deep_equal(const Dict& a, const Dict& b);
+
 // Owns the containers that `Value`s point into.
 class Arena {
  public:
@@ -162,7 +166,18 @@ class Arena {
   std::deque<List> lists_;
 };
 
+// The value again, owned by another arena.
+Value deep_copy(const Value& value, Arena& arena);
+
 extern const Dict kEmptyDict;
+
+// `dict[str, dict[str, value]]` by value: valid tasks by skill, sections by chunk.
+using Nested = OMap<Dict>;
+// `table.get(key, {})`
+const Dict& sub(const Nested& table, Sym key);
+// `{key: {**first.get(key, {}), **second.get(key, {})}}` over both sets of keys.
+Nested merge_nested(const Nested& first, const Nested& second);
+Nested to_nested(const Dict& table);
 
 // `summary._mapping`: the nested dict at `key`, or an empty one.
 const Dict& mapping(const Dict& node, std::string_view key);

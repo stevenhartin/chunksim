@@ -5,6 +5,7 @@
 #include <limits>
 #include <unordered_set>
 
+#include "derive/boosts.hpp"
 #include "model/rates.hpp"
 
 namespace chunksim {
@@ -212,9 +213,7 @@ class Solver {
   struct Clue {
     double total = 0, possible = kNan;
   };
-  struct Best {
-    double best = 0, saw = 0;
-  };
+  using Best = boosts::Best;
 
   // --- once per call ---------------------------------------------------------
 
@@ -361,7 +360,7 @@ void Solver::static_sources() {
 bool Solver::chunk_open(const ChunkRef& ref) const {
   if (ref.section == kNoSym) return in_.chunk_ids.contains(ref.whole);
   if (!in_.chunk_ids.contains(ref.base)) return false;
-  const Value* open = mapping(in_.reachable_sections, ref.base).find(ref.section);
+  const Value* open = sub(in_.reachable_sections, ref.base).find(ref.section);
   return open != nullptr && open->truthy();
 }
 
@@ -570,37 +569,9 @@ bool Solver::secondary(const Challenge& c, const Seeded& items) const {
 
 Solver::Best Solver::best_boost(Sym skill, const Challenge& c, double level,
                                 const Seeded& items) const {
-  Best out;
-  if (!boosting_ || c.no_boost) return out;
-  const BoostTable* table = info_.boosts(skill);
-  if (table == nullptr) return out;
-  const std::vector<Sym>* bans = table->bans.empty() ? nullptr : table->bans.find(c.name);
-  for (const Boost& boost : table->boosts) {
-    double possible = boost.flat;
-    if (boost.percentage) {
-      const double full = std::floor(level * boost.percent / 100 + boost.flat);
-      possible = std::floor((level - full) * boost.percent / 100 + boost.flat);
-    }
-    if (!boost.crystal_saw && (!boost.usable || possible <= out.best)) continue;
-    bool available = false;
-    switch (boost.where) {
-      case Boost::Where::Items: available = items.contains(boost.name); break;
-      case Boost::Where::SourceItems: available = in_.index.items.contains(boost.name); break;
-      case Boost::Where::Objects: available = in_.index.objects.contains(boost.name); break;
-      case Boost::Where::Monsters: available = in_.index.monsters.contains(boost.name); break;
-      case Boost::Where::Npcs: available = in_.index.npcs.contains(boost.name); break;
-      case Boost::Where::Shops: available = in_.index.shops.contains(boost.name); break;
-      case Boost::Where::Nowhere: break;
-    }
-    if (!available) continue;
-    if (bans != nullptr && std::ranges::find(*bans, boost.raw) != bans->end()) continue;
-    if (boost.crystal_saw) {
-      if (skill == construction_ && c.wants_saw) out.saw = 3;
-      continue;
-    }
-    out.best = std::trunc(possible);
-  }
-  return out;
+  if (!boosting_ || c.no_boost) return {};
+  return boosts::best(info_.boosts(skill), skill == construction_ && c.wants_saw, c.name, level, items,
+                      in_.index);
 }
 
 bool Solver::primary_task(Sym skill, const Valid& valid, const Seeded& items) const {
@@ -1046,6 +1017,10 @@ ChallengeResult Solver::run() {
     pruning = true;
   }
   ChallengeResult out;
+  const Seeded unbuilt(in_.index.objects);
+  for (const char* skill : kSkills)
+    out.primary[intern(skill)] = primary_method(intern(skill), grouped, items, unbuilt);
+  out.slayer_trainable = primary_method(slayer_, grouped, items, objects);
   for (const Valid::Names& names : grouped.categories) {
     auto& table = out.valid[names.skill];
     table.reserve(names.names.size());
@@ -1057,6 +1032,20 @@ ChallengeResult Solver::run() {
 }
 
 }  // namespace
+
+bool effective_primary(const Challenge& c, const Dict& rules) {
+  bool primary = c.primary;
+  for (const Sym category : c.categories)
+    for (const char* name : {"Normal Farming", "Sulphurous Fertiliser", "Shortcut", "InsidePOH Primary"})
+      if (str(category) == name) primary = c.primary && flag(rules, name);
+  return primary;
+}
+bool is_processing_skill(Sym skill) {
+  return std::ranges::any_of(kProcessingSkills, [&](const char* s) { return str(skill) == s; });
+}
+bool is_skill(Sym skill) {
+  return std::ranges::any_of(kSkills, [&](const char* s) { return str(skill) == s; });
+}
 
 ChallengeResult calc_challenges(const ChunkInfo& info, const ChallengeInputs& in) {
   return Solver(info, in).run();

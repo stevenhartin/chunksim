@@ -11,6 +11,7 @@
 #include <chrono>
 
 #include "binding/convert.hpp"
+#include "binding/derive.hpp"
 #include "binding/walk.hpp"
 #include "model/pycompat.hpp"
 
@@ -39,7 +40,8 @@ nb::tuple gather(const ChunkInfo& info, nb::handle chunk_ids, nb::handle reachab
   TaskTable valid;
   for (const auto& [skill, names] : dict_arg(valid_tasks, arena))
     if (names.as_dict() != nullptr) valid[skill] = *names.dict;
-  const GatherInputs in{dict_arg(chunk_ids, arena),       dict_arg(reachable, arena),
+  const Nested open = to_nested(dict_arg(reachable, arena));
+  const GatherInputs in{dict_arg(chunk_ids, arena),       open,
                         dict_arg(rules, arena),           dict_arg(backlogged, arena),
                         dict_arg(manual_monsters, arena), dict_arg(manual_equipment, arena),
                         dict_arg(max_skill, arena),       dict_arg(passive_skill, arena),
@@ -73,7 +75,8 @@ nb::tuple calc(const ChunkInfo& info, nb::handle chunk_ids, nb::handle reachable
   sources.shops = to_table(index.attr("shops"));
   std::vector<Sym> locked_equipment;
   for (const std::string& item : locked) locked_equipment.push_back(intern(item));
-  const ChallengeInputs in{dict_arg(chunk_ids, arena),    dict_arg(reachable, arena), sources,
+  const Nested open = to_nested(dict_arg(reachable, arena));
+  const ChallengeInputs in{dict_arg(chunk_ids, arena),    open, sources,
                            dict_arg(rules, arena),        dict_arg(max_skill, arena),
                            dict_arg(backlogged, arena),   dict_arg(passive_skill, arena),
                            dict_arg(backlog, arena),      dict_arg(manual_tasks, arena),
@@ -113,6 +116,8 @@ NB_MODULE(_engine, m) {
         "max_skill"_a, "backlogged_sources"_a, "passive_skill"_a, "backlog"_a, "manual_tasks"_a,
         "completed_challenges"_a, "forced_valid"_a, "locked_equipment"_a, "construction_locked"_a,
         "slayer_locked_level"_a.none(), "max_iterations"_a);
+
+  bind_derive(m);
 
   nb::class_<World>(m, "World");
   nb::class_<WalkInputs>(m, "WalkInputs");

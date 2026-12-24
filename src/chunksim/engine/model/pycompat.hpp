@@ -34,6 +34,8 @@ double round(double value);
 double sum(std::span<const double> values);
 // `text.lower()` for ASCII and Latin-1, which is all the export holds.
 std::string lower(std::string_view text);
+// `bytes.decode("utf-8", "replace")`.
+std::string utf8_replace(std::string_view bytes);
 std::string_view strip(std::string_view text);
 std::string replace_all(std::string_view text, std::string_view from, std::string_view to);
 
