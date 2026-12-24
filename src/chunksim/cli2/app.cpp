@@ -13,6 +13,8 @@
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
+// After it, and named: WIN32_LEAN_AND_MEAN leaves out `CommandLineToArgvW`.
+#include <shellapi.h>
 #endif
 
 // `chunksim`: the parser and nothing else.

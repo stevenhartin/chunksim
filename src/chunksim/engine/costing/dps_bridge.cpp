@@ -42,6 +42,7 @@ std::shared_ptr<const Fights> Session::fights() const { refuse(); }
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 #include "costing/activities.hpp"
 #include "costing/slayer.hpp"
@@ -239,9 +240,9 @@ struct Kit {
 // it. See `_WILDERNESS_REGION_X`.
 bool in_wilderness(std::string_view chunk) {
   if (chunk.empty() || !std::ranges::all_of(chunk, [](char c) { return c >= '0' && c <= '9'; })) return false;
-  long region = 0;
-  for (const char c : chunk) region = std::min(region * 10 + (c - '0'), 1L << 40);
-  const long x = region >> 8, y = region & 255;
+  std::int64_t region = 0;  // not `long`, which is 32 bits on Windows
+  for (const char c : chunk) region = std::min(region * 10 + (c - '0'), std::int64_t{1} << 40);
+  const std::int64_t x = region >> 8, y = region & 255;
   return x >= 46 && x < 53 && y >= 55 && y < 63;
 }
 

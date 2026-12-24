@@ -1,6 +1,8 @@
 #include "derive/sources.hpp"
 
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <unordered_map>
 
 #include "model/pycompat.hpp"

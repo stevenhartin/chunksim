@@ -162,7 +162,7 @@ struct Key {
 struct KeyHash {
   std::size_t operator()(const Key& key) const {
     std::uint64_t bits = std::bit_cast<std::uint64_t>(key.quantity);
-    bits ^= (std::uint64_t{key.item} << 2 | std::uint64_t{key.amortise} << 1 | key.trace) * 0x9E3779B97F4A7C15ull;
+    bits ^= (std::uint64_t{key.item} << 2 | std::uint64_t{key.amortise} << 1 | std::uint64_t{key.trace}) * 0x9E3779B97F4A7C15ull;
     bits ^= bits >> 32;
     return static_cast<std::size_t>(bits * 0xD6E8FEB86659FD93ull);
   }
