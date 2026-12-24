@@ -1,32 +1,24 @@
 // Run N simulations from one starting state and cache each as its own map.
 //
-// `simulate` rolls; `cache.py` writes; this module owns the bit in between -
-// seed derivation, the process pool, and what each run leaves on disk. It is the
-// only module that spawns processes.
+// `simulate` rolls; `cache` writes; this module owns the bit in between - seed
+// derivation, what each run leaves on disk, and spreading the work over a `Pool`.
 //
-// **Why processes.** A roll costs one `pipeline.derive`, measured at ~0.76s on
-// the real export (2.7s before `challenges`'s gate hoists), and that is
-// essentially the whole cost of a run (the ~10MB chunkinfo parse is ~0.1s,
-// `unlock.delta_from` is free). The work is pure-Python and CPU-bound, so threads
-// would serialise on the GIL; a heatmap-sized batch (100 runs x 50 rolls) is well
-// over an hour in one process and minutes across a dozen.
+// **Every thread reads one export and one set of rates, and writes nothing they
+// share.** A run writes only its own directory and the calling thread alone writes
+// `batch.json`, so `--jobs` changes which thread a run executes on and nothing
+// else: a batch is reproducible from its seed regardless of how it was scheduled,
+// which `tests/test_batch.py` and `tests/test_grind.py` assert by comparing one
+// width against another.
 //
-// **No shared mutable state, by construction.** Each worker loads its *own*
-// `ChunkInfo` from disk rather than receiving the parent's, because at ~0.1s
-// against a multi-minute run that is 0.1% overhead and cheaper than pickling
-// 10MB - and because Python 3.14 defaults multiprocessing to `forkserver` on
-// Linux, so a parent-parsed export would not be copy-on-write shared anyway. Each
-// worker writes only its own run directory, and only the parent writes
-// `batch.json`. Nothing is passed by reference, so `--jobs` changes which process
-// a run executes in and nothing else: a batch is reproducible from its seed
-// regardless of how it was scheduled, which `tests/test_batch.py` asserts
-// directly by comparing a `--jobs 1` batch against a `--jobs 2` one.
+// **What limits a wide batch is its longest run.** Rolls are a chain - each is
+// taken from the world the last one made - so a run cannot be split the way a batch
+// can. Pricing them is not, and that half goes to whichever threads are idle.
 //
 // Every run records the seed it was given, so any single run can be reproduced on
 // its own with `chunksim simulate --seed <that>` without replaying the batch.
 //
 // **`save_unlock` is here for the metadata, not for the rolling.** A hand-picked
-// unlock does no simulation and spawns no process, but it lands on disk in the
+// unlock does no simulation, but it lands on disk in the
 // same batch-of-one shape - and `maps list`, the map picker and `read_batch` all
 // read that shape. Two writers of it would be two things to keep in agreement, so
 // there is one, and it is the module that already owned the layout.
@@ -137,56 +129,27 @@ struct BatchOptions {
 std::vector<std::int64_t> derive_seeds(std::optional<std::int64_t> seed, int runs);
 // Claim a batch directory, run `runs` simulations into it, and summarise.
 //
-// **`body` is what a run *is*; everything else here is how N of them are
-// driven.** Keeping those apart is what let a second kind of run -
-// `grind.run_grind`, which rolls until a chunk is too expensive rather than a
-// fixed number of times - reuse the directory claim, the seed derivation, the
-// player copy, the pool and the one-way progress queue without this project
-// growing a third `ProcessPoolExecutor`. `stop_over_hours` and `extra` are
-// that run kind's own data riding along: onto every `RunSpec`, and into
-// `batch.json` respectively.
+// **Both kinds of run are driven from here**: a fixed number of rolls, or with
+// `stop_over_hours` a grind, which rolls until a chunk is too expensive. They
+// share the directory claim, the seed derivation, the player copy and the pool.
 //
-// `jobs` of 1 runs inline - no pool, no worker processes - which keeps the
-// common single-run case (and the test suite) in one process. Above 1, runs
-// are dispatched to a `ProcessPoolExecutor`; `on_complete` fires in *this*
-// process as each finishes, so progress can be reported without any worker
-// holding a handle to the caller. `jobs` of 0 means every core this process
-// is allowed to use, resolved by `os.process_cpu_count()`.
+// `jobs` is threads over one read-only export, this one among them, so 1 starts
+// none and 0 is every core this process may use. **This default is 1 while
+// `chunksim simulate`'s is 0, deliberately**: somebody typing the command wants
+// their cores used, and a library's caller should have to say so.
 //
-// **This default is 1 while `chunksim simulate`'s is 0, deliberately.** A run is
-// ~40s of `derive` and a batch is embarrassingly parallel, so somebody
-// typing the command wants their cores used. A *library* default that forks
-// sixteen processes is a different matter: the GUI calls this from a job
-// thread, and fifteen tests call it with `runs` of two to five and no
-// `jobs`, where a real `forkserver` pool would cost more than the batch. So
-// the wide default lives at the edge that a person typed, and this one stays
-// where a caller can see it.
-//
-// `batch.json` is written last, by this process alone. An interrupted batch
+// `batch.json` is written last, by the calling thread alone. An interrupted batch
 // therefore has run directories but no summary, and `cache.read_sim_batch`
 // rebuilds the summary from the runs in that case rather than treating the
 // batch as lost.
 //
-// **`on_roll` is per roll, pooled or not.** A run's cost is its rolls, so
-// that is what a progress bar should count - `2/3 runs` on a 3x100 job is
-// three updates across four minutes, and the two in between say nothing.
+// **`on_roll` is per roll, however many threads there are.** A run's cost is its
+// rolls, so that is what a progress bar should count - `2/3 runs` on a 3x100 job
+// is three updates and the two in between say nothing. Reports travel out and
+// nothing travels in, so watching a batch cannot change it.
 //
-// Pooled, the callback fires in a worker with no way to reach the caller, so
-// a `multiprocessing.Manager` queue carries the reports out and a drainer
-// thread in this process turns them back into `on_roll` calls. The docstring
-// here used to record that as the trade not taken; a batch that appears to do
-// nothing for four minutes is what changed the answer.
-//
-// **It is the only shared state in this module and it is one-way.** Reports
-// travel out; nothing travels in, and nothing a worker sends can change what
-// a worker computes - so `--jobs` still cannot change a result. The manager
-// process is started only when there is an `on_roll` to feed, so the command
-// line without a progress bar pays nothing for it.
-//
-// `should_stop` ends the batch early. Inline it is checked **per roll**, so
-// a partial run is kept; pooled it is checked **between runs**, because
-// stopping a worker mid-roll needs a signal the pool has no channel for.
-// Either way the batch is summarised from what finished.
+// `should_stop` ends the batch early and is checked per roll, so a partial run is
+// kept. The batch is summarised from what finished.
 BatchResult run_batch(const BatchOptions& options);
 
 // --- pricing a stored run again ---
@@ -208,71 +171,12 @@ struct PriceOptions {
 // which a tooltip wants and the bars deliberately do not sum to. See
 // `timeline.series` on why the second one climbs.
 //
-// **This is the parallel half of what `_Pricer` does inside a run**, and
-// since both go through `_priced_series` the two answers are equal rather
-// than merely similar - `tests/test_batch.py` pins that. What is left for
-// this to do is a *re*price: the reference data moved, the `dps` extra was
-// installed since, or the run predates the current `timeline.PRICING_MODEL`.
+// Both this and a run price through one `priced_series`, so the two answers are
+// equal rather than merely similar - `tests/test_batch.py` pins that. What is left
+// for this to do is a *re*price: the reference data moved, or the run predates the
+// current `kTimelineModel`.
 //
-// It is worth spreading because the expensive part is per *slice*, not per
-// step: one `priced_heuristics` at ~1.3s, of which ~0.7s is `osrs_dps`
-// simulating fights - pure CPU over independent states - against ~7.9ms for
-// each step's `estimate`.
-//
-// **Measured on the real export** (8 physical cores, 16 logical), 16 steps:
-// 19.9s sequential, 10.4s at 2, 5.4s at 4, 2.9s at 8, 2.8s at 16 - so it
-// **plateaus at the physical core count** and SMT buys 5%. Overshooting is
-// free rather than harmful, which is why `jobs=0` can take the logical count
-// and not have to guess at the topology. Every one of those job counts
-// produced identical totals, which is the property `tests/test_batch.py`
-// pins: **`jobs` must never change a result.**
-//
-// `jobs=0` picks `os.process_cpu_count()` - affinity- and cgroup-aware, which
-// `os.cpu_count()` is not, and this can be running inside a container.
-// `jobs=1` runs inline with no pool at all, which is what keeps the test
-// suite in one process.
-//
-// `on_progress(done, total)` counts *slices*, not steps: a worker cannot
-// report from inside one.
-//
-// **One slice per job, and never shorter than `_MIN_SLICE`.** Slices are
-// contiguous so each can carry its pricing forward (see `_slices`), which
-// makes every extra slice another full-price head and another duplicated
-// baseline. Twenty-one steps across sixteen workers is two steps a slice and
-// no reuse at all - the same wall clock as before for sixteen times the CPU.
-// Capping the count keeps slices long enough for the carry to pay, and the
-// wall clock barely moves because a slice is one expensive head and a tail
-// of near-free steps either way.
-//
-// ### Overlapping the two rounds was tried and rejected
-//
-// The barrier between them looks like the obvious waste: `pool.map` over the
-// warm groups drains before a single price future is submitted, so on 51
-// steps at 16 jobs the pricing round runs nine slices while seven workers do
-// nothing. Splitting each slice's warm off separately and submitting its
-// price the moment *that* warm lands is a small change, and it cannot even
-// be wrong - warming only fills `cache/derived/`, and `price_slice` derives
-// what it does not find, so a mis-ordering costs a repeated derivation and
-// never an answer.
-//
-// **It bought nothing, measured** (verf, 8 physical cores / 16 logical, cold
-// `cache/derived/` each time): 17 steps went 5.53s -> 6.38s at 4 jobs and
-// 4.03s -> 4.15s at 16; 51 steps 9.10s -> 9.87s at 16. Run-to-run noise is
-// ±8% - the inline `jobs=1` path, which the change did not touch, moved
-// 13.7s -> 14.9s across the same pair of runs - so nothing here clears it.
-// The reason is that the staggering it needs does not exist: with sixteen
-// workers and a run this length every warm task starts at once and they
-// finish together, so no slice is ready appreciably before the rest. The
-// idle workers are real and there is nothing to fill them with.
-//
-// **What the split actually costs, for whoever measures this next**: warming
-// is 55-63% of the wall clock (51 steps at 16 jobs: 5.6s warm, 3.2s price)
-// and is already spread across every worker, while the price round is
-// bounded below by one cold `enrich` head - ~1.35s here, against ~0.09s for
-// each step after it in a slice. So the price round cannot go below ~1.35s
-// however it is scheduled, and the warm round is the work rather than an
-// overhead. The lever is making a derivation cheaper, not arranging them
-// differently.
+// `on_progress(done, total)` counts each step twice: derived, then priced.
 Series price_steps(const PriceOptions& options);
 // What the last of `held` added, item by item, on `final_held`'s rates.
 costing::EstimateResult price_detail(const World& world, const Pricer& pricer, const Dict& payload,

@@ -182,11 +182,15 @@ struct CombatRate {
 // roll that changes neither has nothing to fight again.
 struct Fights;
 
+// Runs `work(0)` to `work(count - 1)` on whatever threads the caller has to
+// lend, returning when all are done. Unset is one after another.
+using Spread = std::function<void(std::size_t, const std::function<void(std::size_t)>&)>;
+
 // One state's kit, ready to be asked what it kills and how fast.
 class Session {
  public:
   Session(const ChunkInfo& info, const Derived& derived, const SkillLevels& levels, const Index& index,
-          std::shared_ptr<const Fights> previous = {});
+          std::shared_ptr<const Fights> previous = {}, Spread spread = {});
   ~Session();
   Session(const Session&) = delete;
   Session& operator=(const Session&) = delete;

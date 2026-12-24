@@ -235,11 +235,11 @@ Setup set_up(const Reference& reference, const MapState& state, const Derived& d
 
 const Priced* MaterialWalk::priced(Sym item, double quantity) {
   const Key key{setup.walk->resolve(item), quantity, true, false};
-  if (const auto held = memo_.find(key); held != memo_.end()) return held->second;
+  if (const Priced* const* held = memo_.find(key)) return *held;
   const Priced* found = setup.walk->hours(item, quantity, true, false);
   if (found == nullptr)
     if (const Sym* aliased = aliases_.find(item)) found = setup.walk->hours(*aliased, quantity, true, false);
-  memo_.emplace(key, found);
+  memo_.try_emplace(key, found);
   return found;
 }
 std::shared_ptr<MaterialWalk> material_seconds(const Reference& reference, const MapState& state, const Derived& derived,

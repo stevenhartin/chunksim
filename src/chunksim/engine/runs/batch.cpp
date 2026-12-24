@@ -1,6 +1,8 @@
 #include "runs/batch.hpp"
 
 #include <algorithm>
+#include <array>
+#include <future>
 #include <cmath>
 #include <random>
 
@@ -107,6 +109,9 @@ class Batch {
 
   std::vector<RunResult> run(const std::vector<RunSpec>& specs) {
     std::vector<std::optional<RunResult>> found(specs.size());
+    // Every run opens on the same world, so it is derived and priced once.
+    start_ = cache().start(loaded_.state, *loaded_.unlocked);
+    if (options_.stop_over_hours) opening_ = exact(nullptr, *start_, nullptr);
     const auto go = [&](std::size_t from, std::size_t to) {
       pool_.each(to - from, [&](std::size_t i) {
         const std::size_t index = from + i;
@@ -153,7 +158,9 @@ class Batch {
     if (options_.on_phase) tell([&] { options_.on_phase(index, name, order, chunk); });
   }
   derived_cache::RollCache cache() const {
-    return {loaded_.state, world_.digests, options_.behaviour, options_.root, options_.carry_areas};
+    derived_cache::RollCache out(loaded_.state, world_.digests, options_.behaviour, options_.root, options_.carry_areas);
+    out.begin_with(start_);
+    return out;
   }
 
   RunResult roll(const RunSpec& spec, std::size_t index) {
@@ -186,20 +193,23 @@ class Batch {
   };
   // One roll on the rates of the state it reached, both sides of it.
   Price exact(const Derived* before, const Derived& after, std::shared_ptr<const costing::dps_bridge::Fights> fights) const {
-    const costing::PricedState priced = costing::priced_heuristics(pricer_->reference, loaded_.state, after, std::move(fights));
-    const costing::EstimateResult now = step_estimate(*pricer_, loaded_.state, after, priced.heuristics);
-    Price out{0.0, hours_in(now), priced.fights};
-    if (before != nullptr) {
-      const costing::EstimateResult was = step_estimate(*pricer_, loaded_.state, *before, priced.heuristics);
-      out.cost = py::round(hours_in(added_estimate(&was, now)), 4);
-    }
+    const costing::PricedState priced =
+        costing::priced_heuristics(pricer_->reference, loaded_.state, after, std::move(fights), pool_.spread());
+    const Derived* const states[] = {&after, before};
+    std::array<costing::EstimateResult, 2> worth;
+    pool_.each(before != nullptr ? 2 : 1, [&](std::size_t i) {
+      worth[i] = step_estimate(*pricer_, loaded_.state, *states[i], priced.heuristics);
+    });
+    Price out{0.0, hours_in(worth[0]), priced.fights};
+    if (before != nullptr) out.cost = py::round(hours_in(added_estimate(&worth[1], worth[0])), 4);
     return out;
   }
 
   // **What a step is worth never depends on when it was priced.** Which steps
   // need the exact walk is settled from the states alone, so a run with idle
-  // threads beside it rolls ahead and prices several at once, and reads the
-  // same as one that took them in turn.
+  // threads beside it goes on rolling while they price what it has rolled, and
+  // reads the same as one that took them in turn. Steps are settled strictly in
+  // order, and what was rolled past the one that ends the run is thrown away.
   RunResult grind(const RunSpec& spec, std::size_t index) {
     const int cap = std::min(options_.rolls, kMaxGrindRolls);
     const double limit = *options_.stop_over_hours;
@@ -208,74 +218,78 @@ class Batch {
                   options_.carry_areas);
     RolledState at = roller.now();
     phase(index, "pricing", 0, kNoSym);
-    Price first = exact(nullptr, *at.derived, nullptr);
-    auto fights = std::move(first.fights);
-    Series series{{0.0}, {first.total}, {}, {}};
+    auto fights = opening_.fights;
+    Series series{{0.0}, {opening_.total}, {}, {}};
     costing::WantedNames wanted = costing::wanted_names(pricer_->reference, *at.derived, pricer_->reference.heuristics);
-    phase(index, "rolling", 1, kNoSym);
 
     struct Step {
       UnlockRecord record;
       RolledState state;
       enum class How { Exact, Unchanged, Guessed } how = How::Exact;
       Price price;
+      std::shared_ptr<const Derived> before;
+      Pool::Ticket pricing;  // last, so that nothing it reads goes first
     };
     std::vector<UnlockRecord> ledger;
     std::optional<GrindOutcome> ended;
     bool exhausted = false;
-    while (!ended && !exhausted && static_cast<int>(ledger.size()) < cap && !stopping()) {
-      const auto depth = std::min<std::size_t>(static_cast<std::size_t>(cap) - ledger.size(), 1 + std::min(pool_.idle(), kDeepest - 1));
-      std::vector<Step> wave;
-      std::vector<std::size_t> walks;
-      while (wave.size() < depth && !exhausted) {
+    std::deque<Step> ahead;  // rolled and not yet settled
+    while (!ended) {
+      const bool more = !exhausted && ledger.size() + ahead.size() < static_cast<std::size_t>(cap) && !stopping();
+      if (more && (ahead.empty() || (!ahead.front().pricing.done() && ahead.size() < 1 + std::min(pool_.idle(), kDeepest - 1)))) {
+        phase(index, "rolling", static_cast<int>(ledger.size() + ahead.size()) + 1, kNoSym);
+        const RolledState& before = ahead.empty() ? at : ahead.back().state;
         auto record = roller.roll();
         if (!record) {
           exhausted = true;
-          break;
+          continue;
         }
-        const RolledState& before = wave.empty() ? at : wave.back().state;
-        Step step{std::move(*record), roller.now(), Step::How::Exact, {}};
-        costing::WantedNames now = costing::wanted_names(pricer_->reference, *step.state.derived, pricer_->reference.heuristics);
+        costing::WantedNames now = costing::wanted_names(pricer_->reference, *roller.now().derived, pricer_->reference.heuristics);
+        Price price;
+        auto how = Step::How::Exact;
         if (now == wanted) {
-          step.how = Step::How::Unchanged;
+          how = Step::How::Unchanged;
         } else if (table_) {
-          const auto guess = table_->lookup(step.record.delta.chunk, before.unlocked);
+          const auto guess = table_->lookup(record->delta.chunk, before.unlocked);
           if (guess && guess->verdict(limit) != surrogate::Verdict::Uncertain) {
-            step.how = Step::How::Guessed;
-            step.price.cost = guess->median;
+            how = Step::How::Guessed;
+            price.cost = guess->median;
           }
         }
         wanted = std::move(now);
-        if (step.how == Step::How::Exact) walks.push_back(wave.size());
-        wave.push_back(std::move(step));
-      }
-      pool_.each(walks.size(), [&](std::size_t i) {
-        Step& step = wave[walks[i]];
-        phase(index, "pricing", step.record.order, step.record.delta.chunk);
-        const RolledState& before = walks[i] == 0 ? at : wave[walks[i] - 1].state;
-        step.price = exact(before.derived.get(), *step.state.derived, fights);
-      });
-      if (!walks.empty()) fights = wave[walks.back()].price.fights;
-
-      for (Step& step : wave) {
-        const int order = step.record.order;
-        const Sym chunk = step.record.delta.chunk;
-        if (step.how != Step::How::Exact) {
-          step.price.total = series.totals.back() + step.price.cost;
-          if (step.how == Step::How::Guessed) series.provisional_added.push_back(order);
-          series.provisional.push_back(order);
+        std::shared_ptr<const Derived> was = before.derived;
+        ahead.emplace_back(std::move(*record), roller.now(), how, std::move(price), std::move(was), Pool::Ticket());
+        if (how == Step::How::Exact) {
+          Step& step = ahead.back();
+          step.pricing = pool_.post([this, &step, index, fights] {
+            phase(index, "pricing", step.record.order, step.record.delta.chunk);
+            step.price = exact(step.before.get(), *step.state.derived, fights);
+          });
         }
-        series.added.push_back(step.price.cost);
-        series.totals.push_back(step.price.total);
-        ledger.push_back(std::move(step.record));
-        at = std::move(step.state);
-        rolled(index, order, chunk);
-        if (step.price.cost > limit) ended = GrindOutcome{"over", chunk, order, step.price.cost, py::round(step.price.total, 4)};
-        else if (order >= cap) ended = GrindOutcome{"capped", {}, order, {}, {}};
-        if (ended) break;
+        continue;
       }
-      if (!ended) phase(index, "rolling", static_cast<int>(ledger.size()) + 1, kNoSym);
+      if (ahead.empty()) break;
+      Step& step = ahead.front();
+      step.pricing.finish();
+      const int order = step.record.order;
+      const Sym chunk = step.record.delta.chunk;
+      if (step.how != Step::How::Exact) {
+        step.price.total = series.totals.back() + step.price.cost;
+        if (step.how == Step::How::Guessed) series.provisional_added.push_back(order);
+        series.provisional.push_back(order);
+      } else {
+        fights = step.price.fights;
+      }
+      series.added.push_back(step.price.cost);
+      series.totals.push_back(step.price.total);
+      rolled(index, order, chunk);
+      if (step.price.cost > limit) ended = GrindOutcome{"over", chunk, order, step.price.cost, py::round(step.price.total, 4)};
+      else if (order >= cap) ended = GrindOutcome{"capped", {}, order, {}, {}};
+      ledger.push_back(std::move(step.record));
+      at = std::move(step.state);
+      ahead.pop_front();
     }
+    ahead.clear();
     roller.finish(ledger.size(), at);
     return write(spec, ledger, series, ended.value_or(GrindOutcome{}), stopping());
   }
@@ -333,6 +347,8 @@ class Batch {
   LoadedMap loaded_;
   SectionGraph graph_;
   std::optional<surrogate::Table> table_;
+  std::shared_ptr<const Derived> start_;  // the world every run opens on
+  Price opening_;                         // and what a grind makes of it
   std::mutex telling_;
 };
 
@@ -388,15 +404,23 @@ std::vector<UnlockRecord> bare_records(const std::vector<Sym>& chunks, std::size
 }  // namespace
 
 World open_world(const std::optional<fs::path>& chunkinfo_path, const cache::Root& root) {
+  // Three files' worth of reading that owe each other nothing.
+  auto names = std::async(std::launch::async, [&]() -> OMap<Sym> {
+    try {
+      return firebase::reverse_tasks_map(mapping(*cache::read_blob(cache::kTasksMapBlob, root), "data"));
+    } catch (const cache::Miss&) {  // names stay as they are interned
+      return {};
+    }
+  });
+  auto digests = std::async(std::launch::async, [&] {
+    return derived_cache::Digests{cache::file_digest(cache::chunkinfo_source(chunkinfo_path, root)),
+                                  cache::file_digest(cache::blob_path(cache::kTasksMapBlob, root))};
+  });
   World out;
   const cache::Document data = cache::read_chunkinfo(chunkinfo_path, root);
   out.info = std::make_shared<const ChunkInfo>(data.arena, data.data);
-  try {
-    out.tasks_map = firebase::reverse_tasks_map(*get(*cache::read_blob(cache::kTasksMapBlob, root), "data")->dict);
-  } catch (const cache::Miss&) {
-  }
-  out.digests.chunkinfo = cache::file_digest(cache::chunkinfo_source(chunkinfo_path, root));
-  out.digests.tasks_map = cache::file_digest(cache::blob_path(cache::kTasksMapBlob, root));
+  out.tasks_map = names.get();
+  out.digests = digests.get();
   return out;
 }
 

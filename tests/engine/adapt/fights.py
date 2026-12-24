@@ -236,11 +236,11 @@ def _dps_bridge(module: Any) -> None:
 
     def combat_curve_raw(
         chunk_info: Any, picks: Any, levels: Any, monster: str, style: str, skill: str, *, index: Any = None,
-        kit: Any = None, slayer_monsters: Any = (), boss_monsters: Any = (),
+        kit: Any = None, slayer_monsters: Any = (), boss_monsters: Any = (), spread: Any = None,
     ) -> Any:
         return raw["combat_curve_raw"](
             chunk_info, picks, levels, kit or raw["Kit"](), index_of(index), monster, style, skill,
-            lists(slayer_monsters, boss_monsters),
+            lists(slayer_monsters, boss_monsters), spread,
         )
 
     def combat_curve(*args: Any, caps: Any = None, multiplier: float = 1.0, **kwargs: Any) -> Any:

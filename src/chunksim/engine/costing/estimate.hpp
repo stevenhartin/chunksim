@@ -275,7 +275,7 @@ class MaterialWalk {
  private:
   const Priced* priced(Sym item, double quantity);
   OMap<Sym> aliases_;
-  std::unordered_map<Key, const Priced*, KeyHash> memo_;
+  FlatMap<Key, const Priced*, KeyHash> memo_;
 };
 
 // What this map's materials cost, and what making them pays.

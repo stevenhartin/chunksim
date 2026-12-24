@@ -181,6 +181,7 @@ RollCache::RollCache(const MapState& state, const Digests& digests, Behaviour be
     : keys_(state, digests), behaviour_(behaviour), root_(std::move(root)), carry_(carry_areas) {}
 
 std::shared_ptr<const Derived> RollCache::start(const MapState& state, const Dict& unlocked) {
+  if (opening_ != nullptr) return opening_;
   if (behaviour_ == Behaviour::None) return std::make_shared<const Derived>(chunksim::derive(state, unlocked));
   return derive(state, unlocked, keys_, {.root = root_});
 }

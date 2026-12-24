@@ -23,6 +23,7 @@
 #include "model/summary.hpp"
 #include "remote/pages.hpp"
 #include "runs/batch.hpp"
+#include "runs/pool.hpp"
 #include "store/derived_cache.hpp"
 
 namespace chunksim::binding {
@@ -37,7 +38,8 @@ inline derived_cache::Pricing priced(const runs::World& shelf, const Prices& pri
                                      const Derived& derived, const cache::Root& root) {
   return derived_cache::enrich(
       [&] {
-        costing::PricedState found = costing::priced_heuristics(prices.pricer->reference, state, derived);
+        runs::Pool pool(std::min(runs::available_cores(), 8u));
+        costing::PricedState found = costing::priced_heuristics(prices.pricer->reference, state, derived, {}, pool.spread());
         return derived_cache::Pricing{std::move(found.heuristics), std::move(found.coverage)};
       },
       derived_cache::Keys(state, shelf.digests).enrichment(unlocked, prices.pricer->digests), {.root = root});

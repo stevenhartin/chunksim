@@ -42,6 +42,11 @@ class OMap {
   auto begin() { return entries_.begin(); }
   auto end() { return entries_.end(); }
   void reserve(std::size_t n) { entries_.reserve(n); }
+  // Empty, with the room it had.
+  void clear() {
+    entries_.clear();
+    index_.clear();
+  }
 
   const V* find(Sym key) const {
     const auto at = locate(key);

@@ -22,17 +22,20 @@
 //   somebody reads it - but where two differ in their parts, `same` compares
 //   the sentences, because that is what Python compared.
 #pragma once
+#include <array>
 #include <bit>
 #include <cstdint>
-#include <deque>
 #include <memory>
+#include <memory_resource>
 #include <optional>
+#include <span>
 #include <string>
-#include <unordered_map>
+#include <type_traits>
 #include <vector>
 
 #include "costing/heuristics.hpp"
 #include "model/chunkinfo.hpp"
+#include "model/flat.hpp"
 
 namespace chunksim::costing {
 
@@ -117,23 +120,29 @@ struct Detail {
   const Priced* child = nullptr;
 };
 
+// One answer. **Owns nothing**: a walk makes tens of thousands and throws them
+// all away together, so what one points at is its `Memo`'s to free.
 struct Priced {
   double hours = 0;
   Detail detail;
   Sym source = kNoSym;
-  std::vector<Sym> own_knobs;                          // before the inputs'
-  std::vector<std::pair<Sym, double>> own_experience;
-  bool experience_last = false;                        // a recipe pays after its inputs
-  std::vector<std::pair<const Priced*, Sym>> inputs;   // with the name each was asked for by
-  bool traced = false;                                 // the inputs are part of the answer
+  std::array<Sym, 3> own_knobs{kNoSym, kNoSym, kNoSym};  // before the inputs'
+  Sym paid_skill = kNoSym;                               // what the last step pays, where it pays
+  double paid = 0;
+  bool experience_last = false;                          // a recipe pays after its inputs
+  bool traced = false;                                   // the inputs are part of the answer
+  std::span<const std::pair<const Priced*, Sym>> inputs;  // with the name each was asked for by
+  std::pmr::memory_resource* pool = std::pmr::new_delete_resource();
 
   std::string text() const;
   std::vector<Sym> knobs() const;
-  const std::vector<std::pair<Sym, double>>& experience() const;
+  std::span<const std::pair<Sym, double>> experience() const;
 
  private:
-  mutable std::optional<std::vector<std::pair<Sym, double>>> experience_;
+  mutable std::span<const std::pair<Sym, double>> experience_;
+  mutable bool experienced_ = false;
 };
+static_assert(std::is_trivially_destructible_v<Priced>);
 bool same(const Priced* a, const Priced* b);
 
 // --- what has been settled ----------------------------------------------------
@@ -176,22 +185,34 @@ class Memo {
   };
 
   KeyId id(const Key& key) {
-    const auto [it, fresh] = ids_.try_emplace(key, static_cast<KeyId>(states.size()));
+    const auto [id, fresh] = ids_.try_emplace(key, static_cast<KeyId>(states.size()));
     if (fresh) states.push_back(State{.key = key, .readset = {}});
-    return it->second;
+    return *id;
   }
-  Priced& make() { return answers_.emplace_back(); }
+  Priced& make() {
+    Priced& out = *std::pmr::polymorphic_allocator<>(&pool_).new_object<Priced>();
+    out.pool = &pool_;
+    return out;
+  }
+  // `items`, kept as long as the answers are.
+  template <class T>
+  std::span<const T> keep(std::span<const T> items) {
+    if (items.empty()) return {};
+    T* held = std::pmr::polymorphic_allocator<>(&pool_).allocate_object<T>(items.size());
+    std::ranges::uninitialized_copy(items, std::span(held, items.size()));
+    return {held, items.size()};
+  }
 
-  std::deque<State> states;
+  std::vector<State> states;  // moves as it grows: index it again after anything that asks for another
   std::vector<KeyId> reads;
   std::vector<KeyId> dependents;  // everything holding a readset
   std::vector<std::vector<KeyId>> pending;
   std::size_t active = 0;
-  std::unordered_map<Key, Leaf, KeyHash> leaves;
+  FlatMap<Key, Leaf, KeyHash> leaves;
 
  private:
-  std::unordered_map<Key, KeyId, KeyHash> ids_;
-  std::deque<Priced> answers_;
+  FlatMap<Key, KeyId, KeyHash> ids_;
+  std::pmr::monotonic_buffer_resource pool_{std::size_t{1} << 16};
 };
 std::shared_ptr<Memo> make_memo();
 

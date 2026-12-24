@@ -3,8 +3,8 @@
 What a *run* is: a base state, a sequence of rolls, and its replay.
 
 `simulate` rolls chunks from a state and turns a finished ledger back into a map
-payload; `batch` runs N of those across processes and owns the seed derivation
-and both `ProcessPoolExecutor`s in the project; `timeline` replays one run a
+payload; `batch` runs N of those across the threads of one `pool` and owns the
+seed derivation; `timeline` replays one run a
 roll at a time and prices what each roll cost.
 
 These three are grouped because they share one non-obvious idea: **a run is
@@ -26,19 +26,17 @@ The modules, and what each owns:
 
 - `simulate` - seeded chunk-roll simulation, and `simulated_payload`.
   Records are never revisited by a later roll.
-- `batch` - N simulations from one state. Owns the seed derivation and
-  **both** `ProcessPoolExecutor`s in the project. **`--jobs` must never change a
-  result** - nor may watching one: `on_roll` fires pooled as well as inline, over
-  a manager queue that is **one-way**, so nothing a worker reports can reach
-  what a worker computes. Also the single writer of the run metadata both apps
-  read back (`run_metadata`), and the `body` seam a second kind of run is
-  dispatched through - which is what says *how* runs are driven while leaving
-  *what a run is* to the body. `_schedule` is the second way it drives one:
-  whole legs while every worker has a run of its own, speculative waves once
-  the pool drains and the spare capacity has nowhere else to go. **The parent
-  is the only stateful thing in it and it is single-threaded**; workers stay
-  pure functions and nothing one produces reaches another, so this added no
-  synchronisation to the project.
+- `batch` - N simulations from one state, on threads sharing one export. Owns the
+  seed derivation, the single writer of the run metadata both apps read back, and
+  the driving of both kinds of run. **`--jobs` must never change a result** - nor
+  may watching one: a callback reports out and nothing comes back in. The world
+  every run opens on is derived and priced once. **A grind rolls on while its
+  rolls are priced**, for as long as there are idle threads to price them, and
+  settles them strictly in order; what it rolled past the end is thrown away.
+- `pool` - the threads, shared by a batch's runs and by the work inside each.
+  Pieces of work under way go before new runs, so a straggler gets every thread
+  the drained queue leaves idle. `spread` lends them to something that must not
+  know what a pool is, which is how `costing/dps_bridge` gets its fights fought.
 - `grind` - one run that rolls until a chunk puts more than a given number
   of hours in front of you, or until the pool runs dry. **Owns the stopping
   rule and nothing else about rolling**: it prices each roll as it lands -

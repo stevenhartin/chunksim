@@ -40,14 +40,33 @@ bool sources_equal(const Sources& a, const Sources& b) {
   return true;
 }
 
+// A table of sources, and where each name stands in it.
+struct SeedBase {
+  const SourceTable& table;
+  std::vector<std::uint32_t> at;  // by name: position + 1, and 0 for one it has not got
+
+  explicit SeedBase(const SourceTable& from) : table(from) {
+    Sym top = 0;
+    for (const auto& [name, _] : from) top = std::max(top, name);
+    at.resize(top + 1, 0);
+    std::uint32_t next = 0;
+    for (const auto& [name, _] : from) at[name] = ++next;
+  }
+};
+
 // `{name: dict(sources)}` over an immutable base, copying only what is
-// written. Every pass reseeds from the base, and almost none of it changes.
+// written. Every pass reseeds from the base, and almost none of it changes, so
+// `reset` keeps the room the last pass took.
 class Seeded {
  public:
-  explicit Seeded(const SourceTable& base) : base_(&base) {
-    slots_.reserve(base.size() + 256);
-    for (const auto& [name, sources] : base) slots_.push_back({name, &sources, -1});
+  explicit Seeded(const SeedBase& base) : base_(&base) { reset(); }
+  void reset() {
+    slots_.clear();
+    slots_.reserve(base_->table.size() + 256);
+    for (const auto& [name, sources] : base_->table) slots_.push_back({name, &sources, -1});
     alive_ = slots_.size();
+    used_ = 0;
+    extra_.clear();
   }
 
   const Sources* find(Sym name) const {
@@ -67,9 +86,11 @@ class Seeded {
     }
     Slot& slot = slots_[static_cast<std::size_t>(at)];
     if (slot.owned < 0) {
-      slot.owned = static_cast<std::int32_t>(owned_.size());
-      if (slot.sources != nullptr) owned_.push_back(*slot.sources); else owned_.emplace_back();
-      slot.sources = &owned_.back();
+      slot.owned = static_cast<std::int32_t>(used_);
+      if (used_ == owned_.size()) owned_.emplace_back();
+      Sources& own = owned_[used_++];
+      if (slot.sources != nullptr) own = *slot.sources; else own.clear();
+      slot.sources = &own;
     }
     return owned_[static_cast<std::size_t>(slot.owned)];
   }
@@ -109,22 +130,20 @@ class Seeded {
     std::int32_t owned;
   };
   std::ptrdiff_t locate(Sym name) const {
-    if (const Sources* found = base_->find(name)) {
-      // A base entry keeps its position for as long as it lives; one erased
-      // and seeded again has moved to the end, as a Python dict would.
-      const auto* entry = reinterpret_cast<const char*>(found);
-      const auto* first = reinterpret_cast<const char*>(&base_->begin()->second);
-      const auto at = (entry - first) / static_cast<std::ptrdiff_t>(sizeof(SourceTable::Entry));
-      if (slots_[static_cast<std::size_t>(at)].sources != nullptr) return at;
-    }
+    // A base entry keeps its position for as long as it lives; one erased
+    // and seeded again has moved to the end, as a Python dict would.
+    if (name < base_->at.size())
+      if (const std::uint32_t at = base_->at[name]; at != 0 && slots_[at - 1].sources != nullptr)
+        return static_cast<std::ptrdiff_t>(at - 1);
     if (extra_.empty()) return -1;
     const std::uint32_t* at = extra_.find(name);
     return at == nullptr ? -1 : static_cast<std::ptrdiff_t>(*at);
   }
 
-  const SourceTable* base_;
+  const SeedBase* base_;
   std::vector<Slot> slots_;
-  std::deque<Sources> owned_;
+  std::deque<Sources> owned_;  // the first `used_` of them are this pass's
+  std::size_t used_ = 0;
   OMap<std::uint32_t> extra_;
   std::size_t alive_ = 0;
 };
@@ -274,8 +293,8 @@ class Solver {
   void drop_subskills(Valid& valid, const Seeded& items, const Seeded& objects) const;
   void count_clues(const Valid& valid);
 
-  Seeded seed_items(const Valid& valid, const std::vector<std::uint8_t>& deferred) const;
-  Seeded seed_objects(const Valid& valid) const;
+  void seed_items(const Valid& valid, const std::vector<std::uint8_t>& deferred, Seeded& items) const;
+  void seed_objects(const Valid& valid, Seeded& objects) const;
   Valid group(const Valid& valid, const Seeded& items) const;
 
   const ChunkInfo& info_;
@@ -679,12 +698,12 @@ bool Solver::tasks_met(const Challenge& c, const Valid& now, const Valid& before
 bool Solver::dynamic_gates(const Candidate& k, const Valid& now, const Valid& before,
                            const Seeded& items, const Seeded& objects) const {
   const Challenge& c = *k.c;
+  // Every gate has to pass and none moves anything, so the cheap ones go first.
+  if (!tasks_met(c, now, before)) return false;
   for (std::uint32_t i = 0; i < k.deferred_count; ++i)
     if (std::ranges::none_of(deferred_[k.deferred_from + i]->members,
                              [&](Sym m) { return objects.contains(m); }))
       return false;
-  if (!items_met(k, items)) return false;
-  if (k.multi_guard && !multi_step_met(c, items)) return false;
   if (clue_log_ && c.clue_reward_gate) {
     const Clue* clue = clues_counted_ && c.clue_reward_tier != kNoSym ? clue_.find(c.clue_reward_tier) : nullptr;
     if (clue == nullptr || clue->possible < clue_num_) return false;
@@ -704,9 +723,9 @@ bool Solver::dynamic_gates(const Candidate& k, const Valid& now, const Valid& be
   if (const auto& need = c.total_level_needed)
     if (need->is_num() && skill_total_ < need->num()) return false;
   if (c.combat_level_needed && !combat_reachable_) return false;
-  if (c.name == forced_primary_ && c.skill == magic_ && !secondary_mta_ && secondary(c, items))
-    return false;
-  return tasks_met(c, now, before);
+  if (!items_met(k, items)) return false;
+  if (k.multi_guard && !multi_step_met(c, items)) return false;
+  return !(c.name == forced_primary_ && c.skill == magic_ && !secondary_mta_ && secondary(c, items));
 }
 
 bool Solver::level_attainable(const Challenge& c, const Seeded& items) const {
@@ -859,8 +878,8 @@ void Solver::count_clues(const Valid& valid) {
   }
 }
 
-Seeded Solver::seed_items(const Valid& valid, const std::vector<std::uint8_t>& deferred) const {
-  Seeded items(in_.index.items);
+void Solver::seed_items(const Valid& valid, const std::vector<std::uint8_t>& deferred, Seeded& items) const {
+  items.reset();
   const Dict& backlogged = mapping(in_.backlogged_sources, "items");
   const auto held = [&](Sym item) {
     const Value* found = backlogged.empty() ? nullptr : backlogged.find(item);
@@ -923,11 +942,10 @@ Seeded Solver::seed_items(const Valid& valid, const std::vector<std::uint8_t>& d
         items.writable(intern(pet))[by_hand] = intern(std::string("secondary-") + skill_name);
     }
   }
-  return items;
 }
 
-Seeded Solver::seed_objects(const Valid& valid) const {
-  Seeded objects(in_.index.objects);
+void Solver::seed_objects(const Valid& valid, Seeded& objects) const {
+  objects.reset();
   for (const Valid::Names& names : valid.categories) {
     const Category* category = info_.category(names.skill);
     if (category == nullptr) continue;
@@ -937,7 +955,6 @@ Seeded Solver::seed_objects(const Valid& valid) const {
         objects.writable(c.output_object)[c.name] = category->primary_tag;
     }
   }
-  return objects;
 }
 
 Valid Solver::group(const Valid& valid, const Seeded& items) const {
@@ -983,7 +1000,8 @@ Valid Solver::group(const Valid& valid, const Seeded& items) const {
 }
 
 ChallengeResult Solver::run() {
-  Seeded items(in_.index.items), objects(in_.index.objects);
+  const SeedBase item_base(in_.index.items), object_base(in_.index.objects);
+  Seeded items(item_base), objects(object_base), reseeded(item_base), reseeded_objects(object_base);
   Valid valid(all_.size()), grouped(all_.size());
   std::vector<std::uint8_t> deferred(all_.size(), 0);
   bool pruning = false;
@@ -1007,8 +1025,8 @@ ChallengeResult Solver::run() {
       count_clues(next);
       if (next.has == valid.has) break;
       valid = std::move(next);
-      items = seed_items(valid, deferred);
-      objects = seed_objects(valid);
+      seed_items(valid, deferred, items);
+      seed_objects(valid, objects);
     }
     prune_untrainable(valid, items, objects);
     drop_unattainable(valid, items, objects);
@@ -1017,16 +1035,17 @@ ChallengeResult Solver::run() {
     grouped = group(valid, items);
     std::vector<std::uint8_t> lost(all_.size(), 0);
     for (std::size_t i = 0; i < lost.size(); ++i) lost[i] = valid.has[i] && !grouped.has[i];
-    Seeded reseeded = seed_items(valid, lost);
-    Seeded reseeded_objects = seed_objects(valid);
+    // Not to be skipped where neither has moved: a pet follows `trainable_`, which has.
+    seed_items(valid, lost, reseeded);
+    seed_objects(valid, reseeded_objects);
     if (valid.has == settled && lost == deferred && reseeded == items && reseeded_objects == objects) break;
-    items = std::move(reseeded);
-    objects = std::move(reseeded_objects);
+    std::swap(items, reseeded);
+    std::swap(objects, reseeded_objects);
     deferred = std::move(lost);
     pruning = true;
   }
   ChallengeResult out;
-  const Seeded unbuilt(in_.index.objects);
+  const Seeded unbuilt(object_base);
   for (const char* skill : kSkills)
     out.primary[intern(skill)] = primary_method(intern(skill), grouped, items, unbuilt);
   out.slayer_trainable = primary_method(slayer_, grouped, items, objects);

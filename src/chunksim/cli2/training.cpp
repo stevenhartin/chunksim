@@ -234,14 +234,16 @@ void print_skill(const std::vector<MethodStatus>& held, const std::string& skill
 
 int report_export(const Namespace& args, const std::optional<std::string>& skill, std::optional<Status> category) {
   Loaded loaded;
+  RatesAhead rates({});
   loaded.world = open_world(args);
+  rates.meet(loaded.world);
   Arena arena;
   const Ceiling top = ceiling(*loaded.world.info, args.text("rules_from"), arena);
   // No ids to resolve: only the rules are borrowed, never what the player has done.
   const OMap<Sym> no_ids;
   loaded.map = load_map_state(*top.payload, loaded.world.info, &no_ids);
   const auto derived = derive_cached(args, loaded);
-  const PricedMap priced = price_map(loaded, loaded.unlocked(), *derived, {});
+  const PricedMap priced = price_map(loaded, loaded.unlocked(), *derived, rates);
   const coverage::Reachability reach(*derived, loaded.state());
   Statuses statuses;
   std::size_t methods = 0;
@@ -310,9 +312,11 @@ void print_methods(const std::vector<TrainingOption>& options, const std::string
 
 int report_map(const Namespace& args, const std::optional<std::string>& skill) {
   const std::string map_id = args.required("map_id");
+  RatesAhead rates(map_id);
   const Loaded loaded = load_state(args);
+  rates.meet(loaded.world);
   const auto derived = derive_cached(args, loaded);
-  const PricedMap priced = price_map(loaded, loaded.unlocked(), *derived, map_id, args.flag("recompute"));
+  const PricedMap priced = price_map(loaded, loaded.unlocked(), *derived, rates, args.flag("recompute"));
   const costing::SkillLevels at = costing::effective_levels(loaded.state(), *priced.reference->blobs);
   const auto level = [&](Sym name) {
     const auto* held = at.find(name);

@@ -483,6 +483,25 @@ class TestCombatCurve:
         assert curve[seen[-1]] > curve[seen[0]]
         assert all(curve[b] >= curve[a] - 1e-6 for a, b in zip(seen, seen[1:]))
 
+    def test_the_curve_does_not_say_who_fought_it_or_when(self) -> None:
+        """`spread` is a pool's threads, which begin in any order at all."""
+        index = _FakeIndex({"Rat": _defended_rat()})
+        ran: list[int] = []
+
+        def backwards(count: int, work: Any) -> None:
+            for piece in reversed(range(count)):
+                ran.append(piece)
+                work(piece)
+
+        def curve(spread: Any) -> Any:
+            return dps_bridge.combat_curve_raw(
+                _chunk_info(), {"Melee-weapon": "Abyssal whip"}, LEVELS,
+                "Rat", "Melee", "Attack", index=index, spread=spread,
+            )
+
+        assert curve(backwards) == curve(None)
+        assert len(ran) > 1, "it was handed out in pieces"
+
     def test_an_unknown_monster_has_no_curve(self) -> None:
         index = _FakeIndex({"Rat": _defended_rat()})
         assert dps_bridge.combat_curve(

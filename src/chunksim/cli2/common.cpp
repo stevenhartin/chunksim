@@ -52,17 +52,7 @@ std::optional<fs::path> chunkinfo_option(const Namespace& args) {
   return fs::path(std::u8string(given->begin(), given->end()));
 }
 
-World open_world(const Namespace& args) {
-  const auto override = chunkinfo_option(args);
-  const cache::Document data = cache::read_chunkinfo(override);
-  World out{std::make_shared<const ChunkInfo>(data.arena, data.data), {}, {}};
-  try {
-    out.tasks_map = firebase::reverse_tasks_map(mapping(*cache::read_blob(cache::kTasksMapBlob), "data"));
-  } catch (const cache::Miss&) {  // names stay as they are interned
-  }
-  out.digests = {cache::file_digest(cache::chunkinfo_source(override)), cache::file_digest(cache::blob_path(cache::kTasksMapBlob))};
-  return out;
-}
+World open_world(const Namespace& args) { return runs::open_world(chunkinfo_option(args)); }
 
 Loaded load_state(const Namespace& args, const std::string& map_id, const World* world) {
   const cache::Document envelope = cache::read_cache(map_id);

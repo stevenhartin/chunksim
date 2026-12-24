@@ -26,6 +26,8 @@ The modules, and what each owns:
 - `summary` - pure reductions over a raw payload; extend this, not the CLI.
   Also `format_age`, and `_mapping`, the tolerant dict accessor eight modules
   import despite the leading underscore.
+- `flat` - a hash map in two flat arrays, for lookups made by the million.
+  Nothing can be erased from one, and an insertion moves what it holds.
 - `rates` - drop-rate string parsing and formatting matching JS's rounding,
   **and its division**, so a zero denominator is `inf`.
 - `experience` - the exact 1-99 XP curve, closed-form. **Not a heuristic and

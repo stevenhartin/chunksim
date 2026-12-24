@@ -157,6 +157,8 @@ inline constexpr const char* kBehaviours[] = {"all", "extremities", "none"};
 class RollCache {
  public:
   RollCache(const MapState& state, const Digests& digests, Behaviour behaviour, cache::Root root, bool carry_areas);
+  // Where every run of a batch opens, once somebody has worked it out.
+  void begin_with(std::shared_ptr<const Derived> opening) { opening_ = std::move(opening); }
   std::shared_ptr<const Derived> start(const MapState& state, const Dict& unlocked);
   // A rolled state. `before` is unset where nothing is carried.
   std::shared_ptr<const Derived> rolled(const MapState& state, const Dict& unlocked, const Derived* before);
@@ -170,6 +172,7 @@ class RollCache {
   Behaviour behaviour_;
   cache::Root root_;
   bool carry_;
+  std::shared_ptr<const Derived> opening_;
   std::vector<std::pair<std::string, std::string>> pending_;  // key, bytes; empty bytes were already stored
 };
 

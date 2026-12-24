@@ -168,8 +168,8 @@ struct PricedState {
 // `recipe_priced` with the combat layer on top: what an estimate is given.
 //
 // `previous` is an earlier state's fights. It changes how long this takes and
-// not what it says.
+// not what it says. Nor does `spread`, which is threads for the fights.
 PricedState priced_heuristics(const Reference& reference, const MapState& state, const Derived& derived,
-                         std::shared_ptr<const dps_bridge::Fights> previous = {});
+                         std::shared_ptr<const dps_bridge::Fights> previous = {}, const dps_bridge::Spread& spread = {});
 
 }  // namespace chunksim::costing

@@ -234,6 +234,9 @@ template <class T> nb::object to_py(const T& value) {
     if constexpr (is_record<P> || !std::is_class_v<P> || is_omap<P> || is_a<P, std::vector> || is_map<P> || is_set<P>) return to_py<P>(*value);
     else return wrap<P>(std::shared_ptr<const P>(std::shared_ptr<void>(), value));
   }
+  // The work a `Spread` is handed to share out.
+  else if constexpr (std::is_same_v<U, std::function<void(std::size_t)>>)
+    return value ? nb::object(nb::cpp_function([value](std::size_t piece) { value(piece); })) : nb::object(nb::none());
   else if constexpr (is_a<U, std::function>) return nb::none();
   else if constexpr (is_a<U, std::optional>) return value ? to_py(*value) : nb::object(nb::none());
   else if constexpr (is_a<U, std::pair>) return nb::make_tuple(to_py(value.first), to_py(value.second));

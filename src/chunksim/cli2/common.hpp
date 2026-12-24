@@ -5,6 +5,7 @@
 
 #include "cli2/argparse.hpp"
 #include "derive/as_dict.hpp"
+#include "runs/batch.hpp"
 #include "store/derived_cache.hpp"
 
 // What every subcommand family shares: loading a map, deriving it through the
@@ -34,11 +35,7 @@ std::string resolve_map();
 std::optional<std::filesystem::path> chunkinfo_option(const Namespace& args);
 
 // The export and what goes with it, and one map read against it.
-struct World {
-  std::shared_ptr<const ChunkInfo> info;
-  OMap<Sym> tasks_map;
-  derived_cache::Digests digests;
-};
+using World = runs::World;
 World open_world(const Namespace& args);
 
 struct Loaded {

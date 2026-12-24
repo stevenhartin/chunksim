@@ -24,7 +24,7 @@ namespace {
 [[noreturn]] void refuse() { throw Unavailable("this build has no combat calculator in it"); }
 }  // namespace
 std::shared_ptr<const Index> load_index() { return nullptr; }
-Session::Session(const ChunkInfo&, const Derived&, const SkillLevels&, const Index&, std::shared_ptr<const Fights>) { refuse(); }
+Session::Session(const ChunkInfo&, const Derived&, const SkillLevels&, const Index&, std::shared_ptr<const Fights>, Spread) { refuse(); }
 Session::~Session() = default;
 Coverage Session::enrich(Heuristics&, const std::unordered_set<Sym>&, const OMap<std::unordered_set<Sym>>&) { refuse(); }
 OMap<CombatRate> Session::price_combat(const std::vector<Sym>&, const OMap<MonsterStats>&, const OMap<double>&) { refuse(); }
@@ -557,7 +557,9 @@ Loadout with_buffs(Loadout loadout, bool on_task, bool wilderness) {
   return loadout;
 }
 
-// One kit's loadouts, armed for a circumstance the first time it is met.
+// One kit's loadouts, armed for a circumstance the first time it is met - which
+// is a write, so **one that several threads will fight with is armed for all of
+// them first**: see `ready`.
 struct Armoury {
   Loadouts plain;
   mutable std::array<Loadouts, 4> buffed;  // by [on task][in the Wilderness]
@@ -567,6 +569,10 @@ struct Armoury {
     if (held.empty())
       for (const auto& [style, loadout] : plain) held.emplace_back(style, with_buffs(loadout, on_task, wilderness));
     return held;
+  }
+  void ready() const {
+    for (const bool on_task : {false, true})
+      for (const bool wilderness : {false, true}) armed(on_task, wilderness);
   }
 };
 
@@ -707,6 +713,23 @@ struct Fights {
 };
 
 namespace {
+
+// `found[i] = make(i)`, in handfuls over whatever threads there are. **What the
+// fights are is settled before any is fought and what they come to is read back
+// in order**, so an answer never says how many threads it took.
+template <class T, class F>
+std::vector<T> fought_apart(const Spread& spread, std::size_t count, F make) {
+  constexpr std::size_t kHandful = 8;
+  std::vector<T> found(count);
+  if (!spread || count <= kHandful) {
+    for (std::size_t i = 0; i < count; ++i) found[i] = make(i);
+  } else {
+    spread((count + kHandful - 1) / kHandful, [&](std::size_t piece) {
+      for (std::size_t i = piece * kHandful; i < std::min(count, (piece + 1) * kHandful); ++i) found[i] = make(i);
+    });
+  }
+  return found;
+}
 
 // The best kill in each style across `candidates`, first found first.
 Kills kills_by_style(const Armoury& armoury, std::string_view name, const Candidates& candidates, const Fight& how,
@@ -867,13 +890,17 @@ std::optional<KillEstimate> best_kill(const Armoury& armoury, Sym name, const Ca
 // The `Rate.source` is `dps`, and `Rate.match` carries `KillEstimate.match`
 // so an estimate can show which numbers rest on a variant choice.
 OMap<Rate> price_monsters(const Armoury& armoury, const Index& index, const Kit& kit, const std::vector<Sym>& names,
-                          const Lists& lists, std::optional<double> overhead = {}) {
+                          const Lists& lists, std::optional<double> overhead = {}, const Spread& spread = {}) {
   OMap<Rate> rates;
   if (armoury.plain.empty()) return rates;
   static const Sym source = intern("dps");
-  for (const Sym name : names) {
-    if (kGroupBosses.contains(name)) continue;
-    const auto kill = best_kill(armoury, name, index.candidates(str(name)), index, fight_against(name, kit, lists));
+  const auto kills = fought_apart<std::optional<KillEstimate>>(spread, names.size(), [&](std::size_t i) -> std::optional<KillEstimate> {
+    if (kGroupBosses.contains(names[i])) return std::nullopt;
+    return best_kill(armoury, names[i], index.candidates(str(names[i])), index, fight_against(names[i], kit, lists));
+  });
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    const Sym name = names[i];
+    const auto& kill = kills[i];
     if (!kill) continue;
     if (const double kph = kill->kills_per_hour(overhead); kph > 0) rates[name] = {kph, source, kill->match()};
   }
@@ -998,7 +1025,8 @@ OMap<Rate> apply_gated_bosses(OMap<Rate> monsters, const OMap<Rate>& fresh) {
 // The real map holds three of the ten masters.
 OMap<OMap<SlayerTask>> price_slayer_tasks(const Armoury& armoury, const Index& index, const Kit& kit, const ChunkInfo& info,
                                           const Heuristics& heuristics, const std::unordered_set<Sym>& masters,
-                                          const Lists& lists, const std::unordered_set<Sym>& reachable = {}) {
+                                          const Lists& lists, const std::unordered_set<Sym>& reachable = {},
+                                          const Spread& spread = {}) {
   OMap<OMap<SlayerTask>> filled;
   if (armoury.plain.empty()) return filled;
   struct Fought {
@@ -1006,25 +1034,15 @@ OMap<OMap<SlayerTask>> price_slayer_tasks(const Armoury& armoury, const Index& i
     std::int64_t hitpoints = 0;
     double kills_per_hour = 0;
   };
-  std::unordered_map<Sym, Fought> fought;
-  const auto fight = [&](Sym bare) -> const Fought& {
-    const auto [at, fresh] = fought.try_emplace(bare);
-    Fought& answer = at->second;
-    if (!fresh) return answer;
-    const Candidates candidates = index.candidates(str(bare));
-    Fight how = fight_against(bare, kit, lists);
-    how.on_slayer_task = true;
-    answer.kill = best_kill(armoury, bare, candidates, index, how);
-    if (answer.kill) {
-      answer.kills_per_hour = answer.kill->kills_per_hour();
-      for (const Target* target : candidates)
-        if (target->name() == answer.kill->monster) {
-          answer.hitpoints = target->hitpoints;
-          break;
-        }
-    }
-    return answer;
+  // Every task to price, and once each everything it could send you to fight.
+  struct Asked {
+    Sym master, task;
+    const SlayerTask* known;
+    std::vector<std::size_t> monsters;  // into `named`
   };
+  std::vector<Asked> asked;
+  std::vector<Sym> named;
+  std::unordered_map<Sym, std::size_t> at;
   for (const auto& [master, tasks] : mapping(info.data(), "slayerMasterTasks")) {
     if (tasks.as_dict() == nullptr || !masters.contains(master)) continue;
     const OMap<SlayerTask>* known_here = heuristics.slayer.find(master);
@@ -1035,21 +1053,46 @@ OMap<OMap<SlayerTask>> price_slayer_tasks(const Armoury& armoury, const Index& i
       std::vector<Sym> monsters = slayer::task_monsters(info, task);
       if (!reachable.empty()) std::erase_if(monsters, [&](Sym monster) { return !reachable.contains(monster); });
       std::ranges::sort(monsters, {}, [](Sym monster) -> const std::string& { return str(monster); });
-      const Fought* best = nullptr;
-      double best_xp_per_hour = 0.0;
+      Asked& wanted = asked.emplace_back(master, task, known);
       for (const Sym monster : monsters) {
         const std::string_view name = str(monster);
-        const Fought& found = fight(intern(name.substr(0, name.find('#'))));
-        if (!found.kill) continue;
-        const double xp_per_hour = static_cast<double>(found.hitpoints) * found.kills_per_hour;
-        if (xp_per_hour > best_xp_per_hour) best = &found, best_xp_per_hour = xp_per_hour;
+        const Sym bare = intern(name.substr(0, name.find('#')));
+        const auto [place, fresh] = at.try_emplace(bare, named.size());
+        if (fresh) named.push_back(bare);
+        wanted.monsters.push_back(place->second);
       }
-      if (best == nullptr || best->hitpoints <= 0 || best->kills_per_hour <= 0) continue;
-      SlayerTask& priced = filled[master][task] = *known;
-      priced.xp_per_kill = static_cast<double>(best->hitpoints);
-      priced.kills_per_hour = best->kills_per_hour;
-      priced.source = intern("dps");
     }
+  }
+  const auto fought = fought_apart<Fought>(spread, named.size(), [&](std::size_t i) {
+    Fought answer;
+    const Candidates candidates = index.candidates(str(named[i]));
+    Fight how = fight_against(named[i], kit, lists);
+    how.on_slayer_task = true;
+    answer.kill = best_kill(armoury, named[i], candidates, index, how);
+    if (answer.kill) {
+      answer.kills_per_hour = answer.kill->kills_per_hour();
+      for (const Target* target : candidates)
+        if (target->name() == answer.kill->monster) {
+          answer.hitpoints = target->hitpoints;
+          break;
+        }
+    }
+    return answer;
+  });
+  for (const auto& [master, task, known, monsters] : asked) {
+    const Fought* best = nullptr;
+    double best_xp_per_hour = 0.0;
+    for (const std::size_t monster : monsters) {
+      const Fought& found = fought[monster];
+      if (!found.kill) continue;
+      const double xp_per_hour = static_cast<double>(found.hitpoints) * found.kills_per_hour;
+      if (xp_per_hour > best_xp_per_hour) best = &found, best_xp_per_hour = xp_per_hour;
+    }
+    if (best == nullptr || best->hitpoints <= 0 || best->kills_per_hour <= 0) continue;
+    SlayerTask& priced = filled[master][task] = *known;
+    priced.xp_per_kill = static_cast<double>(best->hitpoints);
+    priced.kills_per_hour = best->kills_per_hour;
+    priced.source = intern("dps");
   }
   return filled;
 }
@@ -1067,24 +1110,27 @@ std::vector<Fights::Priced> combat_row(const Armoury& armoury, const Index& inde
 
 // `combat_curve` before its cap, which is the half that costs 99 fights.
 RawCurve combat_curve_raw(const ChunkInfo& info, const OMap<Sym>& picks, const SkillLevels& levels, const Kit& kit,
-                          const Index& index, Sym monster, Sym style, Sym skill, const Lists& lists) {
+                          const Index& index, Sym monster, Sym style, Sym skill, const Lists& lists, const Spread& spread = {}) {
   RawCurve found;
   const Candidates candidates = index.candidates(str(monster));
   const auto named = std::ranges::find(kStyleNames, std::string_view(str(style)));
   if (candidates.empty() || named == std::end(kStyleNames)) return found;
   Fight how = fight_against(monster, kit, lists);
   how.prefer_damage = true;
-  SkillLevels sample = levels;
-  for (int level = 1; level < 100; ++level) {
-    sample[skill] = level;
+  using Row = std::optional<std::pair<double, double>>;
+  const auto rows = fought_apart<Row>(spread, 99, [&](std::size_t i) -> Row {
+    SkillLevels sample = levels;
+    sample[skill] = static_cast<int>(i) + 1;
     auto loadout = build_loadout(info, picks, sample, kit, static_cast<Style>(named - std::begin(kStyleNames)));
-    if (!loadout) continue;
+    if (!loadout) return std::nullopt;
     Armoury one;
     one.plain.emplace_back(static_cast<Style>(named - std::begin(kStyleNames)), std::move(*loadout));
     const Kills kills = kills_by_style(one, str(monster), candidates, how);
-    if (kills.empty() || kills[0].second.hitpoints <= 0) continue;
-    found[level] = {kills[0].second.kills_per_hour(), kills[0].second.hitpoints};
-  }
+    if (kills.empty() || kills[0].second.hitpoints <= 0) return std::nullopt;
+    return std::pair(kills[0].second.kills_per_hour(), kills[0].second.hitpoints);
+  });
+  for (std::size_t i = 0; i < rows.size(); ++i)
+    if (rows[i]) found[static_cast<int>(i) + 1] = *rows[i];
   return found;
 }
 
@@ -1167,6 +1213,7 @@ struct Session::Impl {
   Kit kit;
   Armoury armoury;
   Lists lists;
+  Spread spread;
   std::shared_ptr<const Fights> previous;  // only where its kit is this one
   std::shared_ptr<Fights> now = std::make_shared<Fights>();
 
@@ -1195,8 +1242,10 @@ struct Session::Impl {
 };
 
 Session::Session(const ChunkInfo& info, const Derived& derived, const SkillLevels& levels, const Index& index,
-                 std::shared_ptr<const Fights> previous)
+                 std::shared_ptr<const Fights> previous, Spread spread)
     : impl_(std::make_unique<Impl>(info, derived, levels, index)) {
+  impl_->armoury.ready();
+  impl_->spread = std::move(spread);
   if (previous && previous->signature == impl_->now->signature) impl_->previous = std::move(previous);
 }
 Session::~Session() = default;
@@ -1227,7 +1276,7 @@ Coverage Session::enrich(Heuristics& heuristics, const std::unordered_set<Sym>& 
     std::ranges::sort(stale, {}, [](Sym name) -> const std::string& { return str(name); });
   }
   if (!stale.empty()) {
-    const OMap<Rate> fresh = price_monsters(in.armoury, in.index, in.kit, stale, in.lists);
+    const OMap<Rate> fresh = price_monsters(in.armoury, in.index, in.kit, stale, in.lists, {}, in.spread);
     for (const auto& [name, rate] : fresh) now.monsters[name] = rate;
     now.monsters = apply_gated_bosses(std::move(now.monsters), fresh);
   }
@@ -1247,7 +1296,7 @@ Coverage Session::enrich(Heuristics& heuristics, const std::unordered_set<Sym>& 
     std::unordered_set<Sym> reachable;
     for (const auto& [monster, _] : derived.index.monsters) reachable.insert(monster);
     for (auto& [master, tasks] :
-         price_slayer_tasks(in.armoury, in.index, in.kit, in.info, heuristics, stale_masters, in.lists, reachable))
+         price_slayer_tasks(in.armoury, in.index, in.kit, in.info, heuristics, stale_masters, in.lists, reachable, in.spread))
       now.tasks[master] = std::move(tasks);
   }
 
@@ -1270,14 +1319,21 @@ OMap<CombatRate> Session::price_combat(const std::vector<Sym>& monsters, const O
   if (in.armoury.plain.empty()) return best;
   const Fights* usable = in.previous.get();
   if (usable != nullptr) in.now->curves = usable->curves;
+  std::vector<Sym> unseen;
   for (const Sym name : monsters) {
     if (kGroupBosses.contains(name)) continue;
-    const bool here = in.kit.wilderness.contains(name);
-    std::vector<Fights::Priced>& row = in.now->combat[name];
     const std::vector<Fights::Priced>* held = nullptr;
-    if (usable != nullptr && here == usable->wilderness.contains(name))
+    if (usable != nullptr && in.kit.wilderness.contains(name) == usable->wilderness.contains(name))
       if (const auto at = usable->combat.find(name); at != usable->combat.end()) held = &at->second;
-    row = held != nullptr ? *held : combat_row(in.armoury, in.index, in.kit, name, in.lists);
+    if (held != nullptr) in.now->combat[name] = *held;
+    else unseen.push_back(name);
+  }
+  auto rows = fought_apart<std::vector<Fights::Priced>>(
+      in.spread, unseen.size(), [&](std::size_t i) { return combat_row(in.armoury, in.index, in.kit, unseen[i], in.lists); });
+  for (std::size_t i = 0; i < unseen.size(); ++i) in.now->combat[unseen[i]] = std::move(rows[i]);
+  for (const Sym name : monsters) {
+    if (kGroupBosses.contains(name)) continue;
+    const std::vector<Fights::Priced>& row = in.now->combat[name];
     const double* cap = caps.find(name);
     const MonsterStats* stated = stats.find(name);
     const double multiplier = stated != nullptr ? stated->xp_multiplier() : 1.0;
@@ -1298,7 +1354,7 @@ std::map<int, double> Session::combat_curve(Sym monster, Sym style, Sym skill, s
   Impl& in = *impl_;
   const auto [at, unseen] = in.now->curves.try_emplace({monster, style, skill});
   if (unseen)
-    at->second = combat_curve_raw(in.info, in.derived.bis.picks, in.levels, in.kit, in.index, monster, style, skill, in.lists);
+    at->second = combat_curve_raw(in.info, in.derived.bis.picks, in.levels, in.kit, in.index, monster, style, skill, in.lists, in.spread);
   return curve_applied(at->second, cap, multiplier);
 }
 

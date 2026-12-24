@@ -6,6 +6,9 @@
 #include "derive/sources.hpp"
 #include "store/build_info.hpp"
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
@@ -51,6 +54,13 @@ int run(const std::vector<std::string>& given) {
 }  // namespace chunksim::cli
 
 int main(int count, char** given) {
+#ifdef __GLIBC__
+  // A roll frees tens of megabytes and the next one wants them back, so memory
+  // is kept rather than handed to the kernel in between: 5% of a batch.
+  mallopt(M_TRIM_THRESHOLD, 512 << 20);
+  mallopt(M_MMAP_THRESHOLD, 32 << 20);
+  mallopt(M_TOP_PAD, 16 << 20);
+#endif
   std::vector<std::string> args(given + 1, given + count);
 #ifdef _WIN32
   // UTF-8 in and out, whatever the console's code page, and no `\r` in JSON read by another program.

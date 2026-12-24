@@ -173,9 +173,11 @@ int estimate(Namespace& args) {
   if (bucket && !std::ranges::contains(costing::kBuckets, std::string_view(*bucket)))
     return error("unknown bucket " + py::repr(std::string_view(*bucket)) + " (expected one of " + bucket_names() + ")");
   const std::string map_id = args.required("map_id");
+  RatesAhead rates(map_id);
   const Loaded loaded = load_state(args);
+  rates.meet(loaded.world);
   const auto derived = derive_cached(args, loaded);
-  const PricedMap priced = price_map(loaded, loaded.unlocked(), *derived, map_id, args.flag("recompute"));
+  const PricedMap priced = price_map(loaded, loaded.unlocked(), *derived, rates, args.flag("recompute"));
   const EstimateResult result = costing::estimate(*priced.reference, loaded.state(), *derived, priced.pricing.heuristics,
                                                   costing::effective_levels(loaded.state(), *priced.reference->blobs));
   if (!json_only(args)) print_estimate(priced, result, map_id, bucket, args.integer("limit"));

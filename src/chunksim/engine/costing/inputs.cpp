@@ -362,7 +362,7 @@ std::pair<Heuristics, RecipeCoverage> recipe_priced(const Reference& reference, 
 }
 
 PricedState priced_heuristics(const Reference& reference, const MapState& state, const Derived& derived,
-                         std::shared_ptr<const dps_bridge::Fights> previous) {
+                         std::shared_ptr<const dps_bridge::Fights> previous, const dps_bridge::Spread& spread) {
   const ReferenceBlobs& blobs = *reference.blobs;
   const ChunkInfo& info = *reference.info;
   PricedState out;
@@ -373,7 +373,7 @@ PricedState priced_heuristics(const Reference& reference, const MapState& state,
   OMap<combat_xp::StyleRate> by_style;
   Methods curves;
   if (reference.fights) {
-    dps_bridge::Session session(info, derived, goals, *reference.fights, std::move(previous));
+    dps_bridge::Session session(info, derived, goals, *reference.fights, std::move(previous), spread);
     out.coverage = session.enrich(priced, blobs.pinned_monsters(), blobs.pinned_slayer());
     for (const auto& [style, rate] :
          session.price_combat(combat_xp::farmable_providers(derived, info), priced.monster_stats, caps))
