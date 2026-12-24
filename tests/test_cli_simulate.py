@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from chunksim.cli.app import main
+from engine.cli.app import main
 
 
 def test_simulate_reports_each_roll(
@@ -104,7 +104,7 @@ def test_a_simulated_batch_inherits_the_base_map_s_account(
     Its own ledger proves a floor and nothing lays a linked account over it,
     so without this every simulated run prices at levels the player does not
     have - silently, and always low."""
-    from chunksim.store import cache
+    from engine.store import cache
 
     simulatable()
     cache.write_player("fray", "someone", {"Attack": 5_000_000}, root=project)
@@ -112,9 +112,9 @@ def test_a_simulated_batch_inherits_the_base_map_s_account(
 
     assert main(["simulate", "--rolls", "1", "--seed", "1", "--cache-map", "Demo"]) == 0
 
-    assert cache.read_player("Demo", project)["linked_xp"] == {"Attack": 5_000_000}
+    assert cache.read_player("Demo", project).linked == {"Attack": 5_000_000}
     # And every run of it, through the batch rather than a file each.
-    assert cache.read_player("Demo/run-001", project)["rsn"] == "someone"
+    assert cache.read_player("Demo/run-001", project).rsn == "someone"
 
 
 def test_simulate_runs_need_a_cache_to_go_into(

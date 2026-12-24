@@ -6,14 +6,14 @@ from typing import Any
 
 import pytest
 
-from chunksim.derive.injected import (
+from engine.derive.injected import (
     SynthesisInputs,
     forced_valid_from,
     injected_challenges,
     synthesised_challenges,
 )
-from chunksim.derive.pipeline import Derived
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.derive.pipeline import Derived
+from engine.model.chunkinfo import ChunkInfo
 
 _QUEST_CAPE = "Buy the quest point cape*"
 _MAX_CAPE = "Buy the ~|Max cape|~"
@@ -204,7 +204,7 @@ def test_all_shops_settles_and_fills_the_panel(
     """
     import copy
 
-    from chunksim.derive.pipeline import derive, load_map_state
+    from engine.derive.pipeline import derive, load_map_state
 
     payload = copy.deepcopy(real_payload)
     payload["rules"]["All Shops"] = True

@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from engine.adapt import activities, cli, costing, derive, fights, model, remote, runs, store
+from engine.adapt import activities, cli, costing, coverage, derive, fights, model, remote, runs, store
 
-__all__ = ["activities", "cli", "costing", "derive", "fights", "model", "remote", "runs", "store"]
+__all__ = ["activities", "cli", "costing", "coverage", "derive", "fights", "model", "remote", "runs", "store"]

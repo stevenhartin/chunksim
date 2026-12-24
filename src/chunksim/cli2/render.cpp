@@ -37,6 +37,13 @@ void print_capped(const std::vector<std::string>& names, Limit limit) {
         std::to_string(names.size()) + " to see all)");
 }
 
+// `task_text`, marked where the current chunk's work finished it.
+std::string completed_text(const CategoryTasks& tasks, Sym name, const Challenge* challenge) {
+  std::string text = task_text(name, challenge);
+  if (std::ranges::contains(tasks.current_chunk, name)) (text += ' ') += kCurrentChunkSuffix;
+  return text;
+}
+
 void print_grouped(const CategoryTasks& tasks, const ChunkInfo& info, bool completed, Limit limit) {
   const auto names_in = [&](const TaskGroup& group) -> const std::vector<Sym>& { return completed ? group.completed : group.active; };
   std::int64_t shown = 0;
@@ -52,9 +59,8 @@ void print_grouped(const CategoryTasks& tasks, const ChunkInfo& info, bool compl
     say("  " + group.name);
     for (const Sym name : names) {
       if (limit && shown >= *limit) break;
-      std::string text = task_text(name, info.challenge(tasks.category, name));
-      if (completed && std::ranges::contains(tasks.current_chunk, name)) (text += ' ') += kCurrentChunkSuffix;
-      say("    " + text);
+      const Challenge* challenge = info.challenge(tasks.category, name);
+      say("    " + (completed ? completed_text(tasks, name, challenge) : task_text(name, challenge)));
       ++shown;
     }
   }

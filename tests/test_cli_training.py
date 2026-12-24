@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
-import argparse
+import json
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 import pytest
 
-from chunksim.cli import training
-from chunksim.cli.common import MapAmbiguityError
-from chunksim.costing import coverage
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.store import cache
+from engine.cli import training
+from engine.cli.app import main
+from engine.costing import coverage
+from engine.model.chunkinfo import ChunkInfo
+from engine.store import cache
 
 
 def test_the_statuses_are_ordered_least_actionable_first() -> None:
@@ -94,69 +98,89 @@ def test_categories_that_are_not_skills_are_left_out() -> None:
     assert len(coverage.SKILLS) == 24
 
 
-def test_omitting_the_map_is_a_different_question_not_a_default() -> None:
+_EXPORT: dict[str, Any] = {
+    "sections": {"100": {"0": []}},
+    "chunks": {"100": {"Object": {"Oak": True}}},
+    "challenges": {
+        "Woodcutting": {
+            "Chop an ~|oak|~": {"Primary": True, "Level": 15, "Objects": ["Oak"]},
+            "Chop a ~|yew|~": {"Primary": True, "Level": 60, "Objects": ["Yew"]},
+        }
+    },
+}
+
+
+def test_omitting_the_map_is_a_different_question_not_a_default(
+    project: Path,
+    cached_map: Callable[[dict[str, Any], dict[str, Any]], None],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     """`cli/app.main` infers the sole cached map for every other family; this
     one opts out, because without `--map` it reports on the export."""
-    import argparse
+    cached_map({"chunks": {"unlocked": {"100": "100"}}}, _EXPORT)
 
-    parser = argparse.ArgumentParser()
-    training.add_arguments(parser.add_subparsers(dest="command", required=True))
+    assert main(["training", "Woodcutting"]) == 0
+    whole = capsys.readouterr().out
+    assert "scope        the whole export" in whole
+    assert "Woodcutting — 2 primary methods" in whole
 
-    assert parser.parse_args(["training"]).infer_map is False
-    assert parser.parse_args(["training"]).map_id is None
-    assert parser.parse_args(["training", "--map", "fray"]).map_id == "fray"
-    assert parser.parse_args(["training", "Agility"]).skill == "Agility"
+    assert main(["training", "Woodcutting", "--map", "fray"]) == 0
+    assert "map          fray" in capsys.readouterr().out
 
 
 @pytest.mark.real_cache
 def test_the_map_report_names_a_method_for_every_trainable_skill(
-    real_state: tuple[object, dict[str, bool]], real_derived: object
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """**The point of the overview**: a skill with no reachable method reads as
     one, and every other names the method the estimate would actually spend."""
-    from chunksim.costing import inputs
-    from chunksim.store.derived_cache import Digests
+    held = Path(__file__).resolve().parents[1] / "cache"
+    for kept in ("maps/fetched", "reference"):
+        shutil.copytree(held / kept, tmp_path / "cache" / kept)
+    monkeypatch.setenv("CHUNKSIM_CACHE", str(tmp_path))
 
-    state, unlocked = real_state
-    answer = inputs.training_answer(
-        state,  # type: ignore[arg-type]
-        unlocked,
-        real_derived,  # type: ignore[arg-type]
-        Digests(chunkinfo="test"),
-        map_id="fray",
-    )
+    assert main(["training", "--map", "fray", "--export-json", "-"]) == 0
 
-    assert set(answer.best) == set(coverage.SKILLS)
-    named = {skill for skill, option in answer.best.items() if option is not None}
+    answer = json.loads(capsys.readouterr().out)
+    assert set(answer["best"]) == set(coverage.SKILLS)
+    named = {skill for skill, option in answer["best"].items() if option is not None}
     assert len(named) > 12, "the reference map trains most skills"
     for skill in named:
-        option = answer.best[skill]
-        assert option is not None
+        option = answer["best"][skill]
         # **Gated on the level the map is at.** "Best" for somebody at 40 is
         # not the level-90 method.
-        assert option.level is None or option.level <= answer.levels[skill]
-        assert option.effective_xp_per_hour > 0
+        assert option["level"] is None or option["level"] <= answer["levels"][skill]
+        assert option["effective_xp_per_hour"] > 0
 
 
-def test_the_export_report_caches_its_derivation_and_keys_it_honestly() -> None:
+def test_the_export_report_caches_its_derivation_and_keys_it_honestly(
+    project: Path,
+    cached_map: Callable[[dict[str, Any], dict[str, Any]], None],
+    derived_entries: Callable[[Path], list[Path]],
+) -> None:
     """**The ceiling state is the biggest derivation there is, and the first
     version of this command was the one place that never cached it** - every
     invocation paid ~4.3s of `pipeline.derive` again, which is what made a
-    coverage report read as a slow command. It must go through
-    `derive_cached` like every other subcommand, and its digests must be the
-    real file hashes: the placeholder `Digests(chunkinfo="training")` it
+    coverage report read as a slow command. It must be stored like every other
+    subcommand's, and keyed by the real file hashes: a placeholder it once
     shipped with served a stale pricing straight across an export refetch,
     because nothing in the key moved when the export did.
     """
-    import inspect
 
-    from chunksim.cli import training as module
+    def stored() -> dict[str, int]:
+        return {entry.name: entry.stat().st_ino for entry in derived_entries(project)}
 
-    source = inspect.getsource(module._report_export)
-    assert "derive_cached(" in source, "the ceiling derivation must be cached"
-    assert "digests(args)" in source, "and keyed by the real file digests"
-    assert "pipeline.derive(" not in source
-    assert 'Digests(chunkinfo="training")' not in inspect.getsource(module)
+    cached_map({"chunks": {"unlocked": {"100": "100"}}}, _EXPORT)
+    assert main(["training"]) == 0
+    first = stored()
+    assert first
+
+    assert main(["training"]) == 0
+    assert stored() == first, "the ceiling derivation must be read back"
+
+    cached_map({"chunks": {"unlocked": {"100": "100"}}}, {**_EXPORT, "drops": {"Goblin": {}}})
+    assert main(["training"]) == 0
+    assert len(stored()) == 2 * len(first), "and a refetched export must be another entry"
 
 
 def test_the_ceiling_calls_it_uncompletable_rather_than_unreachable() -> None:
@@ -170,7 +194,7 @@ def test_the_ceiling_calls_it_uncompletable_rather_than_unreachable() -> None:
         == coverage.UNCOMPLETABLE
     )
     assert {coverage.UNREACHABLE, coverage.UNCOMPLETABLE} <= set(coverage.STATUSES)
-    assert set(coverage.BLOCKERS) <= set(training.BLOCKER_LABELS)
+    assert all(training.blocker_label(blocker) for blocker in coverage.BLOCKERS)
 
 
 class TestWhatBlockedIt:
@@ -239,56 +263,41 @@ class TestWhyTheCeilingHasNoRules:
     plenty and no way to choose. Both used to report "none cached", which
     contradicted the note printed directly above it in the ambiguous case."""
 
-    def _args(self, **overrides: object) -> argparse.Namespace:
-        defaults: dict[str, object] = {"rules_from": None, "map_id": None, "chunkinfo": None}
-        defaults.update(overrides)
-        return argparse.Namespace(**defaults)
-
     def _info(self) -> ChunkInfo:
-        return ChunkInfo({"chunkinfo": {"sections": {"100": True}}})
+        return ChunkInfo({"sections": {"100": True}})
 
-    def test_an_explicit_map_needs_no_reason(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(
-            cache, "read_cache", lambda name: {"data": {"rules": {"Boss": True}}}
-        )
+    def test_an_explicit_map_needs_no_reason(self, project: Path) -> None:
+        cache.write_cache("fray", {"rules": {"Boss": True}})
 
-        base, payload, why = training._ceiling_payload(self._info(), self._args(rules_from="fray"))
+        top = training.ceiling(self._info(), "fray")
 
-        assert (base, why) == ("fray", "")
-        assert payload["rules"] == {"Boss": True}
+        assert (top.base, top.ambiguous) == ("fray", False)
+        assert top.payload["rules"] == {"Boss": True}
 
     def test_several_cached_says_which_flag_to_pass(
-        self, monkeypatch: pytest.MonkeyPatch
+        self,
+        project: Path,
+        cached_map: Callable[[dict[str, Any], dict[str, Any]], None],
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
-        def ambiguous(_: str | None) -> str:
-            raise MapAmbiguityError("several")
+        cached_map({}, _EXPORT)
+        cache.write_cache("another", {})
 
-        monkeypatch.setattr(training, "resolve_map", ambiguous)
-        monkeypatch.setattr(
-            cache,
-            "list_maps",
-            lambda: [type("E", (), {"kind": cache.FETCHED})()],
-        )
-
-        _, _, why = training._ceiling_payload(self._info(), self._args())
-
-        assert why == "ambiguous"
+        assert training.ceiling(self._info()).ambiguous is True
+        assert main(["training"]) == 0
+        assert "pass --rules-from MAP" in capsys.readouterr().out
 
     def test_an_empty_cache_is_the_opposite_advice(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """`resolve_map` raises the *same* error for an empty cache, so the
         count has to be read rather than inferred from the exception."""
+        monkeypatch.delenv("CHUNKSIM_CHUNKINFO", raising=False)
+        cache.write_blob("chunkinfo", _EXPORT, "test")
 
-        def ambiguous(_: str | None) -> str:
-            raise MapAmbiguityError("none")
-
-        monkeypatch.setattr(training, "resolve_map", ambiguous)
-        monkeypatch.setattr(cache, "list_maps", lambda: [])
-
-        _, _, why = training._ceiling_payload(self._info(), self._args())
-
-        assert why == "missing"
+        assert training.ceiling(self._info()).ambiguous is False
+        assert main(["training"]) == 0
+        assert "run: chunksim fetch --map ID" in capsys.readouterr().out
 
 
 class TestTheCeilingDropsWhatAPlayerSealed:
@@ -298,52 +307,45 @@ class TestTheCeilingDropsWhatAPlayerSealed:
     report promises means "no player could ever do this". Dropping the `false`
     entries moves 29 rows off that column on the real export."""
 
-    def _args(self) -> argparse.Namespace:
-        return argparse.Namespace(rules_from="fray", map_id=None, chunkinfo=None)
-
-    def _info(self) -> ChunkInfo:
-        return ChunkInfo({"chunkinfo": {"sections": {"100": True}}})
-
-    def _payload(self, monkeypatch: pytest.MonkeyPatch, chunkinfo: object) -> dict[str, object]:
-        monkeypatch.setattr(cache, "read_cache", lambda name: {"data": {"chunkinfo": chunkinfo}})
-        _, payload, _ = training._ceiling_payload(self._info(), self._args())
+    def _payload(self, chunkinfo: object) -> dict[str, object]:
+        cache.write_cache("fray", {"chunkinfo": chunkinfo})
+        payload = training.ceiling(ChunkInfo({"sections": {"100": True}}), "fray").payload
         branch = payload["chunkinfo"]
         assert isinstance(branch, dict)
         return branch
 
-    def test_a_sealed_section_is_dropped(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_a_sealed_section_is_dropped(self, project: Path) -> None:
         branch = self._payload(
-            monkeypatch, {"manualSections": {"13878": {"1": True, "2": False, "3": False}}}
+            {"manualSections": {"13878": {"1": True, "2": False, "3": False}}}
         )
 
         assert branch["manualSections"] == {"13878": {"1": True}}
 
-    def test_an_opened_section_is_kept(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_an_opened_section_is_kept(self, project: Path) -> None:
         """**Load-bearing, not symmetry.** A `true` entry opens a section
         nothing else reaches - dropping the whole branch costs the real
         reference map 22 reachable sections and takes `uncompletable` to 340,
         *worse* than leaving the seals in."""
-        branch = self._payload(monkeypatch, {"manualSections": {"6705": {"1": True}}})
+        branch = self._payload({"manualSections": {"6705": {"1": True}}})
 
         assert branch["manualSections"] == {"6705": {"1": True}}
 
-    def test_a_sealed_area_is_dropped_too(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_a_sealed_area_is_dropped_too(self, project: Path) -> None:
         """`expand_chunk_areas` pops on `False`, so an area is the same claim
         one level up."""
         branch = self._payload(
-            monkeypatch, {"manualAreas": {"Lithkren Vault": False, "Yama's Domain": True}}
+            {"manualAreas": {"Lithkren Vault": False, "Yama's Domain": True}}
         )
 
         assert branch["manualAreas"] == {"Yama's Domain": True}
 
     def test_the_rest_of_the_progress_is_untouched(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, project: Path
     ) -> None:
         """Only reachability overrides are two-directional. `manualMonsters`
         and the rest only ever *add*, so borrowing them is what makes the
         ceiling a ceiling."""
         branch = self._payload(
-            monkeypatch,
             {"manualMonsters": {"Monsters": {"Artio": True}}, "maxSkill": {"Mining": 70}},
         )
 
@@ -353,9 +355,9 @@ class TestTheCeilingDropsWhatAPlayerSealed:
         }
 
     def test_a_map_with_no_progress_branch_is_fine(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, project: Path
     ) -> None:
-        assert self._payload(monkeypatch, None) == {}
+        assert self._payload(None) == {}
 
 
 class TestShowCategory:
@@ -383,7 +385,7 @@ class TestShowCategory:
     def test_one_skill_is_filtered_to_the_status(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        training._print_skill_statuses(
+        training.print_skill(
             self._rows()["Construction"], "Construction", None, "unpriced"
         )
 
@@ -395,7 +397,7 @@ class TestShowCategory:
     def test_without_a_skill_every_skill_is_grouped(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        training._print_category(self._rows(), "unpriced", None)
+        training.print_category(self._rows(), "unpriced", None)
 
         out = capsys.readouterr().out
         assert "unpriced — 2 across 2 skill(s)" in out
@@ -410,7 +412,7 @@ class TestShowCategory:
         """A truncated list that does not say so reads as the whole answer."""
         rows = self._rows()["Construction"]
 
-        training._print_skill_statuses(rows, "Construction", 1)
+        training.print_skill(rows, "Construction", 1)
 
         assert "1 more" in capsys.readouterr().out
 
@@ -421,24 +423,25 @@ class TestResolvingNames:
     exited 0, which is a real answer this report gives for other reasons."""
 
     def test_a_skill_is_case_insensitive(self) -> None:
-        assert training._resolve("construction", coverage.SKILLS, "skill") == "Construction"
+        assert training.resolve("construction", training.skill_names(), "skill") == "Construction"
 
     def test_a_category_accepts_the_label_the_table_prints(self) -> None:
         """The table's column says `guessed` where the status is `guess`, and
         a flag that rejects the word printed above the number it filters is a
         trap."""
-        assert training._resolve("guessed", training._CATEGORIES, "category") == "guess"
-        assert training._resolve("guess", training._CATEGORIES, "category") == "guess"
+        assert training.resolve("guessed", training.category_names(), "category") == "guess"
+        assert training.resolve("guess", training.category_names(), "category") == "guess"
         assert (
-            training._resolve("hand-pinned", training._CATEGORIES, "category") == "pinned"
+            training.resolve("hand-pinned", training.category_names(), "category") == "pinned"
         )
 
-    def test_nothing_given_stays_nothing(self) -> None:
-        assert training._resolve(None, coverage.SKILLS, "skill") is None
+    def test_a_miss_names_the_valid_values(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """Through the program: what is thrown is caught, printed and exits 2."""
+        assert main(["training", "construcion"]) == 2
 
-    def test_a_miss_names_the_valid_values(self) -> None:
-        with pytest.raises(ValueError, match="unknown skill 'construcion'"):
-            training._resolve("construcion", coverage.SKILLS, "skill")
+        said = capsys.readouterr().out
+        assert "unknown skill 'construcion'; choose one of: " in said
+        assert "Construction" in said
 
 
 class TestAnUnpricedMethodSaysWhatItWanted:
@@ -449,7 +452,7 @@ class TestAnUnpricedMethodSaysWhatItWanted:
     def _statuses(
         self, unroutable: dict[str, str]
     ) -> tuple[coverage.MethodStatus, ...]:
-        from chunksim.costing.heuristics import Heuristics
+        from engine.costing.heuristics import Heuristics
 
         info = ChunkInfo(
             {

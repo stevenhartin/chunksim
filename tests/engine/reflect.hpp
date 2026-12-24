@@ -43,6 +43,11 @@
 #include "store/cache.hpp"
 #include "../../src/chunksim/binding/convert.hpp"
 
+namespace chunksim::cli::argparse {
+class Parser;
+struct Argument;
+}  // namespace chunksim::cli::argparse
+
 namespace reflected {
 
 namespace nb = nanobind;
@@ -155,6 +160,8 @@ template <class T> T* new_blank() {
 template <class T> consteval bool crosses() {
   using U = std::remove_cv_t<T>;
   if constexpr (std::is_reference_v<T>) return crosses<std::remove_cvref_t<T>>();
+  // The parser is only ever built where it is: it owns what it hands out.
+  else if constexpr (std::is_same_v<U, cli::argparse::Parser> || std::is_same_v<U, cli::argparse::Argument>) return false;
   else if constexpr (std::is_same_v<U, Value> || std::is_same_v<U, Dict> || std::is_same_v<U, List>) return true;
   else if constexpr (std::is_arithmetic_v<U> || std::is_enum_v<U>) return true;
   else if constexpr (std::is_same_v<U, std::string> || std::is_same_v<U, std::string_view>) return true;
@@ -272,10 +279,12 @@ template <class T> std::shared_ptr<T> from_py(nb::handle object) {
   using U = T;
   PyObject* o = object.ptr();
   const auto refuse = [&] { throw Mismatch(std::string("cannot read ") + std::define_static_string(display_string_of(^^U)) + " from " + nb::cast<std::string>(nb::str(object.type()))); };
-  if constexpr (std::is_same_v<U, Value>) return std::make_shared<U>(binding::to_value(object, arena()));
+  // What an answer is built in: one for the whole process, and no test's business.
+  if constexpr (std::is_same_v<U, Arena>) return std::shared_ptr<U>(std::shared_ptr<void>(), &arena());
+  else if constexpr (std::is_same_v<U, Value>) return std::make_shared<U>(binding::to_value(object, arena()));
   else if constexpr (std::is_same_v<U, Dict>) {
     if (object.is_none()) return std::make_shared<U>();
-    if (!PyMapping_Check(o) || PyTuple_Check(o) || PyList_Check(o) || PyUnicode_Check(o)) refuse();
+    if (!PyObject_HasAttrString(o, "keys") || PyTuple_Check(o) || PyList_Check(o) || PyUnicode_Check(o)) refuse();
     return std::shared_ptr<U>(std::shared_ptr<void>(), const_cast<Dict*>(&binding::dict_arg(object, arena())));
   }
   else if constexpr (std::is_same_v<U, List>) return std::shared_ptr<U>(std::shared_ptr<void>(), const_cast<List*>(binding::to_value(object, arena()).list));
@@ -344,7 +353,7 @@ template <class T> std::shared_ptr<T> from_py(nb::handle object) {
   }
   else if constexpr (is_omap<U> || is_map<U>) {
     if (object.is_none()) return std::make_shared<U>();  // Python's `| None = None`
-    if (!nb::hasattr(object, "items")) refuse();
+    if (!nb::hasattr(object, "keys")) refuse();  // an engine record may have a field called `items`
     auto out = std::make_shared<U>();
     for (nb::handle entry : object.attr("items")()) {
       const nb::object key = nb::object(entry[0]), held = nb::object(entry[1]);
@@ -357,7 +366,9 @@ template <class T> std::shared_ptr<T> from_py(nb::handle object) {
     if (object.is_none()) return std::make_shared<U>();
     if (PyUnicode_Check(o) || !nb::hasattr(object, "__iter__")) refuse();
     auto out = std::make_shared<U>();
-    for (nb::handle each : object) out->insert(out->end(), *from_py<typename U::value_type>(each));
+    // Rows of `(name, value)` are a dict to whoever reads them by name.
+    const nb::object rows = is_a<typename U::value_type, std::pair> && PyDict_Check(o) ? nb::object(object.attr("items")()) : nb::borrow(object);
+    for (nb::handle each : rows) out->insert(out->end(), *from_py<typename U::value_type>(each));
     return out;
   }
   else if constexpr (is_array<U>) {
@@ -500,8 +511,10 @@ template <info F> nb::object call(nb::handle self, const nb::args& args, const n
   if (named != kwargs.size()) throw Mismatch("a keyword names no parameter");
   std::size_t count = ps.size();
   while (count > 0 && !given[count - 1].is_valid()) --count;
+  // Python's `| None = None` for a table is an empty one here, and has to be said.
+  count = std::max(count, required<F>());
   for (std::size_t i = 0; i < count; ++i)
-    if (!given[i].is_valid()) throw Mismatch("an argument is missing before one that was given");
+    if (!given[i].is_valid()) given[i] = nb::none();
   nb::object out;
   template for (constexpr std::size_t n : std::define_static_array(std::views::iota(required<F>(), ps.size() + 1)))
     if (!out.is_valid() && n == count) out = call_with<F>(self, given, std::make_index_sequence<n>());
@@ -586,7 +599,8 @@ template <class T> nb::object record_class() {
 // What a class was built from is kept for ever, since it may hold on to it.
 template <class T, info C, std::size_t... I>
 nb::object construct_with(const nb::args& args, std::index_sequence<I...>) {
-  auto* kept = new auto(std::make_tuple(from_py<std::remove_cvref_t<Parameter<C, I>>>(nb::object(args[I]))...));
+  const auto given = [&args](std::size_t at) { return at < args.size() ? nb::object(args[at]) : nb::none(); };
+  auto* kept = new auto(std::make_tuple(from_py<std::remove_cvref_t<Parameter<C, I>>>(given(I))...));
   return nb::cast(new Held{std::shared_ptr<const T>(new T(pass<Parameter<C, I>>(std::get<I>(*kept))...)), &typeid(T)},
                   nb::rv_policy::take_ownership);
 }
@@ -597,7 +611,7 @@ template <class T> nb::object constructor() {
       if constexpr (parameters_of(m).size() > 0 && !is_copy_constructor(m) && !is_move_constructor(m) && !is_defaulted(m)) {
         if constexpr (constructible_by<m>())
           out = nb::cpp_function([](nb::args args) {
-            if (args.size() != parameters<m>().size()) throw nb::type_error("a constructor takes every argument, in order");
+            if (args.size() > parameters<m>().size()) throw nb::type_error("a constructor takes no so many arguments");
             return construct_with<T, m>(args, std::make_index_sequence<parameters<m>().size()>());
           });
       }

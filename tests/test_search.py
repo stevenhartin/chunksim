@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.pipeline import MapState, derive
-from chunksim.derive.search import ItemSource, build_world_index, normalise, rank, search
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.pipeline import MapState, derive
+from engine.derive.search import ItemSource, build_world_index, normalise, rank, search
 
 
 
@@ -462,14 +462,14 @@ class TestAChallengeThatMakesSomethingAndSaysNothing:
     the world plainly provides."""
 
     def test_the_route_is_seeded(self) -> None:
-        from chunksim.derive.search import HAND_TASK_SOURCES
+        from engine.derive.search import HAND_TASK_SOURCES
 
         world = build_world_index(_chunk_info())
         for item, (skill, task) in HAND_TASK_SOURCES.items():
             assert ItemSource(f"task:{skill}", task) in world.item_sources[item]
 
     def test_it_is_the_bream_and_only_the_bream(self) -> None:
-        from chunksim.derive.search import HAND_TASK_SOURCES
+        from engine.derive.search import HAND_TASK_SOURCES
 
         assert HAND_TASK_SOURCES == {
             "Raw bream": ("Fishing", "Catch a ~|raw bream|~")
@@ -494,7 +494,7 @@ class TestAChallengeThatMakesSomethingAndSaysNothing:
         """**A key that matches nothing is silently inert**, and an entry that
         stopped being needed is worse than inert - it would shadow upstream
         finally stating the `Output` itself."""
-        from chunksim.derive.search import HAND_TASK_SOURCES
+        from engine.derive.search import HAND_TASK_SOURCES
 
         for item, (skill, task) in HAND_TASK_SOURCES.items():
             entry = real_export.challenges[skill].get(task)

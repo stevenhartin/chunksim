@@ -24,6 +24,8 @@ std::string joined(const std::vector<Sym>& names, std::string_view between = ", 
 std::string comma(std::size_t count);  // `{count:,}`
 
 void print_capped(const std::vector<std::string>& names, Limit limit);
+// `task_text`, marked where the current chunk's work finished it.
+std::string completed_text(const CategoryTasks& tasks, Sym name, const Challenge* challenge);
 void print_grouped(const CategoryTasks& tasks, const ChunkInfo& info, bool completed, Limit limit);
 
 }  // namespace chunksim::cli

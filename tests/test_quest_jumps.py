@@ -2,10 +2,9 @@
 registries, plus a real-export check that both registered entries actually
 fire the way their own comments in `quest_jumps.py` claim.
 
-**Why hand-built tests monkeypatch `KNOWN_QUEST_JUMPS` rather than testing
-against the real registry directly**: `quest_jump_sections`/
-`quest_jump_candidates` are pure functions of whatever `KNOWN_QUEST_JUMPS`
-holds - the interesting behaviour to pin here is the *mechanism* (does a
+**Why hand-built tests pass their own jumps rather than testing against the
+real registry directly**: `quest_jump_sections`/`quest_jump_candidates` are
+pure functions of whatever registry they are given - the interesting behaviour to pin here is the *mechanism* (does a
 trigger/anchor/membership check work correctly in isolation), not the two
 specific entries, which the real-export integration tests below cover
 separately and are the ones that would actually notice a real regression in
@@ -25,18 +24,17 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.derive import quest_jumps
-from chunksim.derive.graph import Node
-from chunksim.derive.pipeline import MapState, derive
-from chunksim.derive.neighbours import eligible_neighbours
-from chunksim.derive.quest_jumps import (
+from engine.derive.graph import Node
+from engine.derive.pipeline import MapState, derive
+from engine.derive.neighbours import eligible_neighbours
+from engine.derive.quest_jumps import (
     QuestJump,
     quest_jump_candidates,
     quest_jump_sections,
 )
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.model.experience import MAX_SKILL_LEVEL
-from chunksim.model.rules import default_rules
+from engine.model.chunkinfo import ChunkInfo
+from engine.model.experience import MAX_SKILL_LEVEL
+from chunksim.gui.rules import default_rules
 
 
 class TestQuestJumpSections:
@@ -50,47 +48,41 @@ class TestQuestJumpSections:
         anchor=None,
     )
 
-    def test_trigger_not_valid_has_no_effect(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(quest_jumps, "KNOWN_QUEST_JUMPS", (self._SECTION_JUMP,))
+    def test_trigger_not_valid_has_no_effect(self) -> None:
         result = quest_jump_sections(
-            valid={"Quest": {}}, chunk_ids={"1": True}, reachable={}
+            valid={"Quest": {}}, chunk_ids={"1": True}, reachable={},
+            jumps=[self._SECTION_JUMP],
         )
         assert result == {}
 
-    def test_target_not_yet_unlocked_has_no_effect(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_target_not_yet_unlocked_has_no_effect(self) -> None:
         """The convergence-correctness case: a chunk-level jump's target
         must never contribute here before it is a `chunk_ids` member, or
         `pipeline.derive`'s `not new_connected` exit test would never see
         a quiet pass - see `quest_jump_sections`'s own docstring."""
-        monkeypatch.setattr(quest_jumps, "KNOWN_QUEST_JUMPS", (self._SECTION_JUMP,))
         result = quest_jump_sections(
-            valid={"Quest": {"~|Q|~ trigger": True}}, chunk_ids={}, reachable={}
+            valid={"Quest": {"~|Q|~ trigger": True}}, chunk_ids={}, reachable={},
+            jumps=[self._SECTION_JUMP],
         )
         assert result == {}
 
-    def test_trigger_valid_and_target_unlocked_forces_the_section_open(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(quest_jumps, "KNOWN_QUEST_JUMPS", (self._SECTION_JUMP,))
+    def test_trigger_valid_and_target_unlocked_forces_the_section_open(self) -> None:
         result = quest_jump_sections(
-            valid={"Quest": {"~|Q|~ trigger": True}}, chunk_ids={"1": True}, reachable={}
+            valid={"Quest": {"~|Q|~ trigger": True}}, chunk_ids={"1": True}, reachable={},
+            jumps=[self._SECTION_JUMP],
         )
         assert result == {"1": {"3": True}}
 
-    def test_an_already_reachable_section_is_not_re_reported(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(quest_jumps, "KNOWN_QUEST_JUMPS", (self._SECTION_JUMP,))
+    def test_an_already_reachable_section_is_not_re_reported(self) -> None:
         result = quest_jump_sections(
             valid={"Quest": {"~|Q|~ trigger": True}},
             chunk_ids={"1": True},
             reachable={"1": {"3": True}},
+            jumps=[self._SECTION_JUMP],
         )
         assert result == {}
 
-    def test_a_chunk_level_jump_with_no_landing_section_never_contributes(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_a_chunk_level_jump_with_no_landing_section_never_contributes(self) -> None:
         """Matches the real Pandemonium entry's own shape - a jump whose
         `landing_section` is `None` relies entirely on the export's own
         `ConnectsSections` data once its target is unlocked."""
@@ -98,9 +90,9 @@ class TestQuestJumpSections:
             trigger_category="Quest", trigger_name="~|Q|~ trigger",
             target_chunk="9", landing_section=None, anchor=("1", "1"),
         )
-        monkeypatch.setattr(quest_jumps, "KNOWN_QUEST_JUMPS", (jump,))
         result = quest_jump_sections(
-            valid={"Quest": {"~|Q|~ trigger": True}}, chunk_ids={"9": True}, reachable={}
+            valid={"Quest": {"~|Q|~ trigger": True}}, chunk_ids={"9": True}, reachable={},
+            jumps=[jump],
         )
         assert result == {}
 
@@ -116,54 +108,50 @@ class TestQuestJumpCandidates:
         anchor=("1", "1"),
     )
 
-    def test_trigger_not_valid_is_not_a_candidate(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(quest_jumps, "KNOWN_QUEST_JUMPS", (self._CHUNK_JUMP,))
+    def test_trigger_not_valid_is_not_a_candidate(self) -> None:
         result = quest_jump_candidates(
-            unlocked={"1": True}, reachable_sections={"1": {"1": True}}, valid={"Quest": {}}
+            unlocked={"1": True}, reachable_sections={"1": {"1": True}}, valid={"Quest": {}},
+            jumps=[self._CHUNK_JUMP],
         )
         assert result == {}
 
-    def test_anchor_not_reachable_is_not_a_candidate(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(quest_jumps, "KNOWN_QUEST_JUMPS", (self._CHUNK_JUMP,))
+    def test_anchor_not_reachable_is_not_a_candidate(self) -> None:
         result = quest_jump_candidates(
             unlocked={"1": True},
             reachable_sections={},
             valid={"Quest": {"~|Q|~ trigger": True}},
+            jumps=[self._CHUNK_JUMP],
         )
         assert result == {}
 
-    def test_an_already_unlocked_target_is_not_offered_again(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(quest_jumps, "KNOWN_QUEST_JUMPS", (self._CHUNK_JUMP,))
+    def test_an_already_unlocked_target_is_not_offered_again(self) -> None:
         result = quest_jump_candidates(
             unlocked={"1": True, "9": True},
             reachable_sections={"1": {"1": True}},
             valid={"Quest": {"~|Q|~ trigger": True}},
+            jumps=[self._CHUNK_JUMP],
         )
         assert result == {}
 
-    def test_a_section_level_jump_is_never_a_candidate(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_a_section_level_jump_is_never_a_candidate(self) -> None:
         """`anchor=None` means "nothing to roll" - matches the real Dragon
         Slayer I entry's own shape (target already ordinarily unlocked)."""
         jump = QuestJump(
             trigger_category="Quest", trigger_name="~|Q|~ trigger",
             target_chunk="1", landing_section="3", anchor=None,
         )
-        monkeypatch.setattr(quest_jumps, "KNOWN_QUEST_JUMPS", (jump,))
         result = quest_jump_candidates(
-            unlocked={}, reachable_sections={}, valid={"Quest": {"~|Q|~ trigger": True}}
+            unlocked={}, reachable_sections={}, valid={"Quest": {"~|Q|~ trigger": True}},
+            jumps=[jump],
         )
         assert result == {}
 
-    def test_the_happy_path_offers_the_target_as_a_candidate(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(quest_jumps, "KNOWN_QUEST_JUMPS", (self._CHUNK_JUMP,))
+    def test_the_happy_path_offers_the_target_as_a_candidate(self) -> None:
         result = quest_jump_candidates(
             unlocked={"1": True},
             reachable_sections={"1": {"1": True}},
             valid={"Quest": {"~|Q|~ trigger": True}},
+            jumps=[self._CHUNK_JUMP],
         )
         assert set(result) == {"9"}
         edge = result["9"]

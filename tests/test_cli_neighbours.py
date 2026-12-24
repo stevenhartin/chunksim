@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from chunksim.cli.app import build_parser, main
+from engine.cli.app import main
 
 
 def _neighbour_fixture() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -100,7 +100,20 @@ def test_neighbours_limit_caps_the_listing(
     assert "... and 1 more (--limit 2 to see all)" in out
 
 
-def test_neighbours_limit_defaults_to_showing_everything() -> None:
-    args = build_parser().parse_args(["neighbours"])
+def test_neighbours_limit_defaults_to_showing_everything(
+    project: Path, cached_map: Callable[[dict[str, Any], dict[str, Any]], None],
+    capsys: pytest.CaptureFixture[str]
+) -> None:
+    """More of them than `search`'s 10, which is the only default there is."""
+    held = 5000
+    beside = [str(held + 256 * row + side) for row in range(8) for side in (-1, 1)]
+    sections: dict[str, Any] = {chunk: {"0": [str(held + 256 * (at // 2))]} for at, chunk in enumerate(beside)}
+    cached_map(
+        {"chunks": {"unlocked": {str(held + 256 * row): True for row in range(8)}}}, {"sections": sections}
+    )
 
-    assert args.limit is None
+    assert main(["neighbours"]) == 0
+
+    out = capsys.readouterr().out
+    assert all(chunk in out for chunk in beside)
+    assert "more" not in out

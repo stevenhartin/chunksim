@@ -8,59 +8,74 @@ project's own.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable, Mapping
+from email.message import Message
 from pathlib import Path
-from collections.abc import Callable
 from typing import Any
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from chunksim.remote.api import DEFAULT_TIMEOUT, FetchError
-from chunksim.cli.app import main
+from engine.cli.app import main
+from engine.costing.dps_bridge import library_version
+from engine.remote.api import CHUNKINFO_URL, TASKS_MAP_URL
 
 
-def _patch_wiki_sources(
-    monkeypatch: pytest.MonkeyPatch,
+def _wiki(
     *,
     quest_pages: dict[str, str] | None = None,
     guides: dict[str, str] | None = None,
-    sheet: str = '"Task","XP/Kill","Raw Kills/Hour"\n"Bats","5","800"\n',
-) -> None:
-    """Stand in for every network source `chunksim heuristics` reaches."""
+    sheet: str | Exception = '"Task","XP/Kill","Raw Kills/Hour"\n"Bats","5","800"\n',
+) -> dict[str, Any]:
+    """Every address `chunksim heuristics` reaches, as `online` takes them."""
     pages = {**(quest_pages or {}), **(guides or {})}
-    monkeypatch.setattr(
-        "chunksim.remote.scrape.fetch_wiki_pages", lambda titles, timeout=DEFAULT_TIMEOUT: {
-            title: pages[title] for title in titles if title in pages
+
+    def asked(url: str) -> dict[str, list[str]]:
+        return parse_qs(urlsplit(url).query)
+
+    def listed(url: str) -> dict[str, Any]:
+        (prefix,) = asked(url)["apprefix"]
+        return {"query": {"allpages": [{"title": title} for title in sorted(guides or {}) if title.startswith(prefix)]}}
+
+    def contents(url: str) -> dict[str, Any]:
+        (titles,) = asked(url)["titles"]
+        return {
+            "query": {
+                "pages": [
+                    {"title": title, "revisions": [{"slots": {"main": {"content": pages[title]}}}]}
+                    for title in titles.split("|")
+                    if title in pages
+                ]
+            }
         }
-    )
-    monkeypatch.setattr(
-        "chunksim.remote.scrape.fetch_wiki_page_titles",
-        lambda prefix, timeout=DEFAULT_TIMEOUT: sorted(guides or {}),
-    )
-    monkeypatch.setattr(
-        "chunksim.remote.scrape.fetch_text", lambda url, timeout=DEFAULT_TIMEOUT, what="": sheet
-    )
+
+    return {
+        "docs.google.com": sheet,
+        "list=allpages": listed,
+        "list=embeddedin": {"query": {"embeddedin": []}},
+        "action=bucket": {"bucket": []},
+        "titles=": contents,
+    }
 
 
-def test_fetch_writes_the_cache(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake_fetch_map(map_id: str, timeout: float = DEFAULT_TIMEOUT) -> dict[str, Any]:
-        return {"chunks": {"unlocked": {"50_50": True}}}
-
-    monkeypatch.setattr("chunksim.cli.io_commands.fetch_map", fake_fetch_map)
+def test_fetch_writes_the_cache(
+    project: Path, online: Callable[[Mapping[str, Any]], None]
+) -> None:
+    online({"/maps/fray.json": {"chunks": {"unlocked": {"50_50": True}}}})
 
     assert main(["fetch", "--map", "fray"]) == 0
     assert (project / "cache" / "maps" / "fetched" / "fray.json").is_file()
 
 
 def test_show_summarises_the_cached_map(
-    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    project: Path, online: Callable[[Mapping[str, Any]], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     payload = {
         "chunks": {"unlocked": {"50_50": True, "50_51": True}},
         "rules": {"All Shops": True, "Boosting": False},
     }
-    monkeypatch.setattr(
-        "chunksim.cli.io_commands.fetch_map", lambda map_id, timeout=DEFAULT_TIMEOUT: payload
-    )
+    online({"/maps/fray.json": payload})
     main(["fetch", "--map", "fray"])
     capsys.readouterr()
 
@@ -73,27 +88,22 @@ def test_show_summarises_the_cached_map(
 
 
 def test_show_reports_whether_the_dps_calculator_is_installed(
-    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    project: Path, online: Callable[[Mapping[str, Any]], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Not a property of the map, but an estimate computed with it differs.
 
     Nothing else on that screen would say which of the two numbers you are
     about to get, so the line is there whichever way it falls.
     """
-    monkeypatch.setattr(
-        "chunksim.cli.io_commands.fetch_map",
-        lambda map_id, timeout=DEFAULT_TIMEOUT: {"chunks": {"unlocked": {"50_50": True}}},
-    )
+    online({"/maps/fray.json": {"chunks": {"unlocked": {"50_50": True}}}})
     main(["fetch", "--map", "fray"])
     capsys.readouterr()
 
-    monkeypatch.setattr("chunksim.costing.dps_bridge.library_version", lambda: "9.9.9")
     main(["show"])
-    assert "dps calc       osrs-dps 9.9.9" in capsys.readouterr().out
 
-    monkeypatch.setattr("chunksim.costing.dps_bridge.library_version", lambda: None)
-    main(["show"])
-    assert "dps calc       not installed" in capsys.readouterr().out
+    version = library_version()
+    line = f"osrs-dps {version}" if version else "not built in"
+    assert f"dps calc       {line}" in capsys.readouterr().out
 
 
 def test_show_without_a_cache_exits_one(
@@ -104,12 +114,9 @@ def test_show_without_a_cache_exits_one(
 
 
 def test_fetch_failure_exits_one(
-    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    project: Path, online: Callable[[Mapping[str, Any]], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def fake_fetch_map(map_id: str, timeout: float = DEFAULT_TIMEOUT) -> dict[str, Any]:
-        raise FetchError(f"no such map: {map_id!r}")
-
-    monkeypatch.setattr("chunksim.cli.io_commands.fetch_map", fake_fetch_map)
+    online({"/maps/nope.json": None})  # what Firebase answers for a map it does not have
 
     assert main(["fetch", "--map", "nope"]) == 1
     # `endswith` rather than `==`: the provenance line shares this stream.
@@ -117,15 +124,9 @@ def test_fetch_failure_exits_one(
 
 
 def test_chunkinfo_fetches_and_caches_both_blobs(
-    project: Path, monkeypatch: pytest.MonkeyPatch
+    project: Path, online: Callable[[Mapping[str, Any]], None]
 ) -> None:
-    monkeypatch.setattr(
-        "chunksim.cli.io_commands.fetch_chunkinfo", lambda timeout=DEFAULT_TIMEOUT: {"chunks": {}}
-    )
-    monkeypatch.setattr(
-        "chunksim.cli.io_commands.fetch_tasks_map",
-        lambda timeout=DEFAULT_TIMEOUT: {"Obtain a whip": "t_1"},
-    )
+    online({CHUNKINFO_URL: {"chunks": {}}, TASKS_MAP_URL: {"Obtain a whip": "t_1"}})
 
     assert main(["chunkinfo"]) == 0
     assert (project / "cache" / "reference" / "chunkinfo.json").is_file()
@@ -135,19 +136,14 @@ def test_chunkinfo_fetches_and_caches_both_blobs(
 def test_a_changed_map_is_not_served_the_old_derivation(
     project: Path, simulatable: Callable[[], None],
     derived_entries: Callable[[Path], list[Path]],
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    online: Callable[[Mapping[str, Any]], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The one failure that would matter: a re-fetch must invalidate."""
     simulatable()
     main(["sections"])
     capsys.readouterr()
 
-    monkeypatch.setattr(
-        "chunksim.cli.io_commands.fetch_map",
-        lambda map_id, timeout=DEFAULT_TIMEOUT: {
-            "chunks": {"unlocked": {"100": "100", "101": "101"}}
-        },
-    )
+    online({"/maps/fray.json": {"chunks": {"unlocked": {"100": "100", "101": "101"}}}})
     main(["fetch", "--map", "fray"])
     capsys.readouterr()
 
@@ -158,7 +154,7 @@ def test_a_changed_map_is_not_served_the_old_derivation(
 
 def test_heuristics_writes_the_config_and_reports_coverage(
     project: Path, cached_map: Callable[[dict[str, Any], dict[str, Any]], None],
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    online: Callable[[Mapping[str, Any]], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     chunkinfo_data = {
         "challenges": {
@@ -168,13 +164,14 @@ def test_heuristics_writes_the_config_and_reports_coverage(
         "drops": {"General Graardor": {"Bandos chestplate": {"1": "1/381"}}},
     }
     cached_map({"chunks": {"unlocked": {}}}, chunkinfo_data)
-    _patch_wiki_sources(
-        monkeypatch,
-        quest_pages={"Cook's Assistant": "{{Quest details|length = Very Short}}"},
-        guides={
-            "Money making guide/Killing General Graardor": "{{Mmgtable|Activity = Killing "
-            "[[General Graardor]]|kph = 27}}"
-        },
+    online(
+        _wiki(
+            quest_pages={"Cook's Assistant": "{{Quest details|length = Very Short}}"},
+            guides={
+                "Money making guide/Killing General Graardor": "{{Mmgtable|Activity = Killing "
+                "[[General Graardor]]|kph = 27}}"
+            },
+        )
     )
     capsys.readouterr()
 
@@ -194,18 +191,12 @@ def test_heuristics_writes_the_config_and_reports_coverage(
 
 def test_heuristics_survives_the_slayer_sheet_being_unavailable(
     project: Path, cached_map: Callable[[dict[str, Any], dict[str, Any]], None],
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    online: Callable[[Mapping[str, Any]], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     # A third-party document; losing it should cost the Slayer bucket, not
     # the command, and must say so rather than pricing it at zero silently.
     cached_map({"chunks": {"unlocked": {}}}, {})
-    _patch_wiki_sources(monkeypatch)
-    monkeypatch.setattr(
-        "chunksim.remote.scrape.fetch_text",
-        lambda url, timeout=DEFAULT_TIMEOUT, what="": (_ for _ in ()).throw(
-            FetchError("HTTP 404 fetching slayer sheet")
-        ),
-    )
+    online(_wiki(sheet=HTTPError("", 404, "Not Found", Message(), None)))
     capsys.readouterr()
 
     assert main(["heuristics"]) == 0

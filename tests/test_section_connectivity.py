@@ -47,9 +47,8 @@ walk it" - because a blank account cannot clear ordinary `Tasks`/`Skills`/`Items
 gates either, and most of the 79 are that, not a missing edge (the module docstring
 above calls this out explicitly for the water pocket). `pure_connectivity_orphans`
 answers the first question alone: every challenge in every category is assumed
-already completed (`calc_challenges` itself is bypassed - patched out in
-`chunksim.derive.pipeline`, per this project's own patch-target convention - rather
-than gated normally) and every skill is capped at 99, so only the two genuinely
+already completed (every gate `calc_challenges` would test is taken off the export
+first, so it finds every challenge valid) and every skill is capped at 99, so only the two genuinely
 structural mechanisms remain able to say no: the `Connect` graph `unlocked_sections`
 walks, and the `UnlocksArea`/`ConnectsSections` structural checks
 (`_area_is_connected`, `connected_sections`'s `chunksValid`/`oneSectionValid`).
@@ -73,15 +72,13 @@ shrink the pinned set and go tell someone this worked).
 
 from __future__ import annotations
 
-from unittest.mock import patch
 
 import pytest
 
-from chunksim.derive.challenges import ChallengeResult
-from chunksim.derive.pipeline import MapState, derive
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.model.experience import MAX_SKILL_LEVEL
-from chunksim.model.rules import default_rules
+from engine.derive.pipeline import MapState, derive
+from engine.model.chunkinfo import ChunkInfo
+from engine.model.experience import MAX_SKILL_LEVEL
+from chunksim.gui.rules import default_rules
 
 #: The 23 real skills, for `_maxed_ceiling_state` - `max_skill`/`passive_skill`
 #: are read by name (`sections._skills_needed_met`), not enumerated from the
@@ -139,8 +136,8 @@ def orphaned_sections(chunk_info: ChunkInfo) -> frozenset[str]:
 
 def _maxed_ceiling_state(chunk_info: ChunkInfo) -> MapState:
     """A synthetic account with every skill at 99 - the skill-gate half of
-    `pure_connectivity_orphans`'s "assume everything cleared". `calc_challenges`
-    itself is bypassed by `pure_connectivity_orphans`, so `completed_challenges`
+    `pure_connectivity_orphans`'s "assume everything cleared". The gates are stripped
+    by `pure_connectivity_orphans`, so `completed_challenges`
     here is inert; carried anyway for a `MapState` that reads honestly on its
     own terms."""
     maxed = {skill: MAX_SKILL_LEVEL for skill in _ALL_SKILLS}
@@ -167,21 +164,30 @@ def pure_connectivity_orphans(chunk_info: ChunkInfo) -> frozenset[str]:
     """Every non-`0` section unreachable by connectivity **alone** - every
     rollable chunk unlocked, every skill at 99, and every challenge in every
     category assumed already completed. See the module docstring for why
-    this bypasses `calc_challenges` rather than feeding it a permissive
+    this strips the gates rather than feeding `calc_challenges` a permissive
     account, and why the answer is pinned empty rather than to a count.
     """
     chunk_ids = {chunk_id: True for chunk_id in chunk_info.sections}
 
-    def _assume_everything_valid(*args: object, **kwargs: object) -> ChallengeResult:
-        valid: dict[str, dict[str, int | str | bool]] = {
-            category: {str(name): True for name in names}
-            for category, names in chunk_info.challenges.items()
-            if isinstance(names, dict)
+    # What is left of a challenge once every gate on it is assumed cleared: the
+    # two marks that open an area or a section, and what those two check.
+    structural = {"UnlocksArea", "ConnectsSections", "Sections", "SkillsNeeded"}
+    cleared = {
+        category: {
+            name: {key: value for key, value in challenge.items() if key in structural}
+            for name, challenge in names.items()
+            if isinstance(challenge, dict)
         }
-        return ChallengeResult(valid=valid, unsupported=frozenset())
-
-    with patch("chunksim.derive.pipeline.calc_challenges", side_effect=_assume_everything_valid):
-        derived = derive(_maxed_ceiling_state(chunk_info), chunk_ids)
+        for category, names in chunk_info.challenges.items()
+        if isinstance(names, dict)
+    }
+    open_world = ChunkInfo({**chunk_info.data, "challenges": cleared})
+    derived = derive(_maxed_ceiling_state(open_world), chunk_ids)
+    assert all(
+        cleared[category].keys() <= derived.challenges.valid.get(category, {}).keys()
+        for category in ("Nonskill", "Agility")
+        if category in cleared
+    )
 
     reachable = derived.reachable_sections
     orphans: set[str] = set()

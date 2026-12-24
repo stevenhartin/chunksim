@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from chunksim.store.cache import write_blob
-from chunksim.cli.app import main
+from engine.store.cache import write_blob
+from engine.cli.app import main
 
 
 def _estimate_fixture(

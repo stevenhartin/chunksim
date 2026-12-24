@@ -53,7 +53,7 @@ sight - the real fixed point was always going to be more trustworthy than
 a second implementation of it.
 
 **Why not a `calc_challenges` monkeypatch.** The next attempt patched
-`chunksim.derive.pipeline.calc_challenges` to run the real function and then
+`engine.derive.pipeline.calc_challenges` to run the real function and then
 widen its *returned* `valid` dict, so every quest but the one under test
 would read as already complete. This looked right and was not:
 `calc_challenges` takes no "already-valid" seed at all - every call
@@ -109,11 +109,12 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.derive.challenges import chunks_requirement_met
-from chunksim.derive.pipeline import MapState, derive
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.model.experience import MAX_SKILL_LEVEL
-from chunksim.model.rules import default_rules
+from engine.derive.challenges import calc_challenges
+from engine.derive.pipeline import MapState, derive
+from engine.derive.sources import SourceIndex
+from engine.model.chunkinfo import ChunkInfo
+from engine.model.experience import MAX_SKILL_LEVEL
+from chunksim.gui.rules import default_rules
 
 #: The 23 real skills - `max_skill`/`passive_skill` are read by name
 #: (`_skills_requirement_met`, `sections._skills_needed_met`), not
@@ -233,19 +234,25 @@ def quest_chunk_cycle_targets(chunk_info: ChunkInfo, base_quest: str) -> dict[st
     reachable = derived.reachable_sections
     expanded = derived.expanded_chunks
 
-    result: dict[str, list[str]] = {}
+    asked: dict[str, list[str]] = {}
     for step in quest_step_names:
         if step in valid_quest:
             continue
         challenge = quest_challenges.get(step)
         if not isinstance(challenge, dict):
             continue
-        if chunks_requirement_met(challenge, expanded, reachable, chunk_info):
-            continue
         chunks = challenge.get("Chunks")
         if isinstance(chunks, list):
-            result[step] = chunks
-    return result
+            asked[step] = chunks
+    # Whether the map stands where a step needs it to: the step, asking nothing else.
+    alone = ChunkInfo(
+        {
+            **chunk_info.data,
+            "challenges": {"Nonskill": {step: {"Chunks": chunks} for step, chunks in asked.items()}},
+        }
+    )
+    met = calc_challenges(expanded, reachable, SourceIndex(), alone, rules={}).valid.get("Nonskill", {})
+    return {step: chunks for step, chunks in asked.items() if step not in met}
 
 
 class TestQuestChunkCycleTargets:

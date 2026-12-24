@@ -76,13 +76,40 @@ class ChunkInfo:
     def _native_held(self) -> Any:
         return self._compiled._native_held
 
+    def with_challenges(self, extra: Any) -> ChunkInfo:
+        """The overlay a derivation reads, looked back at through its compiled entries."""
+        if not extra:
+            return self
+        laid = ChunkInfo(self.data)
+        laid.__dict__["_compiled"] = self._compiled.with_challenges(None, extra)
+        laid.__dict__["challenges"] = {
+            category.name: {laid._compiled.at(at).name: laid._compiled.at(at).raw for at in category.members}
+            for category in laid._compiled.categories
+        }
+        return laid
+
     @property
-    def challenges(self) -> Any:
-        return self.data.get("challenges", {})
+    def compiled_equipment(self) -> Any:
+        return self._compiled.equipment
+
+    # The branches as they were written; the compiled forms are the engine's to use.
+    _BRANCHES = {
+        "challenges": "challenges",
+        "chunks": "chunks",
+        "code_items": "codeItems",
+        "drops": "drops",
+        "equipment": "equipment",
+        "sections": "sections",
+        "skill_items": "skillItems",
+        "slayer_monsters": "slayerMonsters",
+        "walkable_chunks": "walkableChunks",
+    }
 
     def __getattr__(self, name: str) -> Any:
         if name.startswith("_"):
             raise AttributeError(name)
+        if branch := self._BRANCHES.get(name):
+            return self.data.get(branch, {})
         return getattr(self._compiled, name)
 
 
@@ -105,6 +132,8 @@ SAME = {
     "firemaking_level": ("firemaking",),
     "woodcutting_level": ("woodcutting",),
     "strength_level": ("strength",),
+    "linked_experience": ("linked",),
+    "experience": ("set",),
     "bucket_rows": ("rows",),
     "costs": ("spell_costs",),
 }
@@ -112,8 +141,8 @@ SAME = {
 GATHERED = {
     "derive.challenges.calc_challenges": ("in", "derive.challenges.ChallengeInputs"),
     "derive.sources.gather_chunks_info": ("in", "derive.sources.GatherInputs"),
+    "store.cache.write_player": ("player", "store.cache.Player"),
     "derive.bis.compute_bis": ("in", "derive.bis.BisInputs"),
-    "derive.active_tasks.classify_tasks": ("in", "derive.active_tasks.ClassifyInputs"),
     "derive.sections.unlocked_sections": ("options", "derive.sections.SectionOptions"),
 }
 

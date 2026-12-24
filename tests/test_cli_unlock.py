@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from chunksim.cli.app import main
+from engine.cli.app import main
 
 
 def test_unlock_reports_new_tasks_and_sections(
@@ -89,7 +89,7 @@ def test_an_unlocked_map_inherits_the_base_map_s_account(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """One chunk added does not change who is playing the map."""
-    from chunksim.store import cache
+    from engine.store import cache
 
     payload = {"chunks": {"unlocked": {"100": True}}}
     cached_map(payload, {"sections": {"101": {"0": ["100"]}}})
@@ -98,8 +98,8 @@ def test_an_unlocked_map_inherits_the_base_map_s_account(
 
     assert main(["unlock", "--chunk", "101", "--cache-map", "Candidate"]) == 0
 
-    assert cache.read_player("Candidate", project)["rsn"] == "someone"
-    assert cache.read_player("Candidate/run-001", project)["linked_xp"] == {
+    assert cache.read_player("Candidate", project).rsn == "someone"
+    assert cache.read_player("Candidate/run-001", project).linked == {
         "Attack": 5_000_000
     }
 

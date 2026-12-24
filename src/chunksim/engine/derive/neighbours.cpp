@@ -29,6 +29,14 @@ const Edge* qualifying(const SectionGraph& graph, Sym candidate, const Dict& unl
   return nullptr;
 }
 
+// 1-based numbers by descending chunk id (`sortSelectedChunks`, index.js:3086-3090).
+OMap<long long> assign_numbers(std::vector<Sym> chunks) {
+  std::ranges::sort(chunks, [](Sym a, Sym b) { return chunk_id_less(b, a); });
+  OMap<long long> out;
+  for (const Sym chunk : chunks) out[chunk] = static_cast<long long>(out.size()) + 1;
+  return out;
+}
+
 }  // namespace
 
 std::vector<Neighbour> eligible_neighbours(const MapState& state, const Dict& unlocked,
@@ -47,7 +55,7 @@ std::vector<Neighbour> eligible_neighbours(const MapState& state, const Dict& un
   for (const auto& [held, _] : unlocked) {
     const auto id = py::parse_int(str(held));
     if (!id) continue;
-    for (const std::int64_t next : {*id - 1, *id + 1, *id - 256, *id + 256}) {
+    for (const std::int64_t next : grid_neighbours(*id)) {
       const Sym candidate = find_sym(std::to_string(next));
       if (candidate == kNoSym || unlocked.contains(candidate) || !wanted(candidate)) continue;
       const Edge* edge = qualifying(graph, candidate, unlocked, current.reachable, current.challenges.valid);
@@ -61,12 +69,11 @@ std::vector<Neighbour> eligible_neighbours(const MapState& state, const Dict& un
 
   std::vector<Sym> order;
   for (const auto& [chunk, _] : found) order.push_back(chunk);
-  std::ranges::sort(order, [](Sym a, Sym b) { return chunk_id_less(b, a); });
   std::vector<Neighbour> out;
-  for (const Sym chunk : order) {
+  for (const auto& [chunk, number] : assign_numbers(std::move(order))) {
     const Edge& edge = *found.find(chunk);
     const Value* nickname = get(info.chunk(chunk), "Nickname");
-    out.push_back({static_cast<long long>(out.size()) + 1, chunk,
+    out.push_back({number, chunk,
                    nickname != nullptr && nickname->is_str() ? nickname->s : kNoSym, edge.section, edge.ref});
   }
   return out;

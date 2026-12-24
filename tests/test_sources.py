@@ -6,12 +6,11 @@ from typing import Any
 
 import pytest
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.sources import (
-    CATEGORIES,
-    apply_item_task_unlocks,
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.sources import (
     gather_chunks_info,
     task_unlock_pairs,
+    unlock_gates_source,
 )
 
 
@@ -285,23 +284,26 @@ def test_gather_chunks_info_tolerates_an_empty_export() -> None:
     }
 
 
-def test_category_returns_the_matching_branch() -> None:
-    info = _chunk_info(chunks={"100": {"Shop": {"General Store": True}}})
-
-    index = gather_chunks_info({"100": True}, {}, info, rules={})
-
-    assert index.category("shops") == {"General Store": {"100": True}}
-
-
-def test_category_rejects_an_unknown_name() -> None:
+def test_categories_matches_the_source_index_fields() -> None:
     index = gather_chunks_info({}, {}, _chunk_info(), rules={})
 
-    with pytest.raises(ValueError, match="unknown source category"):
-        index.category("bogus")
+    assert list(index.as_dict())[:5] == ["items", "objects", "monsters", "npcs", "shops"]
 
 
-def test_categories_matches_the_source_index_fields() -> None:
-    assert CATEGORIES == ("items", "objects", "monsters", "npcs", "shops")
+def _items_behind(
+    unlocks: dict[str, Any], *, valid: dict[str, dict[str, Any]] | None = None, **world: Any
+) -> dict[str, dict[str, str]]:
+    """What one Abyssal demon gives, with `taskUnlocks` saying `unlocks`."""
+    info = _chunk_info(
+        chunks={"100": {"Monster": {"Abyssal demon": True}, "Shop": {"General Store": True}}},
+        shopItems={"General Store": {"Climbing boots": 1}},
+        taskUnlocks=unlocks,
+        **world,
+    )
+    items: dict[str, dict[str, str]] = gather_chunks_info(
+        {"100": True}, {}, info, rules={"Rare Drop": "10000"}, valid_tasks=valid or {}
+    ).items
+    return items
 
 
 def test_item_task_unlocks_removes_a_locked_monster_source() -> None:
@@ -311,23 +313,22 @@ def test_item_task_unlocks_removes_a_locked_monster_source() -> None:
     drops alongside the Slayer Tower ones, and `Ancient shard^Abyssal demon`
     gates them on a challenge needing the Catacombs chunk.
     """
-    items: dict[str, dict[str, str]] = {
-        "Ancient shard": {"Abyssal demon": "secondary-drop"},
-        "Abyssal whip": {"Abyssal demon": "secondary-drop"},
-    }
-    unlocks = {"Items": {"Ancient shard^Abyssal demon": [{"Catacombs drops": "Nonskill"}]}}
-
-    apply_item_task_unlocks(items, unlocks, {})
+    items = _items_behind(
+        {"Items": {"Ancient shard^Abyssal demon": [{"Catacombs drops": "Nonskill"}]}},
+        drops={"Abyssal demon": {"Ancient shard": {"1": "1/300"}, "Abyssal whip": {"1": "1/512"}}},
+    )
 
     assert "Ancient shard" not in items
     assert items["Abyssal whip"] == {"Abyssal demon": "secondary-drop"}
 
 
 def test_item_task_unlocks_keeps_the_source_once_the_task_is_valid() -> None:
-    items: dict[str, dict[str, str]] = {"Ancient shard": {"Abyssal demon": "secondary-drop"}}
-    unlocks = {"Items": {"Ancient shard^Abyssal demon": [{"Catacombs drops": "Nonskill"}]}}
-
-    apply_item_task_unlocks(items, unlocks, {"Nonskill": {"Catacombs drops": True}})
+    items = _items_behind(
+        {"Items": {"Ancient shard^Abyssal demon": [{"Catacombs drops": "Nonskill"}]}},
+        valid={"Nonskill": {"Catacombs drops": True}},
+        drops={"Abyssal demon": {"Ancient shard": {"1": "1/300"}}},
+        challenges={"Nonskill": {"Catacombs drops": {}}},
+    )
 
     assert items["Ancient shard"] == {"Abyssal demon": "secondary-drop"}
 
@@ -335,40 +336,44 @@ def test_item_task_unlocks_keeps_the_source_once_the_task_is_valid() -> None:
 def test_item_task_unlocks_also_matches_a_slay_challenge_source() -> None:
     """The challenge-`Output` route keys its sources by challenge name, so
     upstream matches `source.includes('Slay')` plus the monster name."""
-    items: dict[str, dict[str, str]] = {
-        "Ancient shard": {"Slay an ~|abyssal demon|~": "primary-Slayer"}
-    }
-    unlocks = {"Items": {"Ancient shard^Abyssal demon": [{"Catacombs drops": "Nonskill"}]}}
+    info = _chunk_info(
+        taskUnlocks={"Items": {"Ancient shard^Abyssal demon": [{"Catacombs drops": "Nonskill"}]}}
+    )
+    (unlock,) = info.item_unlocks
 
-    apply_item_task_unlocks(items, unlocks, {})
-
-    assert "Ancient shard" not in items
+    assert unlock_gates_source(unlock, "Slay an ~|abyssal demon|~")
+    assert unlock_gates_source(unlock, "Abyssal demon")
+    assert not unlock_gates_source(unlock, "Slay a ~|bloodveld|~")
+    assert not unlock_gates_source(unlock, "Pickpocket an ~|abyssal demon|~")
 
 
 def test_item_task_unlocks_is_satisfied_by_any_one_task() -> None:
     """Unlike the entity branches' all-of semantics, this list needs only one
     entry valid (upstream filters for `length > 0`)."""
-    items: dict[str, dict[str, str]] = {"Brimstone key": {"Abyssal demon": "secondary-drop"}}
-    unlocks = {
-        "Items": {
-            "Brimstone key^Abyssal demon": [
-                {"Receive an assignment from Konar": "Slayer"},
-                {"Some other route": "Nonskill"},
-            ]
-        }
-    }
-
-    apply_item_task_unlocks(items, unlocks, {"Nonskill": {"Some other route": True}})
+    items = _items_behind(
+        {
+            "Items": {
+                "Brimstone key^Abyssal demon": [
+                    {"Receive an assignment from Konar": "Slayer"},
+                    {"Some other route": "Nonskill"},
+                ]
+            }
+        },
+        valid={"Nonskill": {"Some other route": True}},
+        drops={"Abyssal demon": {"Brimstone key": {"1": "1/100"}}},
+        challenges={
+            "Nonskill": {"Some other route": {}},
+            "Slayer": {"Receive an assignment from Konar": {}},
+        },
+    )
 
     assert items["Brimstone key"] == {"Abyssal demon": "secondary-drop"}
 
 
 def test_item_task_unlocks_ignores_a_key_without_a_monster() -> None:
-    items: dict[str, dict[str, str]] = {"Climbing boots": {"Shop": "shop"}}
+    items = _items_behind({"Items": {"Climbing boots": [{"A task": "Nonskill"}]}})
 
-    apply_item_task_unlocks(items, {"Items": {"Climbing boots": [{"A task": "Nonskill"}]}}, {})
-
-    assert items["Climbing boots"] == {"Shop": "shop"}
+    assert items["Climbing boots"] == {"General Store": "shop"}
 
 
 def test_task_unlock_pairs_finds_a_gate_at_any_depth() -> None:

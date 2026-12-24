@@ -41,9 +41,11 @@ module for nothing.
 
 from __future__ import annotations
 
+import io
+import json
 import os
 from pathlib import Path
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import pytest
@@ -246,55 +248,55 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
-def cached_map(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[str, Any], dict[str, Any]], None]:
-    """Fetch a payload into the temporary cache and fake the export.
+def online(monkeypatch: pytest.MonkeyPatch) -> Callable[[Mapping[str, Any]], None]:
+    """Say what a request is answered with, by a piece of its address.
 
-    **Two readers, and both must be patched.** `chunksim chunkinfo` and `fray
-    heuristics` read the export through `cli.io_commands`; every derivation
-    command reads it through `cli.common.load_state`. Patching one leaves the
-    other reading the developer's real cache - which is not a failing test but
-    a passing one, computed against the wrong map.
+    Text is sent as it is, an exception is raised, a function is handed the
+    address, and anything else goes as JSON. **An address nothing here names
+    fails the test**, as every request does where this fixture is not used.
     """
-    from chunksim.cli.app import main
+
+    def serve(answers: Mapping[str, Any]) -> None:
+        def urlopen(asked: Any, timeout: float = 0) -> io.BytesIO:
+            url = asked if isinstance(asked, str) else asked.full_url
+            for part, reply in answers.items():
+                if part not in url:
+                    continue
+                if callable(reply):
+                    reply = reply(url)
+                if isinstance(reply, Exception):
+                    raise reply
+                return io.BytesIO((reply if isinstance(reply, str) else json.dumps(reply)).encode())
+            raise AssertionError(f"nothing answers {url}")
+
+        monkeypatch.setattr("urllib.request.urlopen", urlopen)
+
+    return serve
+
+
+@pytest.fixture
+def cached_map(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[str, Any], dict[str, Any]], None]:
+    """Put a map and an export into the temporary cache."""
+    from engine.store import cache as store
 
     def cache(payload: dict[str, Any], chunkinfo_data: dict[str, Any]) -> None:
-        monkeypatch.setattr(
-            "chunksim.cli.io_commands.fetch_map",
-            lambda map_id, timeout=30.0: payload,
-        )
-        main(["fetch", "--map", ORACLE_MAP])
-        for module in ("io_commands", "common"):
-            monkeypatch.setattr(
-                f"chunksim.cli.{module}.read_chunkinfo",
-                lambda override=None, root=None: chunkinfo_data,
-            )
+        monkeypatch.delenv("CHUNKSIM_CHUNKINFO", raising=False)
+        store.write_cache(ORACLE_MAP, payload)
+        store.write_blob("chunkinfo", chunkinfo_data, "test")
 
     return cache
 
 
 @pytest.fixture
-def simulatable(monkeypatch: pytest.MonkeyPatch) -> Callable[[], None]:
-    """Cache a map and an export that `chunksim simulate` can actually roll from.
-
-    Writes the export as a *blob* rather than patching the reader, because
-    `batch.run_one` resolves its own copy in a worker process - which is the
-    point of the worker design and would be invisible to a patch made in the
-    parent.
-    """
-    from chunksim.cli.app import main
-    from chunksim.store.cache import write_blob
+def simulatable(
+    cached_map: Callable[[dict[str, Any], dict[str, Any]], None],
+) -> Callable[[], None]:
+    """Cache a map and an export that `chunksim simulate` can actually roll from."""
 
     def prepare() -> None:
-        monkeypatch.delenv("CHUNKSIM_CHUNKINFO", raising=False)
-        monkeypatch.setattr(
-            "chunksim.cli.io_commands.fetch_map",
-            lambda map_id, timeout=30.0: {"chunks": {"unlocked": {"100": "100"}}},
-        )
-        main(["fetch", "--map", ORACLE_MAP])
-        write_blob(
-            "chunkinfo",
+        cached_map(
+            {"chunks": {"unlocked": {"100": "100"}}},
             {"sections": {"101": {"0": ["100"]}, "102": {"0": ["101"]}}},
-            "test",
         )
 
     return prepare

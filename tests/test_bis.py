@@ -6,8 +6,7 @@ from typing import Any
 
 import pytest
 
-from chunksim.derive.bis import (
-    _STYLE_SEPARATOR,
+from engine.derive.bis import (
     article_for,
     bis_display_name,
     bis_task_name,
@@ -15,8 +14,8 @@ from chunksim.derive.bis import (
     compute_bis,
     format_equip,
 )
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.pipeline import Derived, MapState
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.pipeline import Derived, MapState
 
 
 
@@ -40,12 +39,17 @@ def test_article_is_bare_space_for_a_parenthetical_plural() -> None:
     assert article_for("Rune boots (g)") == " "
 
 
+def _equip(name: str, stats: dict[str, Any]) -> Any:
+    """The compiled gear `format_equip` reads."""
+    return ChunkInfo({"equipment": {name: stats}}).compiled_equipment[name]
+
+
 def test_format_equip_uses_the_override_when_present() -> None:
-    assert format_equip({"formatted_name": "Bandos godsword"}, "Bandos gs") == "Bandos godsword"
+    assert format_equip(_equip("Bandos gs", {"formatted_name": "Bandos godsword"}), "Bandos gs") == "Bandos godsword"
 
 
 def test_format_equip_lowercases_when_no_override() -> None:
-    assert format_equip({}, "Rune Platebody") == "rune platebody"
+    assert format_equip(_equip("Rune Platebody", {}), "Rune Platebody") == "rune platebody"
 
 
 def test_build_ammo_index_inverts_and_skips_no_ammo() -> None:
@@ -544,9 +548,9 @@ def test_every_bis_pick_matches_the_live_oracle(
     dismissed the rest as a stale snapshot. They were not stale - the tool
     was wrong. Assert all of them, on every map.
     """
-    from chunksim.store.cache import data_root, list_maps, read_cache
-    from chunksim.model.firebase import decode_challenge_keyed
-    from chunksim.derive.pipeline import derive, load_map_state
+    from engine.store.cache import data_root, list_maps, read_cache
+    from engine.model.firebase import decode_challenge_keyed
+    from engine.derive.pipeline import derive, load_map_state
 
     info, tasks_map = real_export, real_tasks_map
     root = data_root()
@@ -572,10 +576,10 @@ def test_every_bis_pick_matches_the_live_oracle(
             # lookup finds nothing and reads as a missing pick.
             candidates = [
                 derived.bis.picks.get(f"{one.strip().replace(' ', '_')}-{slot}")
-                for one in style.split(_STYLE_SEPARATOR)
+                for one in style.split("/\u200b")
             ]
             named = [
-                bis_task_name(pick, equipment.get(pick, {}))
+                bis_task_name(pick, _equip(pick, equipment.get(pick, {})))
                 for pick in candidates
                 if pick is not None
             ]

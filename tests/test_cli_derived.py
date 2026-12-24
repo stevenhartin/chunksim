@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from chunksim.cli.app import main
+from engine.cli.app import main
 
 
 def test_derived_list_on_an_empty_cache_says_so(

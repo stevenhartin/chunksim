@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from chunksim.derive.pipeline import Derived
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.other_tasks import (
+from engine.derive.pipeline import Derived
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.other_tasks import (
     classify_other_tasks,
     display_name,
     group_of,
@@ -500,9 +500,9 @@ def test_active_tasks_match_the_live_oracle(
     The residual disagreement is pinned per map in `_KNOWN_ORACLE_DELTA`
     rather than waved through with a count.
     """
-    from chunksim.derive.pipeline import derive, load_map_state
-    from chunksim.model.firebase import decode_challenge_keyed
-    from chunksim.store.cache import data_root, list_maps, read_cache
+    from engine.derive.pipeline import derive, load_map_state
+    from engine.model.firebase import decode_challenge_keyed
+    from engine.store.cache import data_root, list_maps, read_cache
 
     root = data_root()
     fetched = [entry.map_id for entry in list_maps(root) if entry.kind == "fetched"]

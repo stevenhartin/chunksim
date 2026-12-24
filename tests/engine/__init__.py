@@ -34,6 +34,7 @@ _SHARED = {
     "runs.grind": "runs.batch",
     "runs.timeline": "runs.batch",
 }
+_SHARED |= {name.replace("cli2.", "cli.", 1): name for name in _FILLERS if name.startswith("cli2.")}
 _PACKAGES = {name.rpartition(".")[0] for name in _FILLERS} | {"cli"}
 _COMMENT = re.compile(r"^[ \t]*// ?(.*)$", re.M)
 
@@ -61,7 +62,7 @@ class _Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             for name, call in list(vars(module).items()):
                 if spelt := SPELT.get(f"{inner}.{name}"):
                     setattr(module, name, views.respell(call, spelt, views.GATHERED.get(f"{inner}.{name}")))
-            stem = SOURCES / held.replace(".", "/")
+            stem = (SOURCES.parent if held.startswith("cli2.") else SOURCES) / held.replace(".", "/")
             source = stem.with_suffix(".cpp")
             module.__file__ = str(source if source.exists() else stem.with_suffix(".hpp"))
             module.__doc__ = _prose(stem)
@@ -71,7 +72,7 @@ class _Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             views.ADAPT[inner](module)
 
 
-from engine import adapt, views  # noqa: E402,F401
+from engine import adapt, offline, views  # noqa: E402,F401
 from engine.spelling import SPELT  # noqa: E402
 
 sys.meta_path.append(_Finder())

@@ -478,9 +478,10 @@ const std::vector<QuestJump>& known_quest_jumps() {
   return jumps;
 }
 
-Nested quest_jump_sections(const Nested& valid, const Dict& chunk_ids, const Nested& reachable) {
+Nested quest_jump_sections(const Nested& valid, const Dict& chunk_ids, const Nested& reachable,
+                           const std::vector<QuestJump>& jumps) {
   Nested out;
-  for (const QuestJump& jump : known_quest_jumps()) {
+  for (const QuestJump& jump : jumps) {
     if (jump.landing_section == nullptr) continue;
     const Sym target = intern(jump.target_chunk), section = intern(jump.landing_section);
     if (!sub(valid, intern(jump.trigger_category)).contains(intern(jump.trigger_name))) continue;
@@ -490,9 +491,10 @@ Nested quest_jump_sections(const Nested& valid, const Dict& chunk_ids, const Nes
   return out;
 }
 
-OMap<Edge> quest_jump_candidates(const Dict& unlocked, const Nested& reachable, const Nested& valid) {
+OMap<Edge> quest_jump_candidates(const Dict& unlocked, const Nested& reachable, const Nested& valid,
+                                 const std::vector<QuestJump>& jumps) {
   OMap<Edge> out;
-  for (const QuestJump& jump : known_quest_jumps()) {
+  for (const QuestJump& jump : jumps) {
     const Sym target = intern(jump.target_chunk);
     if (jump.anchor_chunk == nullptr || unlocked.contains(target)) continue;
     if (!sub(valid, intern(jump.trigger_category)).contains(intern(jump.trigger_name))) continue;

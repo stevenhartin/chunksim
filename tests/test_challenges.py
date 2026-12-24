@@ -6,34 +6,61 @@ from typing import Any
 
 import pytest
 
-from chunksim.derive.challenges import (
-    UNSUPPORTED_CATEGORIES,
-    _aggregate_gates_met,
-    _combat_level_reachable,
-    _combat_point_total,
-    _compile_items,
-    _item_plan_met,
-    _is_secondary,
-    _items_requirement_met,
-    _kudos_total,
-    _objects_requirement,
-    _possible_skill_total,
-    _quest_point_total,
-    _seedable_objects,
-    calc_challenges,
-    contains_sections,
-    has_allowed_source,
-    only_shop,
-)
-from chunksim.derive.pipeline import MapState, derive
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.sources import SourceIndex, gather_chunks_info
+from engine.derive.challenges import calc_challenges, contains_sections
+from engine.derive.pipeline import MapState, derive
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.sources import SourceIndex, gather_chunks_info
 
 _EMPTY = SourceIndex(items={}, objects={}, monsters={}, npcs={}, shops={}, drop_rates={})
 
 
 def _chunk_info(**data: Any) -> ChunkInfo:
     return ChunkInfo(data)
+
+
+def _items_met(
+    challenge: dict[str, Any],
+    items: dict[str, dict[str, str]],
+    info: ChunkInfo | None = None,
+    *,
+    skill: str = "Nonskill",
+    locked: frozenset[str] = frozenset(),
+) -> bool:
+    """Whether a challenge asking for nothing but its `Items` is valid with `items` held."""
+    data = (info or _chunk_info()).data
+    if skill != "Nonskill":  # where a method has to be one the skill can be trained by
+        challenge = {"Level": 1, "Primary": True, **challenge}
+    asked = ChunkInfo({**data, "challenges": {skill: {"Asked": challenge}}})
+    index = SourceIndex(items=items, objects={}, monsters={}, npcs={}, shops={}, drop_rates={})
+    found = calc_challenges({}, {}, index, asked, rules={}, locked_equipment=locked)
+    return "Asked" in found.valid.get(skill, {})
+
+
+def _is_secondary(
+    challenge: dict[str, Any], items: dict[str, dict[str, str]], info: ChunkInfo, rules: dict[str, Any]
+) -> bool:
+    """Whether a method is refused as its skill's training for living off by-products.
+
+    Asked of the one place it shows: a skill with no other `Primary` method keeps
+    nothing above level 1 (`test_a_secondary_primary_method_...`). Mining, since
+    an artisan skill's own gates drop a method for its by-products besides.
+    """
+    method = {"Level": 1, "Primary": True, **challenge}
+    asked = ChunkInfo({**info.data, "challenges": {"Mining": {"Method": method, "Above": {"Level": 50}}}})
+    index = SourceIndex(items=items, objects={}, monsters={}, npcs={}, shops={}, drop_rates={})
+    valid = calc_challenges({}, {}, index, asked, rules=rules).valid
+    assert "Method" in valid["Mining"]
+    return "Above" not in valid["Mining"]
+
+
+def _total(gate: str, challenges: dict[str, Any], **inputs: Any) -> int:
+    """The highest threshold of `gate` a map meets: the total it is compared with."""
+    probes = {f"Probe {n}": {gate: n} for n in range(1, 250)}
+    asked = ChunkInfo({"challenges": {**challenges, "Extra": probes}})
+    valid = calc_challenges({}, {}, _EMPTY, asked, rules={}, **inputs).valid.get("Extra", {})
+    met = [n for n in range(1, 250) if f"Probe {n}" in valid]
+    assert met == list(range(1, len(met) + 1))
+    return len(met)
 
 
 def test_contains_sections_recognises_a_numbered_section() -> None:
@@ -53,18 +80,21 @@ def test_contains_sections_rejects_a_non_numeric_base() -> None:
 
 
 def test_only_shop_is_true_when_every_source_is_shop() -> None:
-    assert only_shop({"General Store": "shop"}) is True
-    assert only_shop({"Goblin": "primary-drop", "Store": "shop"}) is False
+    asked = {"Items": ["Pot"], "NonShop": True}
+    assert _items_met(asked, {"Pot": {"General Store": "shop"}}) is False
+    assert _items_met(asked, {"Pot": {"Goblin": "primary-drop", "Store": "shop"}}) is True
 
 
 def test_has_allowed_source_with_no_restriction() -> None:
-    assert has_allowed_source({"Goblin": "primary-drop"}, None) is True
-    assert has_allowed_source({"Goblin": "primary-drop"}, []) is True
+    held = {"Bones": {"Goblin": "primary-drop"}}
+    assert _items_met({"Items": ["Bones"]}, held) is True
+    assert _items_met({"Items": ["Bones"], "AllowedSources": []}, held) is True
 
 
 def test_has_allowed_source_checks_source_keys() -> None:
-    assert has_allowed_source({"Goblin": "primary-drop"}, ["Goblin"]) is True
-    assert has_allowed_source({"Goblin": "primary-drop"}, ["Cow"]) is False
+    held = {"Bones": {"Goblin": "primary-drop"}}
+    assert _items_met({"Items": ["Bones"], "AllowedSources": ["Goblin"]}, held) is True
+    assert _items_met({"Items": ["Bones"], "AllowedSources": ["Cow"]}, held) is False
 
 
 def test_a_challenge_with_no_requirements_is_valid() -> None:
@@ -73,7 +103,6 @@ def test_a_challenge_with_no_requirements_is_valid() -> None:
     result = calc_challenges({}, {}, _EMPTY, info, rules={})
 
     assert result.valid == {"Nonskill": {"Do a thing": True}}
-    assert result.unsupported == frozenset()
 
 
 def test_quest_and_diary_challenges_are_valued_true_not_by_level() -> None:
@@ -291,7 +320,6 @@ def test_unknown_item_family_is_invalid_not_unsupported() -> None:
     result = calc_challenges({}, {}, _EMPTY, info, rules={})
 
     assert result.valid == {}
-    assert result.unsupported == frozenset()
 
 
 def test_secondary_marker_is_stripped_and_does_not_block_validity() -> None:
@@ -308,7 +336,6 @@ def test_secondary_marker_is_stripped_and_does_not_block_validity() -> None:
     result = calc_challenges({}, {}, index, info, rules={})
 
     assert result.valid == {"Nonskill": {"Use coins": True}}
-    assert result.unsupported == frozenset()
 
 
 def test_source_quality_gate_rejects_a_combat_items_only_source_is_crafted() -> None:
@@ -396,7 +423,6 @@ def test_an_unmet_aggregate_gate_does_not_block_an_unrelated_challenge() -> None
     result = calc_challenges({}, {}, _EMPTY, info, rules={})
 
     assert result.valid == {"Nonskill": {"Simple": True}}
-    assert result.unsupported == frozenset()
 
 
 def test_tasks_requirement_needs_the_prerequisite_valid() -> None:
@@ -582,30 +608,24 @@ def test_inside_poh_primary_category_needs_the_rule_above_level_one() -> None:
 
 class TestQuestPointsNeeded:
     """Port of upstream's `questPointTotal`/`QuestPointsNeeded` gate - see
-    `_quest_point_total` and `_aggregate_gates_met`'s own docstrings for the
-    worker.js citations."""
+    `Solver::totals` and `Solver::dynamic_gates`."""
 
     def test_the_seed_is_one_on_an_empty_map(self) -> None:
-        assert _quest_point_total({}, _chunk_info(), {}) == 1
+        assert _total("QuestPointsNeeded", {}) == 1
 
     def test_every_valid_quests_points_are_summed(self) -> None:
-        info = _chunk_info(
-            challenges={"Quest": {"A": {"QuestPoints": 2}, "B": {"QuestPoints": 3}}}
-        )
-        valid = {"Quest": {"A": True, "B": True}}
-        assert _quest_point_total(valid, info, {}) == 1 + 2 + 3
+        quests = {"Quest": {"A": {"QuestPoints": 2}, "B": {"QuestPoints": 3}}}
+        assert _total("QuestPointsNeeded", quests) == 1 + 2 + 3
 
     def test_a_backlogged_quest_step_does_not_count(self) -> None:
-        info = _chunk_info(challenges={"Quest": {"A": {"QuestPoints": 2}}})
-        valid = {"Quest": {"A": True}}
-        assert _quest_point_total(valid, info, {"Quest": {"A": True}}) == 1
+        quests = {"Quest": {"A": {"QuestPoints": 2}}}
+        assert _total("QuestPointsNeeded", quests, backlog={"Quest": {"A": True}}) == 1
 
     def test_the_gate_blocks_below_the_threshold(self) -> None:
         info = _chunk_info(challenges={"Nonskill": {"Buy cape": {"QuestPointsNeeded": 5}}})
         result = calc_challenges({}, {}, _EMPTY, info, rules={})
         assert result.valid == {}
-        assert result.unsupported == frozenset()
-
+    
     def test_the_gate_opens_once_enough_quests_are_valid(self) -> None:
         info = _chunk_info(
             challenges={
@@ -620,12 +640,10 @@ class TestQuestPointsNeeded:
 
 class TestCombatPointsNeeded:
     def test_the_seed_is_zero(self) -> None:
-        assert _combat_point_total({}, _chunk_info(), {}) == 0
+        assert _total("CombatPointsNeeded", {}) == 0
 
     def test_a_valid_diary_steps_combat_points_are_summed(self) -> None:
-        info = _chunk_info(challenges={"Diary": {"Task#1": {"CombatPoints": 5}}})
-        valid = {"Diary": {"Task#1": True}}
-        assert _combat_point_total(valid, info, {}) == 5
+        assert _total("CombatPointsNeeded", {"Diary": {"Task#1": {"CombatPoints": 5}}}) == 5
 
     def test_zero_blocks_the_gate_whatever_the_threshold(self) -> None:
         """`!combatPointTotal` is the upstream test, not a comparison - a
@@ -648,17 +666,11 @@ class TestCombatPointsNeeded:
 
 class TestKudosNeeded:
     def test_the_seed_is_zero(self) -> None:
-        assert _kudos_total({}, _chunk_info()) == 0
+        assert _total("KudosNeeded", {}) == 0
 
     def test_every_valid_challenges_kudos_is_summed_across_skills(self) -> None:
-        info = _chunk_info(
-            challenges={
-                "Nonskill": {"A": {"Kudos": 5}},
-                "Attack": {"B": {"Kudos": 3}},
-            }
-        )
-        valid = {"Nonskill": {"A": True}, "Attack": {"B": True}}
-        assert _kudos_total(valid, info) == 8
+        paying = {"Nonskill": {"A": {"Kudos": 5}}, "Attack": {"B": {"Kudos": 3, "Level": 1, "Primary": True}}}
+        assert _total("KudosNeeded", paying) == 8
 
     def test_kudos_is_not_backlog_gated(self) -> None:
         """Unlike quest/combat points, upstream's own sum carries no
@@ -701,22 +713,19 @@ class TestTotalLevelNeeded:
     def test_the_floor_alone_is_thirty_three_on_an_empty_map(self) -> None:
         """23 skills at the un-trained floor of `1` plus Hitpoints' own
         minimum of `10` - `Combat` itself is excluded from the sum."""
-        assert _possible_skill_total({}, {}, None) == 23 + 10
+        assert _total("TotalLevelNeeded", {}) == 23 + 10
 
     def test_a_trainable_skill_contributes_ninety_nine(self) -> None:
-        assert (
-            _possible_skill_total({"Woodcutting": True}, {}, None)
-            == 22 + 10 + 99
-        )
+        chopping = {"Woodcutting": {"Chop a sapling": {"Level": 1, "Primary": True}}}
+        assert _total("TotalLevelNeeded", chopping) == 22 + 10 + 99
 
     def test_a_passive_floor_beats_the_untrained_one(self) -> None:
-        assert _possible_skill_total({}, {"Mining": 40}, None) == 22 + 10 + 40
+        assert _total("TotalLevelNeeded", {}, passive_skill={"Mining": 40}) == 22 + 10 + 40
 
     def test_a_slayer_lock_is_taken_outright_not_folded(self) -> None:
         """Upstream reads `slayerLocked['level']` directly rather than the
-        map's own `MaxSkill` cap - see `_possible_skill_total`'s own
-        docstring on why this is a distinct parameter."""
-        assert _possible_skill_total({}, {}, 55) == 22 + 10 + 55
+        map's own `MaxSkill` cap, which is why this is a distinct parameter."""
+        assert _total("TotalLevelNeeded", {}, slayer_locked_level=55) == 22 + 10 + 55
 
     def test_the_gate_is_met_by_the_floor_alone(self) -> None:
         info = _chunk_info(challenges={"Nonskill": {"Achievement": {"TotalLevelNeeded": 30}}})
@@ -731,23 +740,18 @@ class TestTotalLevelNeeded:
 
 class TestCombatLevelNeeded:
     def test_no_combat_skill_is_trainable_with_no_monster(self) -> None:
-        assert _combat_level_reachable({}) is False
+        assert _total("CombatLevelNeeded", {}) == 0
 
     def test_any_one_combat_skill_trainable_is_enough(self) -> None:
-        assert _combat_level_reachable({"Magic": True}) is True
+        casting = {"Magic": {"Cast a spell": {"Level": 1, "Primary": True}}}
+        assert _total("CombatLevelNeeded", casting) > 0
 
     def test_the_value_is_never_read_only_the_keys_presence(self) -> None:
         """`hasOwnProperty`, not a truthy test - matches
         `QuestPointsNeeded`/`CombatPointsNeeded`/`TotalLevelNeeded`, not
         `KudosNeeded`."""
-        assert _aggregate_gates_met(
-            {"CombatLevelNeeded": False},
-            quest_points=1,
-            combat_points=0,
-            kudos=0,
-            possible_skill_total=0,
-            combat_level_reachable=False,
-        ) is False
+        info = _chunk_info(challenges={"Nonskill": {"Fight club": {"CombatLevelNeeded": False}}})
+        assert calc_challenges({}, {}, _EMPTY, info, rules={}).valid == {}
 
     def test_the_gate_blocks_with_no_monster_reachable(self) -> None:
         info = _chunk_info(challenges={"Nonskill": {"Fight club": {"CombatLevelNeeded": True}}})
@@ -847,23 +851,34 @@ def test_a_backlogged_build_does_not_seed_its_object() -> None:
 
 
 def test_an_objects_requirement_no_challenge_builds_is_still_decided_once() -> None:
-    """The tri-state is what keeps `Objects` out of the sweeps, so it is worth
-    asserting rather than inferring from the answers being right: a met
-    requirement and an unbuildable one are both settled against the base
-    index, and only a *seedable* absence defers.
+    """A met requirement and an unbuildable one are both settled against the
+    base index, and only a *seedable* absence waits on what the map can build:
+    here the hook, which is there once something can build it and not before.
     """
-    info = _chunk_info(
-        challenges={"Construction": {"Build a hook": {"Output Object": "Bronze salvaging hook"}}}
+    asked = {
+        "Anvil": {"Objects": ["Anvil"]},
+        "Furnace": {"Objects": ["Furnace"]},
+        "Nothing": {},
+        "Hook": {"Objects": ["Bronze salvaging hook"]},
+    }
+    present = SourceIndex(
+        items={}, objects={"Anvil": {"100": True}}, monsters={}, npcs={}, shops={}, drop_rates={}
     )
-    seedable = _seedable_objects(info.challenges)
-    present = {"Anvil": {"100": True}}
 
-    assert _objects_requirement({"Objects": ["Anvil"]}, present, info, seedable) is True
-    assert _objects_requirement({"Objects": ["Furnace"]}, present, info, seedable) is False
-    assert _objects_requirement({}, present, info, seedable) is True
-    assert _objects_requirement(
-        {"Objects": ["Bronze salvaging hook"]}, present, info, seedable
-    ) == (("Bronze salvaging hook",),)
+    def met(build: dict[str, Any]) -> set[str]:
+        info = _chunk_info(
+            challenges={
+                "Construction": {
+                    "Build a plank": {"Level": 1, "Primary": True},
+                    "Build a hook": {"Output Object": "Bronze salvaging hook", **build},
+                },
+                "Nonskill": asked,
+            }
+        )
+        return set(calc_challenges({}, {}, present, info, rules={}).valid["Nonskill"])
+
+    assert met({}) == {"Anvil", "Nothing", "Hook"}
+    assert met({"Chunks": ["999"]}) == {"Anvil", "Nothing"}
 
 
 def test_seeding_objects_only_ever_adds() -> None:
@@ -895,7 +910,12 @@ def test_the_salvaging_hook_chain_is_joined_end_to_end(real_export: ChunkInfo) -
     names exactly those. This is the join that was read as broken - the
     family was looked for in `itemsPlus`, where it is a stray `null`.
     """
-    seedable = _seedable_objects(real_export.challenges)
+    seedable = {
+        challenge.get("Output Object")
+        for tasks in real_export.challenges.values()
+        for challenge in tasks.values()
+        if isinstance(challenge, dict)
+    }
     family = (real_export.code_items.get("objectsPlus") or {})["AnySalvagingHook[+]"]
 
     assert set(family) <= seedable
@@ -1009,8 +1029,6 @@ def test_calc_challenges_tolerates_an_empty_export() -> None:
     result = calc_challenges({}, {}, _EMPTY, _chunk_info(), rules={})
 
     assert result.valid == {}
-    assert result.unsupported == frozenset()
-    assert result.as_dict() == {"valid": {}, "unsupported": []}
 
 
 def test_highest_level_grouping_picks_the_lowest_level_consumer_when_off() -> None:
@@ -1083,7 +1101,6 @@ def test_bis_is_never_computed_even_if_present_and_trivially_valid() -> None:
     # Real exports never have a `challenges.BiS` branch at all (it's
     # synthesized at runtime upstream) - this proves the absence isn't
     # incidental, in case that ever changes.
-    assert "BiS" in UNSUPPORTED_CATEGORIES
     info = _chunk_info(challenges={"BiS": {"Obtain a whip": {}}})
 
     result = calc_challenges({}, {}, _EMPTY, info, rules={})
@@ -2234,38 +2251,28 @@ def test_the_subskill_filter_leaves_real_skill_categories_alone() -> None:
         (["Nothing[+]"], {"Bronze axe": {"Shop": "shop"}}, False),
     ],
 )
-def test_a_compiled_item_plan_answers_exactly_as_the_uncompiled_path(
+def test_a_compiled_item_plan_answers_what_the_references_say(
     refs: list[str], items: dict[str, dict[str, str]], expected: bool
 ) -> None:
-    """The compile hoists *parsing* out of the fixed point and nothing else, so
-    the two paths must never disagree - `calc_challenges` uses the compiled one
-    on every sweep."""
+    """`ChunkInfo` parses each `Items` reference once, for every sweep to use."""
     info = _chunk_info(codeItems={"itemsPlus": {"Axe[+]": ["Bronze axe", "Iron axe"]}})
-    challenge: dict[str, Any] = {"Items": refs}
 
-    plan = _compile_items(challenge, info, skill="Nonskill", rules={})
-    assert plan is not None
-    compiled = _item_plan_met(plan, items)
-    uncompiled = _items_requirement_met(challenge, items, info, skill="Nonskill", rules={})
-
-    assert compiled == uncompiled == expected
+    assert _items_met({"Items": refs}, items, info) == expected
 
 
 def test_a_challenge_with_no_items_compiles_to_no_plan() -> None:
-    assert _compile_items({"Level": 1}, _chunk_info()) is None
+    assert _items_met({"Level": 1}, {}) is True
 
 
 def test_the_item_plan_is_static_but_the_check_is_not() -> None:
-    """The plan is built once per `calc_challenges` call and checked against an
-    item index that keeps growing - so a requirement unmet on one sweep must
-    still be able to pass on the next."""
+    """The plan is built once per export and checked against an item index that
+    keeps growing - so a requirement unmet on one sweep must still be able to
+    pass on the next."""
     info = _chunk_info(codeItems={"itemsPlus": {"Axe[+]": ["Bronze axe"]}})
     challenge: dict[str, Any] = {"Items": ["Axe[+]"]}
-    plan = _compile_items(challenge, info, skill="Nonskill", rules={})
-    assert plan is not None
 
-    before = _item_plan_met(plan, {})
-    after = _item_plan_met(plan, {"Bronze axe": {"Shop": "shop"}})
+    before = _items_met(challenge, {}, info)
+    after = _items_met(challenge, {"Bronze axe": {"Shop": "shop"}}, info)
 
     assert (before, after) == (False, True)
 
@@ -2299,11 +2306,7 @@ _HELD = {"Spiny helmet": {"Somewhere": "chunk"}}
 
 
 def _plan_met(skill: str, challenge: dict[str, Any], blocked: frozenset[str]) -> bool:
-    plan = _compile_items(
-        challenge, _chunk_info(), skill=skill, rules={}, locked_equipment=blocked
-    )
-    assert plan is not None
-    return _item_plan_met(plan, _HELD)
+    return _items_met(challenge, _HELD, skill=skill, locked=blocked)
 
 
 def test_locked_slayer_gear_cannot_satisfy_a_combat_requirement() -> None:
@@ -2327,17 +2330,18 @@ def test_a_plus_family_survives_on_a_member_that_is_not_locked_gear() -> None:
     """`Facemask[+]` is satisfiable by anything in the family, so a blocked
     member is struck out rather than failing the whole requirement."""
     info = _chunk_info(codeItems={"itemsPlus": {"Facemask[+]": ["Facemask", "Slayer helmet"]}})
-    plan = _compile_items(
-        {"Items": ["Facemask[+]"]},
-        info,
-        skill="Ranged",
-        rules={},
-        locked_equipment=frozenset({"Facemask"}),
-    )
 
-    assert plan is not None
-    assert _item_plan_met(plan, {"Slayer helmet": {"Shop": "chunk"}}) is True
-    assert _item_plan_met(plan, {"Facemask": {"Shop": "chunk"}}) is False
+    def met(held: str) -> bool:
+        return _items_met(
+            {"Items": ["Facemask[+]"]},
+            {held: {"Shop": "chunk"}},
+            info,
+            skill="Ranged",
+            locked=frozenset({"Facemask"}),
+        )
+
+    assert met("Slayer helmet") is True
+    assert met("Facemask") is False
 
 
 def _sources(unlocked: dict[str, bool], info: ChunkInfo) -> SourceIndex:
@@ -2418,7 +2422,7 @@ def test_clues_at_the_default_amount_admit_nothing_on_the_oracle_map(
     """
     import copy
 
-    from chunksim.derive.pipeline import derive, load_map_state
+    from engine.derive.pipeline import derive, load_map_state
 
     def extra_valid(**rules: Any) -> int:
         payload = copy.deepcopy(real_payload)

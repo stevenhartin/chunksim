@@ -627,7 +627,7 @@ struct Parser::Run {
                                       given.begin() + static_cast<std::ptrdiff_t>(start + counts[i]));
       const std::string_view covered = std::string_view(pattern).substr(start, counts[i]);
       if (argument.count == Count::Command ? covered.starts_with('-') : covered.contains('-'))
-        values.erase(std::ranges::find(values, "--"));
+        values.erase(std::ranges::find(values, std::string("--")));
       start += counts[i];
       take(argument, values, {});
     }

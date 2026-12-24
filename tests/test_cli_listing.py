@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from chunksim.store.cache import write_blob
-from chunksim.cli.app import main
+from engine.store.cache import write_blob
+from engine.cli.app import main
 
 
 def _other_payload() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -420,7 +420,7 @@ def test_tasks_skill_category_shows_active_obsolete_and_completed(
     project: Path, cached_map: Callable[[dict[str, Any], dict[str, Any]], None],
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from chunksim.store.cache import write_blob
+    from engine.store.cache import write_blob
 
     payload: dict[str, Any] = {
         "chunks": {"unlocked": {}},
@@ -456,7 +456,7 @@ def test_tasks_skill_category_strips_markup_from_every_section(
     project: Path, cached_map: Callable[[dict[str, Any], dict[str, Any]], None],
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from chunksim.store.cache import write_blob
+    from engine.store.cache import write_blob
 
     payload: dict[str, Any] = {
         "chunks": {"unlocked": {}},
@@ -504,7 +504,7 @@ def test_tasks_skill_category_reports_a_cached_active_task_match(
     project: Path, cached_map: Callable[[dict[str, Any], dict[str, Any]], None],
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from chunksim.store.cache import write_blob
+    from engine.store.cache import write_blob
 
     payload: dict[str, Any] = {
         "chunks": {"unlocked": {}},
@@ -706,16 +706,15 @@ def test_a_second_command_reuses_the_first_ones_derivation(
     assert len(derived_entries(project)) == 1
     capsys.readouterr()
 
-    calls: list[int] = []
-    monkeypatch.setattr(
-        "chunksim.store.derived_cache.derive",
-        lambda *a, **k: calls.append(1),  # never reached on a hit
-    )
+    # A derivation is written over the entry it replaces, as a new file.
+    (stored,) = [entry.stat().st_ino for entry in derived_entries(project)]
 
     assert main(["sections"]) == 0
     assert main(["sources"]) == 0
-    assert calls == []
-    assert len(derived_entries(project)) == 1
+    assert [entry.stat().st_ino for entry in derived_entries(project)] == [stored]
+
+    assert main(["sections", "--recompute"]) == 0
+    assert [entry.stat().st_ino for entry in derived_entries(project)] != [stored]
 
 
 def test_recompute_ignores_the_cached_derivation(
@@ -746,7 +745,7 @@ def test_derived_list_summarises_the_cache(
 
     out = capsys.readouterr().out
     assert "entries      1" in out
-    assert ".pkl" in out
+    assert ".bin" in out
 
 
 def test_derived_clean_all_empties_the_cache(
@@ -790,12 +789,8 @@ def test_a_simulated_maps_own_state_is_cached_by_its_run(
     main(["simulate", "--rolls", "2", "--seed", "1", "--cache-map", "S", "--cache-behaviour",
           "extremities"])
     capsys.readouterr()
-    stored = len(derived_entries(project))
+    stored = [(entry.name, entry.stat().st_ino) for entry in derived_entries(project)]
 
-    monkeypatch.setattr(
-        "chunksim.store.derived_cache.derive",
-        lambda *a, **k: pytest.fail("the saved map's own state should already be cached"),
-    )
-
+    # The saved map's own state is already there: nothing new, nothing rewritten.
     assert main(["tasks", "--map", "S"]) == 0
-    assert len(derived_entries(project)) == stored
+    assert [(entry.name, entry.stat().st_ino) for entry in derived_entries(project)] == stored

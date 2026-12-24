@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.sections import (
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.sections import (
     ChunkSections,
     area_connections,
     connected_sections,

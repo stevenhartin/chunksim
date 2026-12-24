@@ -47,6 +47,27 @@ std::optional<double> strict(const Dict& table, Sym key) {
   return found != nullptr && found->is_strict_num() ? std::optional(found->num()) : std::nullopt;
 }
 
+// `max_skill` with a blocked Slayer folded in as a second cap: two caps ANDed
+// are one at their minimum, so everything that already reads one inherits it.
+Dict slayer_capped_max_skill(const MapState& state, const Dict& unlocked) {
+  Dict max_skill = *state.max_skill;
+  if (!state.slayer_locked || slayer_unblocked(state, unlocked)) return max_skill;
+  const Sym slayer = intern("Slayer");
+  const Value* held = max_skill.find(slayer);
+  if (held == nullptr || !held->is_num() || held->num() > static_cast<double>(state.slayer_locked->level))
+    max_skill[slayer] = Value::integer(state.slayer_locked->level);
+  return max_skill;
+}
+
+// The gear a blocked Slayer cannot wear.
+std::vector<Sym> slayer_locked_equipment(const MapState& state, const Dict& unlocked) {
+  std::vector<Sym> out;
+  if (!state.slayer_locked || slayer_unblocked(state, unlocked)) return out;
+  for (const auto& [item, required] : mapping(state.info->data(), "slayerEquipment"))
+    if (required.is_num() && required.num() > static_cast<double>(state.slayer_locked->level)) out.push_back(item);
+  return out;
+}
+
 }  // namespace
 
 bool slayer_unblocked(const MapState& state, const Dict& unlocked) {
@@ -75,18 +96,10 @@ Derived derive(const MapState& state, const Dict& unlocked, const Carry& carry, 
   Nested synthesised;
   std::shared_ptr<const ChunkInfo> info = injected.empty() ? state.info : overlay(base, arena, injected);
 
-  // A blocked Slayer is a cap, so everything that already reads one inherits it.
-  Dict max_skill = *state.max_skill;
-  std::vector<Sym> locked_equipment;
+  const Dict max_skill = slayer_capped_max_skill(state, unlocked);
+  const std::vector<Sym> locked_equipment = slayer_locked_equipment(state, unlocked);
   const std::optional<double> cap =
       state.slayer_locked ? std::optional(static_cast<double>(state.slayer_locked->level)) : std::nullopt;
-  if (cap && !slayer_unblocked(state, unlocked)) {
-    const Value* held = max_skill.find(slayer);
-    if (held == nullptr || !held->is_num() || held->num() > *cap)
-      max_skill[slayer] = Value::integer(state.slayer_locked->level);
-    for (const auto& [item, required] : mapping(base.data(), "slayerEquipment"))
-      if (required.is_num() && required.num() > *cap) locked_equipment.push_back(item);
-  }
 
   Dict held = unlocked;
   if (carry.areas != nullptr)

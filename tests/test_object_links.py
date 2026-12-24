@@ -3,8 +3,8 @@ hand-built `ChunkInfo`, plus a real-export check that the registered Bounty
 Hunter portal entry fires the way its own comment in `object_links.py`
 claims - in both directions, without a full chunkman rerun.
 
-**Why hand-built tests monkeypatch `KNOWN_OBJECT_LINKS` rather than testing
-against the real registry directly**: same reasoning as
+**Why hand-built tests pass their own links rather than testing against the
+real registry directly**: same reasoning as
 `test_quest_jumps.py`'s own - the mechanism is what's interesting to pin
 here, not the one registered entry, which the real-export test below covers
 on its own.
@@ -14,14 +14,13 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.derive import object_links
-from chunksim.derive.graph import chunk_node
-from chunksim.derive.neighbours import eligible_neighbours
-from chunksim.derive.object_links import ObjectLink, object_link_candidates
-from chunksim.derive.pipeline import MapState, derive
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.model.experience import MAX_SKILL_LEVEL
-from chunksim.model.rules import default_rules
+from engine.derive.graph import Node
+from engine.derive.neighbours import eligible_neighbours
+from engine.derive.object_links import object_link_candidates
+from engine.derive.pipeline import MapState, derive
+from engine.model.chunkinfo import ChunkInfo
+from engine.model.experience import MAX_SKILL_LEVEL
+from chunksim.gui.rules import default_rules
 
 #: Duplicated rather than shared - `tests/` is not a package, so a test file
 #: cannot import from another (`test_quest_jumps.py`, `test_quest_step_cycles.py`
@@ -67,7 +66,7 @@ def _maxed_ceiling_state(chunk_info: ChunkInfo) -> MapState:
 
 
 class TestObjectLinkCandidates:
-    _PORTAL = ObjectLink(object_name="Test portal")
+    _PORTAL = "Test portal"
 
     #: Three chunks carrying the same object - enough to confirm the
     #: mechanism doesn't stop after finding one other member.
@@ -82,38 +81,29 @@ class TestObjectLinkCandidates:
         }
     )
 
-    def test_no_member_unlocked_offers_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(object_links, "KNOWN_OBJECT_LINKS", (self._PORTAL,))
-        result = object_link_candidates(unlocked={}, chunk_info=self._CHUNK_INFO)
+    def test_no_member_unlocked_offers_nothing(self) -> None:
+        result = object_link_candidates(unlocked={}, chunk_info=self._CHUNK_INFO, links=[self._PORTAL])
         assert result == {}
 
-    def test_one_member_unlocked_offers_every_other_member(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(object_links, "KNOWN_OBJECT_LINKS", (self._PORTAL,))
-        result = object_link_candidates(unlocked={"1": True}, chunk_info=self._CHUNK_INFO)
+    def test_one_member_unlocked_offers_every_other_member(self) -> None:
+        result = object_link_candidates(unlocked={"1": True}, chunk_info=self._CHUNK_INFO, links=[self._PORTAL])
         assert set(result) == {"2", "3"}
         edge = result["2"]
-        assert edge.source == chunk_node("2")
-        assert edge.target == chunk_node("1")
+        assert edge.source == Node("2", "0")
+        assert edge.target == Node("1", "0")
         assert edge.ref == "object link: Test portal"
 
-    def test_an_already_unlocked_member_is_not_re_offered(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(object_links, "KNOWN_OBJECT_LINKS", (self._PORTAL,))
+    def test_an_already_unlocked_member_is_not_re_offered(self) -> None:
         result = object_link_candidates(
-            unlocked={"1": True, "2": True}, chunk_info=self._CHUNK_INFO
+            unlocked={"1": True, "2": True}, chunk_info=self._CHUNK_INFO, links=[self._PORTAL]
         )
         assert set(result) == {"3"}
 
-    def test_a_different_object_name_has_no_effect(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        other = ObjectLink(object_name="Some other object")
-        monkeypatch.setattr(object_links, "KNOWN_OBJECT_LINKS", (other,))
-        result = object_link_candidates(unlocked={"1": True}, chunk_info=self._CHUNK_INFO)
+    def test_a_different_object_name_has_no_effect(self) -> None:
+        result = object_link_candidates(unlocked={"1": True}, chunk_info=self._CHUNK_INFO, links=["Some other object"])
         assert result == {}
 
-    def test_a_sectioned_placement_is_not_matched(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_a_sectioned_placement_is_not_matched(self) -> None:
         """`_linked_chunks` only reads a chunk's *top-level* `Object` map -
         see the module docstring for why (no known entry needs the
         sectioned case, and adding it speculatively would need its own
@@ -127,8 +117,7 @@ class TestObjectLinkCandidates:
                 },
             }
         )
-        monkeypatch.setattr(object_links, "KNOWN_OBJECT_LINKS", (self._PORTAL,))
-        result = object_link_candidates(unlocked={"1": True}, chunk_info=info)
+        result = object_link_candidates(unlocked={"1": True}, chunk_info=info, links=[self._PORTAL])
         assert result == {}
 
 

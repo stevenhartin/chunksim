@@ -81,7 +81,9 @@ struct QuestJump {
 };
 const std::vector<QuestJump>& known_quest_jumps();
 
-Nested quest_jump_sections(const Nested& valid, const Dict& chunk_ids, const Nested& reachable);
-OMap<Edge> quest_jump_candidates(const Dict& unlocked, const Nested& reachable, const Nested& valid);
+Nested quest_jump_sections(const Nested& valid, const Dict& chunk_ids, const Nested& reachable,
+                           const std::vector<QuestJump>& jumps = known_quest_jumps());
+OMap<Edge> quest_jump_candidates(const Dict& unlocked, const Nested& reachable, const Nested& valid,
+                                 const std::vector<QuestJump>& jumps = known_quest_jumps());
 
 }  // namespace chunksim

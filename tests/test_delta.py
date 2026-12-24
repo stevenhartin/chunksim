@@ -11,24 +11,22 @@ from typing import Any
 
 import pytest
 
-from chunksim.derive.active_tasks import SkillClassification, TaskClassification
-from chunksim.derive.bis import BisResult
-from chunksim.derive.challenges import ChallengeResult
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.delta import (
+from engine.derive.active_tasks import SkillClassification, TaskClassification
+from engine.derive.bis import BisResult
+from engine.derive.challenges import ChallengeResult
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.delta import (
     BRANCHES,
     BranchDelta,
-    MapSide,
     compare,
-    compare_maps,
     diff_names,
     diff_nested,
     diff_picks,
 )
-from chunksim.derive.other_tasks import CategoryTasks, OtherTasks, TaskGroup
-from chunksim.derive.pipeline import Derived, MapState, derive
-from chunksim.derive.sources import SourceIndex
-from chunksim.derive.unlock import delta_from
+from engine.derive.other_tasks import CategoryTasks, OtherTasks, TaskGroup
+from engine.derive.pipeline import Derived, MapState, derive
+from engine.derive.sources import SourceIndex
+from engine.derive.unlock import delta_from
 
 
 def _chunk_info(**data: Any) -> ChunkInfo:
@@ -75,7 +73,7 @@ def _derived(**overrides: Any) -> Derived:
         "reachable_sections": {},
         "expanded_chunks": {},
         "source_index": _sources(),
-        "challenges": ChallengeResult(valid={}, unsupported=frozenset()),
+        "challenges": ChallengeResult(valid={}),
         "bis": BisResult(picks={}),
         "task_classification": TaskClassification(),
         "other_tasks": OtherTasks(),
@@ -140,7 +138,7 @@ def test_diff_picks_reports_a_slot_that_lost_its_pick() -> None:
 def test_comparing_a_state_with_itself_is_empty() -> None:
     state = _derived(
         reachable_sections={"100": {"1": True}},
-        challenges=ChallengeResult(valid={"Nonskill": {"a": True}}, unsupported=frozenset({"x"})),
+        challenges=ChallengeResult(valid={"Nonskill": {"a": True}}),
         source_index=_sources(items={"Bones": {"Goblin": "primary-drop"}}),
         bis=BisResult(picks={"Melee-weapon": "Rune scimitar"}, active={"Get one": "weapon"}),
     )
@@ -154,12 +152,12 @@ def test_comparing_a_state_with_itself_is_empty() -> None:
 def test_compare_is_symmetric() -> None:
     before = _derived(
         reachable_sections={"100": {"1": True}},
-        challenges=ChallengeResult(valid={"Nonskill": {"a": True}}, unsupported=frozenset()),
+        challenges=ChallengeResult(valid={"Nonskill": {"a": True}}),
         source_index=_sources(monsters={"Goblin": {"100": True}}),
     )
     after = _derived(
         reachable_sections={"100": {"2": True}},
-        challenges=ChallengeResult(valid={"Nonskill": {"b": True}}, unsupported=frozenset({"y"})),
+        challenges=ChallengeResult(valid={"Nonskill": {"b": True}}),
         source_index=_sources(monsters={"Imp": {"200": True}}),
     )
 
@@ -169,16 +167,15 @@ def test_compare_is_symmetric() -> None:
     assert set(forward.chunks.added) == set(backward.chunks.removed)
     assert set(forward.chunks.removed) == set(backward.chunks.added)
     assert set(forward.tasks["Nonskill"].added) == set(backward.tasks["Nonskill"].removed)
-    assert set(forward.unsupported.added) == set(backward.unsupported.removed)
     assert set(forward.sections["100"].added) == set(backward.sections["100"].removed)
     assert set(forward.sources["monsters"].added) == set(backward.sources["monsters"].removed)
 
 
 def test_compare_keeps_an_added_tasks_value() -> None:
-    before = _derived(challenges=ChallengeResult(valid={}, unsupported=frozenset()))
+    before = _derived(challenges=ChallengeResult(valid={}))
     after = _derived(
         challenges=ChallengeResult(
-            valid={"Woodcutting": {"Chop a tree": 30}}, unsupported=frozenset()
+            valid={"Woodcutting": {"Chop a tree": 30}}
         )
     )
 
@@ -262,9 +259,9 @@ def test_the_chunks_branch_is_empty_without_the_unlocked_sets() -> None:
 
 
 def test_branches_restricts_the_work() -> None:
-    before = _derived(challenges=ChallengeResult(valid={}, unsupported=frozenset()))
+    before = _derived(challenges=ChallengeResult(valid={}))
     after = _derived(
-        challenges=ChallengeResult(valid={"Nonskill": {"a": True}}, unsupported=frozenset()),
+        challenges=ChallengeResult(valid={"Nonskill": {"a": True}}),
         source_index=_sources(items={"Bones": {"Goblin": "primary-drop"}}),
     )
 
@@ -292,11 +289,11 @@ def test_counts_exclude_the_paired_branches() -> None:
     assert not delta.empty
 
 
-# --- compare_maps ---------------------------------------------------------
+# --- two maps -------------------------------------------------------------
 
 
-def test_compare_maps_derives_each_side_against_its_own_state() -> None:
-    # The case `unlock.tasks_added_by` structurally cannot express: identical
+def test_two_maps_are_each_derived_against_their_own_state() -> None:
+    # The case `unlock.delta_from` structurally cannot express: identical
     # unlocked sets, different `MapState`s. A shared-state implementation
     # would report nothing here.
     info = _chunk_info(
@@ -305,37 +302,18 @@ def test_compare_maps_derives_each_side_against_its_own_state() -> None:
         challenges={"Extra": {"Use bones": {"Items": ["Bones"]}}},
     )
     unlocked = {"100": True}
-    plain = MapSide(_state(chunk_info=info), unlocked, "plain")
-    done = MapSide(
-        _state(chunk_info=info, completed_challenges={"Extra": {"Use bones": True}}),
-        unlocked,
-        "done",
+    plain = derive(_state(chunk_info=info), unlocked)
+    done = derive(
+        _state(chunk_info=info, completed_challenges={"Extra": {"Use bones": True}}), unlocked
     )
 
-    delta = compare_maps(plain, done)
+    delta = compare(plain, done, unlocked=(unlocked, unlocked), map_ids=("plain", "done"))
 
     assert delta.before_map == "plain"
     assert delta.after_map == "done"
     assert delta.chunks.empty
     assert delta.other["Extra"]["active"].removed == frozenset({"Use bones"})
     assert delta.other["Extra"]["completed"].added == {"Use bones": True}
-
-
-def test_compare_maps_routes_both_sides_through_derive_with() -> None:
-    calls: list[frozenset[str]] = []
-
-    def recording(state: MapState, unlocked: Any) -> Derived:
-        calls.append(frozenset(unlocked))
-        return derive(state, unlocked)
-
-    state = _state()
-    compare_maps(
-        MapSide(state, {"100": True}),
-        MapSide(state, {"200": True}),
-        derive_with=recording,
-    )
-
-    assert calls == [frozenset({"100"}), frozenset({"200"})]
 
 
 # --- the anti-drift checks ------------------------------------------------
@@ -369,7 +347,6 @@ def test_the_added_half_matches_the_unlock_delta() -> None:
         for chunk, branch in symmetric.sections.items()
     } == one_way.new_sections
     assert symmetric.bis_picks == dict(one_way.bis_upgrades)
-    assert set(symmetric.unsupported.added) == one_way.new_unsupported
 
 
 def test_the_unlock_delta_drops_what_the_symmetric_one_keeps() -> None:
@@ -377,11 +354,11 @@ def test_the_unlock_delta_drops_what_the_symmetric_one_keeps() -> None:
     # after. `chunksim unlock` is entitled to omit it; `chunksim diff` is not.
     before = _derived(
         challenges=ChallengeResult(
-            valid={"Hunter": {"Catch it barehanded": True}}, unsupported=frozenset()
+            valid={"Hunter": {"Catch it barehanded": True}}
         ),
         bis=BisResult(picks={"Melee-weapon": "Bronze sword"}),
     )
-    after = _derived(challenges=ChallengeResult(valid={}, unsupported=frozenset()))
+    after = _derived(challenges=ChallengeResult(valid={}))
 
     symmetric = compare(before, after)
     one_way = delta_from(before, after, "100")

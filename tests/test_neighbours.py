@@ -6,10 +6,10 @@ from typing import Any
 
 import pytest
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.graph import grid_neighbours
-from chunksim.derive.neighbours import assign_numbers, eligible_neighbours, neighbour_pool
-from chunksim.derive.pipeline import Derived, MapState, derive
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.graph import grid_neighbours
+from engine.derive.neighbours import assign_numbers, eligible_neighbours, neighbour_pool
+from engine.derive.pipeline import Derived, MapState, derive
 
 
 
@@ -391,7 +391,7 @@ def test_neighbour_numbers_match_the_apps_own_answer(
     `tempSelectedChunks` also carries hand-selected chunks, so the oracle is
     only clean if nothing was manually selected before "assign" was pressed.
     """
-    from chunksim.model.summary import _mapping
+    from engine.model.summary import _mapping
 
     state, unlocked = real_state
     oracle = _mapping(_mapping(real_payload, "chunks"), "selected")

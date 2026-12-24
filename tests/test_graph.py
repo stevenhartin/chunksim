@@ -6,18 +6,15 @@ from typing import Any
 
 import pytest
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.graph import (
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.graph import (
     Node,
     build_section_graph,
-    chunk_node,
-    chunk_sort_key,
-    format_ref,
     grid_neighbours,
     limit_key,
-    parse_ref,
     section_suffix,
 )
+from engine.derive.sections import chunk_sort_key
 
 
 
@@ -33,30 +30,24 @@ def _graph(**data: Any) -> Any:
         ("4907-W1", Node("4907", "W1")),
     ],
 )
-def test_parse_ref_reads_every_ref_form(ref: str, expected: Node) -> None:
-    assert parse_ref(ref) == expected
+def test_every_ref_form_names_the_node_it_reads_as(ref: str, expected: Node) -> None:
+    (edge,) = _graph(sections={"100": {"0": [ref]}}).requirements(Node("100", "0"))
+
+    assert edge.target == expected
+    assert edge.ref == ref == expected.chunk + section_suffix(expected.section)
 
 
-def test_parse_ref_rejects_the_unresolved_placeholder() -> None:
-    assert parse_ref("???") is None
-
-
-@pytest.mark.parametrize("ref", ["4139", "4651-1", "4907-W1"])
-def test_format_ref_round_trips_every_ref_form(ref: str) -> None:
-    node = parse_ref(ref)
-    assert node is not None
-    assert format_ref(node) == ref
-
-
-def test_chunk_node_never_splits_a_hyphenated_area_name() -> None:
-    """Why `chunk_node` exists at all: `parse_ref` is for refs, not chunk ids.
-
-    Seven chunk keys in the export are hyphenated names. Routing one through
-    ref parsing yields a nonsense node, which is pinned here so the two
-    functions are never collapsed into one.
+def test_a_hyphenated_area_name_is_a_chunk_and_never_split() -> None:
+    """Seven chunk keys in the export are hyphenated names. Only a *ref* is
+    split at its hyphen; a chunk id never is, or one would become a nonsense
+    node.
     """
-    assert chunk_node("Dorgesh-Kaan") == Node("Dorgesh-Kaan", "0")
-    assert parse_ref("Dorgesh-Kaan") == Node("Dorgesh", "Kaan")
+    graph = _graph(sections={"Dorgesh-Kaan": {"0": ["Dorgesh-Kaan"]}})
+
+    assert graph.sections_of("Dorgesh-Kaan") == (Node("Dorgesh-Kaan", "0"),)
+    (edge,) = graph.requirements(Node("Dorgesh-Kaan", "0"))
+    assert edge.source == Node("Dorgesh-Kaan", "0")
+    assert edge.target == Node("Dorgesh", "Kaan")
 
 
 def test_section_suffix_is_empty_only_for_the_whole_chunk_section() -> None:
@@ -67,8 +58,8 @@ def test_section_suffix_is_empty_only_for_the_whole_chunk_section() -> None:
 
 def test_limit_key_matches_upstreams_string_form() -> None:
     # The two real entries in the export, both directions.
-    assert limit_key(Node("14646", "1"), "14902") == "14646-1 to 14902"
-    assert limit_key(Node("14902", "0"), "14646-1") == "14902 to 14646-1"
+    assert limit_key("14646", "1", "14902") == "14646-1 to 14902"
+    assert limit_key("14902", "0", "14646-1") == "14902 to 14646-1"
 
 
 def test_grid_neighbours_are_plus_minus_one_and_the_grid_height() -> None:
@@ -145,7 +136,6 @@ def test_a_top_level_sections_limit_binds_to_the_edge_it_keys() -> None:
 
     gated, ungated = graph.requirements(Node("100", "1"))
     assert gated.limit == {"Tasks": {"Do it": "Quest"}}
-    assert gated.limit_key == "100-1 to 200"
     assert ungated.limit is None
 
 
@@ -214,7 +204,10 @@ def test_the_real_export_builds_a_graph_matching_its_sections_branch(
     assert all(graph.requirements(node) == () for node in graph.unresolved)
 
     gated = [edge for edge in edges if edge.limit is not None]
-    assert {edge.limit_key for edge in gated} == {"14646-1 to 14902", "14902 to 14646-1"}
+    assert {limit_key(*edge.source, edge.ref) for edge in gated} == {
+        "14646-1 to 14902",
+        "14902 to 14646-1",
+    }
 
     # Reciprocity is strict: S -> T counts as reversed only if T itself
     # declares an edge back to S. **The claim is that some do not** - at zero,

@@ -32,7 +32,7 @@ from typing import Any
 
 import pytest
 
-from chunksim.store import cache
+from engine.store import cache
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 PACKAGE = SRC / "chunksim"
@@ -105,7 +105,7 @@ def test_the_data_ships_with_the_package() -> None:
         PACKAGE / "gui" / "resources" / "index.html",
         PACKAGE / "gui" / "resources" / "app.js",
         PACKAGE / "gui" / "resources" / "style.css",
-        *(PACKAGE / "heuristics" / f"{name}.json" for name in cache.SHIPPED_BLOB_NAMES),
+        *(PACKAGE / "heuristics" / f"{name}.json" for name in cache.SHIPPED_BLOBS),
         PACKAGE / "heuristics" / "overrides.json",
         PACKAGE / "heuristics" / "gathering.json",
     ):
@@ -203,7 +203,7 @@ def test_a_shipped_blob_is_read_from_the_package_not_the_cache(tmp_path: Path) -
     the whole point of shipping them. `blob_source` answers with the packaged
     copy only for an *installed* build - a checkout, real or a test fixture,
     is a closed world and reads its own."""
-    for name in cache.SHIPPED_BLOB_NAMES:
+    for name in cache.SHIPPED_BLOBS:
         # No checkout and no cache copy under `tmp_path`, so an installed
         # build falls through to what it shipped with.
         assert cache.blob_source(name).is_file()

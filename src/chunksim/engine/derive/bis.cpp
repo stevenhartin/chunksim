@@ -115,6 +115,24 @@ struct SetEffect {
   double bare = 1, amplified = 1;
 };
 
+// `codeItems.ammoTools` (`ammo -> {weapon: True}`) turned round, once: weapon -> what it fires.
+OMap<std::vector<Sym>> build_ammo_index(const Dict& ammo_tools) {
+  OMap<std::vector<Sym>> index;
+  for (const auto& [ammo, weapons] : ammo_tools) {
+    if (str(ammo) == "No ammo" || weapons.as_dict() == nullptr) continue;
+    for (const auto& [weapon, _] : *weapons.dict) index[weapon].push_back(ammo);
+  }
+  return index;
+}
+
+// An item's `formatted_name`, or its lowercased name; `equip` is null for what is not worn.
+std::string format_equip(const Equip* equip, std::string_view item_name) {
+  return equip != nullptr ? str(equip->formatted) : py::lower(item_name);
+}
+std::string bis_task_name(std::string_view item_name, const Equip* equip) {
+  return "Obtain" + article_for(item_name) + "~|" + format_equip(equip, item_name) + "|~";
+}
+
 std::vector<Sym> syms(std::initializer_list<const char*> names) {
   std::vector<Sym> out;
   for (const char* name : names) out.push_back(intern(name));
@@ -152,10 +170,7 @@ class Picker {
       : info_(info), items_(items), valid_(valid), in_(in) {
     unarmed_[intern("Built-in")] = intern("secondary-Nonskill");
     order_completed_first();
-    for (const auto& [ammo, weapons] : mapping(info.code_items(), "ammoTools")) {
-      if (str(ammo) == "No ammo" || weapons.as_dict() == nullptr) continue;
-      for (const auto& [weapon, _] : *weapons.dict) ammo_[weapon].push_back(ammo);
-    }
+    ammo_ = build_ammo_index(mapping(info.code_items(), "ammoTools"));
     for (const Equip* e : equipment_) usable_[e->name] = candidate(*e);
     effect_.armour = syms({"Obsidian helmet", "Obsidian platebody", "Obsidian platelegs"});
     effect_.weapons = syms({"Toktz-xil-ek", "Toktz-xil-ak", "Tzhaar-ket-em", "Tzhaar-ket-om"});
@@ -440,8 +455,7 @@ BisResult Picker::run() {
   for (const Shared& pick : shared) {
     const std::string& name = str(pick.item);
     const Equip* e = info_.equipment().find(pick.item);
-    const std::string formatted = e != nullptr ? str(e->formatted) : py::lower(name);
-    const Sym task = intern("Obtain" + article_for(name) + "~|" + formatted + "|~");
+    const Sym task = intern(bis_task_name(name, e));
     out.tasks[task] = intern(pick.styles + " BiS " + str(pick.slot));
     out.slots[task] = pick.slot;
   }

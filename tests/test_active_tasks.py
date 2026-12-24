@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from chunksim.derive.active_tasks import SkillClassification, TaskClassification, classify_tasks
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.pipeline import Derived, MapState
+from engine.derive.active_tasks import SkillClassification, TaskClassification, classify_tasks
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.pipeline import Derived, MapState
 
 
 def _chunk_info(**data: Any) -> ChunkInfo:
@@ -385,11 +385,11 @@ def test_the_active_skill_task_matches_the_live_oracle(
     confirmation: nothing about reproducing the *name* depends on getting the
     boost table, the availability lookup or the arithmetic right.
     """
-    from chunksim.derive import boosts
-    from chunksim.derive.other_tasks import CATEGORIES
-    from chunksim.derive.pipeline import derive, load_map_state
-    from chunksim.model.firebase import decode_challenge_keyed
-    from chunksim.store.cache import data_root, list_maps, read_cache
+    from engine.derive import boosts
+    from engine.derive.other_tasks import CATEGORIES
+    from engine.derive.pipeline import derive, load_map_state
+    from engine.model.firebase import decode_challenge_keyed
+    from engine.store.cache import data_root, list_maps, read_cache
 
     root = data_root()
     fetched = [entry.map_id for entry in list_maps(root) if entry.kind == "fetched"]

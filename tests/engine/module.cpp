@@ -1,5 +1,6 @@
 // The test-only extension: every engine module as `engine.<package>.<module>`.
 #include "reflect.hpp"
+#include "cli2/common.hpp"
 
 #include <nanobind/stl/string.h>
 
@@ -58,10 +59,15 @@ def _aliased(cls, aliases):
                     continue
                 kwargs[name] = write(value) if write else value
         plain(self, *args, **kwargs)
+        for spelt, read in readings.items():
+            object.__setattr__(self, spelt, read(getattr(self, spelt)))
+    own = {f.name for f in dataclasses.fields(cls)}
+    # A field read otherwise under its own name is read once, as it arrives.
+    readings = {spelt: entry[1] for spelt, entry in aliases.items() if spelt in own and isinstance(entry, tuple)}
     cls.__init__ = begin
     for spelt, entry in aliases.items():
         name, read, _ = entry if isinstance(entry, tuple) else (entry, None, None)
-        if name is None:
+        if name is None or spelt in own:
             continue
         setattr(cls, spelt, property(lambda self, n=name, r=read: r(getattr(self, n)) if r else getattr(self, n)))
 
@@ -74,6 +80,8 @@ def record(name, names, defaults):
         missing = f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING
         fixed.append((n, t, dataclasses.field(kw_only=True)) if missing and seen else (n, t, f))
         seen = seen or not missing
+    # Where values are held, never part of what they are.
+    fixed = [(n, t, dataclasses.field(default=None, compare=False)) if n == "arena" else (n, t, f) for n, t, f in fixed]
     cls = dataclasses.make_dataclass(name, fixed, frozen=True)
     cls.__getitem__ = lambda self, at: tuple(getattr(self, n) for n in names)[at]
     cls.__iter__ = lambda self: iter(tuple(getattr(self, n) for n in names))
@@ -200,6 +208,14 @@ NB_MODULE(_reflected, m) {
   nb::class_<Held>(m, "Held");
   nb::exception<NotPorted>(m, "NotPorted", PyExc_NotImplementedError);
   nb::exception<api::FetchError>(m, "FetchError");
+  nb::exception<cli::MapAmbiguity>(m, "MapAmbiguityError");
+  nb::register_exception_translator([](const std::exception_ptr& thrown, void*) {
+    try {
+      std::rethrow_exception(thrown);
+    } catch (const cli::argparse::Exit& done) {
+      PyErr_SetObject(PyExc_SystemExit, nb::int_(done.code).ptr());
+    }
+  });
   nb::exception<cache::Miss>(m, "CacheMissError");
   nb::exception<ConvergenceError>(m, "ConvergenceError", PyExc_RuntimeError);
   nb::exception<runs::CarryDiverged>(m, "CarryDivergedError", PyExc_RuntimeError);

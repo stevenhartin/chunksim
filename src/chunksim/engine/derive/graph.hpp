@@ -107,9 +107,16 @@
 // on, is a behaviour-risking refactor that belongs in its own commit with the
 // opt-in oracle suite run either side.
 #pragma once
+#include <array>
+
 #include "derive/quest_jumps.hpp"
 
 namespace chunksim {
+
+// The four orthogonally adjacent chunk ids: a column of the world is 256 of them (index.js:3040-3044).
+constexpr std::array<std::int64_t, 4> grid_neighbours(std::int64_t chunk) {
+  return {chunk - 1, chunk + 1, chunk - 256, chunk + 256};
+}
 
 class SectionGraph {
  public:
@@ -120,7 +127,7 @@ class SectionGraph {
   };
   struct Dependent {  // an edge naming a node, by who declares it
     Sym chunk, section;
-    std::uint32_t edge;
+    std::uint16_t edge;  // a place in its `requirements`
   };
   explicit SectionGraph(const ChunkInfo& info);
   // Only *declared* sections, as upstream iterates them.

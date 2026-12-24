@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from chunksim.cli.app import main
+from engine.cli.app import main
 
 
 def test_search_reports_hits(

@@ -8,13 +8,14 @@ project's own.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from chunksim.remote.api import DEFAULT_TIMEOUT
-from chunksim.cli.app import build_parser, main
+from engine.cli.app import main
+from engine.store.cache import write_blob, write_cache
 
 
 _DIFF_CHUNKINFO: dict[str, Any] = {
@@ -32,20 +33,10 @@ def _cache_two_maps(
     second: dict[str, Any],
     chunkinfo_data: dict[str, Any],
 ) -> None:
-    payloads = {"a": first, "b": second}
-    monkeypatch.setattr(
-        "chunksim.cli.io_commands.fetch_map", lambda map_id, timeout=DEFAULT_TIMEOUT: payloads[map_id]
-    )
-    main(["fetch", "--map", "a"])
-    main(["fetch", "--map", "b"])
-    # **Two readers, and both must be patched** - see `conftest.cached_map`.
-    # This one cannot use that fixture: it caches two maps under two names,
-    # which is the whole point of `chunksim diff`.
-    for module in ("io_commands", "common"):
-        monkeypatch.setattr(
-            f"chunksim.cli.{module}.read_chunkinfo",
-            lambda override=None, root=None: chunkinfo_data,
-        )
+    monkeypatch.delenv("CHUNKSIM_CHUNKINFO", raising=False)
+    write_cache("a", first)
+    write_cache("b", second)
+    write_blob("chunkinfo", chunkinfo_data, "test")
 
 
 def test_diff_reports_both_directions(
@@ -136,7 +127,7 @@ def test_diff_export_json_to_stdout_replaces_the_summary(
 
 def test_diff_needs_both_maps() -> None:
     with pytest.raises(SystemExit):
-        build_parser().parse_args(["diff", "--map1", "a"])
+        main(["diff", "--map1", "a"])
 
 
 def test_diff_without_a_cached_map_exits_one(
@@ -144,3 +135,25 @@ def test_diff_without_a_cached_map_exits_one(
 ) -> None:
     assert main(["diff", "--map1", "a", "--map2", "b"]) == 1
     assert "no cached data for map 'a'" in capsys.readouterr().err
+
+
+def test_diff_derives_each_side_and_keeps_both(
+    project: Path,
+    derived_entries: Callable[[Path], list[Path]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Two maps are two derivations, each kept as any other command keeps one."""
+    _cache_two_maps(
+        monkeypatch,
+        {"chunks": {"unlocked": {"101": True}}},
+        {"chunks": {"unlocked": {"102": True}}},
+        _DIFF_CHUNKINFO,
+    )
+
+    assert main(["diff", "--map1", "a", "--map2", "b"]) == 0
+    assert len(derived_entries(project)) == 2
+
+    assert main(["sections", "--map", "a"]) == 0
+    assert main(["sections", "--map", "b"]) == 0
+    assert len(derived_entries(project)) == 2

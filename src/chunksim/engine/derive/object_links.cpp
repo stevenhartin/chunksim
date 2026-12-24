@@ -2,12 +2,16 @@
 
 namespace chunksim {
 
-OMap<Edge> object_link_candidates(const Dict& unlocked, const ChunkInfo& info) {
-  // Every `Object` that physically links the walkable chunks carrying it.
-  constexpr const char* kKnown[] = {"Bounty Hunter portal"};
+const std::vector<const char*>& known_object_links() {
+  static const std::vector<const char*> links = {"Bounty Hunter portal"};
+  return links;
+}
+
+OMap<Edge> object_link_candidates(const Dict& unlocked, const ChunkInfo& info,
+                                  const std::vector<const char*>& links) {
   OMap<Edge> out;
   const Sym zero = intern("0");
-  for (const char* object : kKnown) {
+  for (const char* object : links) {
     std::vector<Sym> members;
     for (const auto& [chunk, _] : mapping(info.data(), "sections"))
       if (get(mapping(info.chunk(chunk), "Object"), object) != nullptr) members.push_back(chunk);

@@ -42,6 +42,10 @@
 
 namespace chunksim {
 
-OMap<Edge> object_link_candidates(const Dict& unlocked, const ChunkInfo& info);
+// Every `Object` that physically links the walkable chunks carrying it.
+const std::vector<const char*>& known_object_links();
+
+OMap<Edge> object_link_candidates(const Dict& unlocked, const ChunkInfo& info,
+                                  const std::vector<const char*>& links = known_object_links());
 
 }  // namespace chunksim

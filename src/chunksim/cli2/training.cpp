@@ -44,11 +44,25 @@ const char* blocker_label(std::string_view kind) {
   return *labels.find(intern(kind));
 }
 
+using Names = std::vector<std::pair<std::string, std::string>>;  // as typed -> what it stands for
+Names skill_names() {
+  Names out;
+  for (const Sym name : coverage::skills()) out.emplace_back(str(name), str(name));
+  return out;
+}
+// A status by its own name, or by the label the table prints for it.
+Names category_names() {
+  Names out;
+  for (const char* name : coverage::kStatuses) out.emplace_back(name, name);
+  for (std::size_t i = 0; i < kLabels.size(); ++i) out.emplace_back(kLabels[i], coverage::kStatuses[i]);
+  return out;
+}
+
 struct Unknown {
   std::string message;
 };
 // A name in any case, as the one it stands for.
-std::string resolve(const std::string& given, const std::vector<std::pair<std::string, std::string>>& allowed, const char* what) {
+std::string resolve(const std::string& given, const Names& allowed, const char* what) {
   const std::string wanted = py::lower(py::strip(given));
   std::vector<std::string> names;
   for (const auto& [name, held] : allowed) {
@@ -98,7 +112,7 @@ struct Ceiling {
   bool ambiguous = false;   // none, because several could have been meant
   const Dict* payload = nullptr;
 };
-Ceiling ceiling(const ChunkInfo& info, const Namespace& args, Arena& arena) {
+Ceiling ceiling(const ChunkInfo& info, const std::optional<std::string>& rules_from, Arena& arena) {
   Dict* unlocked = arena.dict();
   for (const auto& [chunk, _] : mapping(info.data(), "sections")) (*unlocked)[chunk] = Value::boolean(true);
   const auto bare = [&](bool ambiguous) {
@@ -106,7 +120,7 @@ Ceiling ceiling(const ChunkInfo& info, const Namespace& args, Arena& arena) {
     return Ceiling{"", ambiguous, payload.dict};
   };
   std::string base;
-  if (const auto given = args.text("rules_from")) base = *given;
+  if (rules_from) base = *rules_from;
   else {
     try {
       base = resolve_map();
@@ -213,11 +227,17 @@ void print_category(const Statuses& statuses, Status status, Limit limit) {
   }
 }
 
+void print_skill(const std::vector<MethodStatus>& held, const std::string& skill, Limit limit, std::optional<Status> status) {
+  const Rows rows = with_status(held, status);
+  say("\n" + skill + " — " + comma(rows.size()) + (status ? " " + std::string(label(*status)) + " primary methods" : " primary methods, worst first"));
+  print_rows(rows, limit, "  ");
+}
+
 int report_export(const Namespace& args, const std::optional<std::string>& skill, std::optional<Status> category) {
   Loaded loaded;
   loaded.world = open_world(args);
   Arena arena;
-  const Ceiling top = ceiling(*loaded.world.info, args, arena);
+  const Ceiling top = ceiling(*loaded.world.info, args.text("rules_from"), arena);
   // No ids to resolve: only the rules are borrowed, never what the player has done.
   const OMap<Sym> no_ids;
   loaded.map = load_map_state(*top.payload, loaded.world.info, &no_ids);
@@ -256,9 +276,7 @@ int report_export(const Namespace& args, const std::optional<std::string>& skill
   const Limit limit = args.integer("limit");
   if (skill) {
     const auto at = std::ranges::find(statuses, intern(*skill), &std::pair<Sym, std::vector<MethodStatus>>::first);
-    const Rows rows = with_status(at->second, category);
-    say("\n" + *skill + " — " + comma(rows.size()) + (category ? " " + std::string(label(*category)) + " primary methods" : " primary methods, worst first"));
-    print_rows(rows, limit, "  ");
+    print_skill(at->second, *skill, limit, category);
   } else if (category) {
     print_category(statuses, *category, limit);
   }
@@ -341,16 +359,9 @@ int training(Namespace& args) {
   std::optional<std::string> skill;
   std::optional<Status> category;
   try {
-    if (const auto given = args.text("skill")) {
-      std::vector<std::pair<std::string, std::string>> allowed;
-      for (const Sym name : coverage::skills()) allowed.emplace_back(str(name), str(name));
-      skill = resolve(*given, allowed, "skill");
-    }
+    if (const auto given = args.text("skill")) skill = resolve(*given, skill_names(), "skill");
     if (const auto given = args.text("show_category")) {
-      std::vector<std::pair<std::string, std::string>> allowed;
-      for (const char* name : coverage::kStatuses) allowed.emplace_back(name, name);
-      for (std::size_t i = 0; i < kLabels.size(); ++i) allowed.emplace_back(kLabels[i], coverage::kStatuses[i]);
-      const std::string name = resolve(*given, allowed, "category");
+      const std::string name = resolve(*given, category_names(), "category");
       category = static_cast<Status>(std::ranges::find(coverage::kStatuses, name) - std::begin(coverage::kStatuses));
     }
   } catch (const Unknown& unknown) {
