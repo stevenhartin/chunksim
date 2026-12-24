@@ -409,8 +409,7 @@ cache/overrides/<map_id>.json      # heuristic corrections belonging to one map
 cache/players/<map_id>.json        # the account a map is linked to, and any xp set by hand
 cache/assets/                      # section masks, skill icons, CA tier icons
 cache/gui/                         # window.json, settings.json, and the browser profile
-cache/reports/chunkman/latest.json # the completion run's full diagnostic, rewritten every run:
-                                   # the lists test_chunkman_completion.py pins as counts only
+cache/reports/chunkman/latest.json # the reference completion run's full diagnostic, rewritten every run
 ```
 
 **Moving anything in that tree is a migration, not a rename.** Installs in the field hold the older
@@ -473,7 +472,7 @@ here, so that is not a nicety. Six tools run both implementations over real and 
 item walk), `shadow_costing.py` (`costing/`, from the gathering tables to a whole estimate and the training
 reports), `shadow_runs.py` (`runs/` and `store/`, seeded batches at several `--jobs`) and
 `shadow_remote.py` (every scraped blob, from saved responses). `shadow_cli.py` gives both programs the same
-473 command lines and compares output, exit codes and files byte for byte. `tests/test_engine_*.py` is the
+473 command lines and compares output, exit codes and files byte for byte. `tools/bench.py` times the two. `tests/test_engine_*.py` is the
 quick version, in the ordinary suite.
 
 - **Floating point is compiled to be Python's**: no `-ffast-math`, `-ffp-contract=off`, and
