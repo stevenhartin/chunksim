@@ -370,6 +370,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     print(f"payload -> {PAYLOAD}")
+    # Emptied first: the installer takes whatever is in here, so a file an older
+    # version wrote and this one does not would ship.
+    if PAYLOAD.exists():
+        shutil.rmtree(PAYLOAD)
     PAYLOAD.mkdir(parents=True, exist_ok=True)
     python_dir = interpreter(args.python_version)
     print(f"  path file: {point_path_file(python_dir).name}")
