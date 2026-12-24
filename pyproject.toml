@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "chunksim"
-version = "1.0.0"
+version = "1.1.0"
 description = "Offline tooling for source-chunk map state"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
