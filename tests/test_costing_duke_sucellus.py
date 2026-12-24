@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import dps_bridge, duke_sucellus
-from chunksim.costing.dps_bridge import load_monster_index
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import dps_bridge, duke_sucellus
+from engine.costing.dps_bridge import load_monster_index
+from engine.model.chunkinfo import ChunkInfo
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -55,7 +55,7 @@ class TestEffectiveSeconds:
 
 class TestWiredIntoDpsBridge:
     def test_registered(self) -> None:
-        assert dps_bridge.SCRIPTS[duke_sucellus.DUKE_SUCELLUS] is duke_sucellus.SCRIPT
+        assert dps_bridge.SCRIPTS[duke_sucellus.DUKE_SUCELLUS] == duke_sucellus.SCRIPT
 
     def test_a_scripted_kill_targets_post_quest(self) -> None:
         picks = {
@@ -66,8 +66,7 @@ class TestWiredIntoDpsBridge:
             _chunk_info(), picks, {"Attack": 90, "Strength": 90, "Hitpoints": 90}
         )
         idx = load_monster_index()
-        versions = dps_bridge.version_index(idx)
-        candidates = dps_bridge.candidate_targets(idx, duke_sucellus.DUKE_SUCELLUS, versions)
+        candidates = dps_bridge.candidate_targets(idx, duke_sucellus.DUKE_SUCELLUS)
         kill = dps_bridge.best_kill(
             loadouts, duke_sucellus.DUKE_SUCELLUS, candidates, index=idx, boss=True
         )

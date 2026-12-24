@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import dps_bridge, encounter, moons
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import dps_bridge, encounter, moons
+from engine.model.chunkinfo import ChunkInfo
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -99,7 +99,7 @@ _PICKS = {
 class TestWiredIntoDpsBridge:
     def test_all_three_are_registered(self) -> None:
         for name, script in moons.SCRIPTS.items():
-            assert dps_bridge.SCRIPTS[name] is script
+            assert dps_bridge.SCRIPTS[name] == script
 
     def test_each_moon_resolves_through_its_own_substyle(self) -> None:
         """**The defect this module exists to fix.** Without
@@ -108,10 +108,9 @@ class TestWiredIntoDpsBridge:
         `defence_*=100` actively resists."""
         loadouts = dps_bridge.build_loadouts(_chunk_info(), _PICKS, _LEVELS)
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
         got = {}
         for name in moons.SCRIPTS:
-            candidates = dps_bridge.candidate_targets(index, name, versions)
+            candidates = dps_bridge.candidate_targets(index, name)
             kill = dps_bridge.best_kill(loadouts, name, candidates, index=index, boss=True)
             assert kill is not None, name
             assert kill.match == "scripted"
@@ -131,9 +130,8 @@ class TestWiredIntoDpsBridge:
         # Even the generic Melee loadout is refused: none of the three
         # Moons' `styles` includes "Melee" itself, only the substyles.
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
         for name in moons.SCRIPTS:
-            candidates = dps_bridge.candidate_targets(index, name, versions)
+            candidates = dps_bridge.candidate_targets(index, name)
             kill = dps_bridge.best_kill(loadouts, name, candidates, index=index, boss=True)
             assert kill is None, name
 
@@ -179,7 +177,7 @@ class TestTheItemWalk:
         assert moons.activity_for("Twisted bow") is None
 
     def test_nothing_collides_with_the_raids_barrows_or_tzhaar(self) -> None:
-        from chunksim.costing import barrows, raids, tzhaar
+        from engine.costing import barrows, raids, tzhaar
 
         priced = set(moons.item_seconds())
         assert not priced & set(raids.item_seconds())
@@ -196,13 +194,13 @@ class TestAnswer:
         )
 
     def test_a_named_unique_uses_its_own_chance(self) -> None:
-        from chunksim.costing.encounter import Objective
+        from engine.costing.encounter import Objective
 
         got = moons.answer(_seconds, Objective.for_unique("Dual macuahuitl"))
         assert got is not None
         assert got.runs == pytest.approx(encounter.expected_runs(moons.UNIQUE_CHANCE))
 
     def test_experience_is_refused_not_guessed(self) -> None:
-        from chunksim.costing.encounter import Objective
+        from engine.costing.encounter import Objective
 
         assert moons.answer(_seconds, Objective(kind="experience")) is None

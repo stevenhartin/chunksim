@@ -63,6 +63,7 @@ struct Herb {
   const char *task, *name;
   int level;
   double plant_experience, harvest_experience;
+  double experience() const { return plant_experience + harvest_experience; }  // one seed, planted and picked
 };
 
 constexpr const char* kSkill = "Farming";
@@ -87,7 +88,8 @@ constexpr double kKindlingExperience = 48.0;
 constexpr const char* kKindlingReason = "48 experience a kindling is published and nothing states how fast one"
 " burns - and a guessed cadence here would decide bands";
 
-
+double cycles_per_hour() { return kSecondsPerHour / kGrowSeconds * kPlots; }
+double rate_for(const Herb& herb) { return cycles_per_hour() * herb.experience(); }
 
 }  // namespace
 
@@ -97,7 +99,7 @@ Methods methods(const Nested& valid) {
   for (const Herb& herb : kHerbs)
     if (offered(valid, kSkill, herb.task))
       out.add(kSkill, std::string("Chambers of Xeric (") + herb.name + ")",
-              kSecondsPerHour / kGrowSeconds * kPlots * (herb.plant_experience + herb.harvest_experience), herb.level,
+              rate_for(herb), herb.level,
               confirmed(), herb.task);
   return std::move(out.found);
 }

@@ -8,9 +8,9 @@ all - which style a guide is read as, and which of its gear resolves.
 
 from __future__ import annotations
 
-from chunksim.costing import oracle
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.wiki import MmgRates
+from engine import published_rates as oracle
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.wiki import MmgRates
 
 
 def _equipment() -> dict[str, object]:

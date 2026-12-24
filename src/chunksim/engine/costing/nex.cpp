@@ -85,6 +85,7 @@ namespace chunksim::costing::nex {
 namespace {
 
 constexpr const char* kNex = "Nex";
+constexpr const char *kFumus = "Fumus", *kUmbra = "Umbra", *kCruor = "Cruor", *kGlacies = "Glacies";
 // Published on `[[Nex]]`'s own infobox and matched by `osrs_dps`.
 constexpr double kNexHitpoints = 3400.0;
 // Published: "healing her for 500 hitpoints" on entering the Zaros phase.
@@ -108,17 +109,17 @@ FightScript script() {
       {.target = kNex, .hp_share = (kNexHitpoints + kZarosHealHitpoints) / kNexHitpoints},
       // Fumus (Smoke phase's mage): Attackable at 80% Nex health. Weakest to stab
       // (defence_stab=25).
-      {.target = "Fumus", .hp_share = 1.0},
+      {.target = kFumus, .hp_share = 1.0},
       // Umbra (Shadow phase's mage): Attackable at 60% Nex health. Weakest to ranged
       // (defence_ranged=25) rather than any melee substyle.
-      {.target = "Umbra", .hp_share = 1.0},
+      {.target = kUmbra, .hp_share = 1.0},
       // Cruor (Blood phase's mage): Attackable at 40% Nex health. Weakest to slash
       // (defence_slash=25).
-      {.target = "Cruor", .hp_share = 1.0},
+      {.target = kCruor, .hp_share = 1.0},
       // Glacies (Ice phase's mage): Attackable at 20% Nex health. Weakest to crush
       // (defence_crush=25) numerically, though the wiki recommends ranged for positioning reasons
       // this project does not model - see the module docstring.
-      {.target = "Glacies", .hp_share = 1.0},
+      {.target = kGlacies, .hp_share = 1.0},
   }};
 }
 

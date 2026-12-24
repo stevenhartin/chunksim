@@ -7,23 +7,16 @@ built by hand; nothing reads the real export or the real cache.
 
 from __future__ import annotations
 
-import subprocess
-import sys
-import textwrap
-
-from types import SimpleNamespace
-from typing import Any, cast
-
 import pathlib
 from typing import Any
 
 import pytest
 
-from chunksim.costing import dps_bridge
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.pipeline import MapState
-from chunksim.costing.heuristics import Heuristics, Rate
-from chunksim.derive.sources import SourceIndex
+from engine.costing import dps_bridge
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.pipeline import Derived, MapState
+from engine.costing.heuristics import Heuristics, Rate
+from engine.derive.sources import SourceIndex
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -112,8 +105,8 @@ def test_melee_style_follows_the_weapon_not_the_pick() -> None:
         _chunk_info(), {"Melee-weapon": "Dragon dagger"}, LEVELS
     )
 
-    assert whip["Melee"].style.value == "slash"
-    assert dagger["Melee"].style.value == "stab"
+    assert whip["Melee"].style == "Slash"
+    assert dagger["Melee"].style == "Stab"
 
 
 def test_bonuses_sum_across_the_worn_set() -> None:
@@ -169,14 +162,14 @@ class _FakeIndex:
 
 
 def _target(**kwargs: Any) -> Any:
-    from osrs_dps import Target
+    from engine.osrs_dps import Target
 
     return Target(**kwargs)
 
 
 def test_an_exact_name_resolves_to_itself() -> None:
     index = _FakeIndex({"General Graardor": _target(name="General Graardor", hitpoints=255)})
-    resolved = dps_bridge.candidate_targets(index, "General Graardor")  # type: ignore[arg-type]
+    resolved = dps_bridge.candidate_targets(index, "General Graardor")
 
     assert [key for key, _ in resolved] == ["General Graardor"]
 
@@ -190,7 +183,7 @@ def test_an_ambiguous_name_offers_every_version() -> None:
             "Cave crawler#Level 23": _target(name="Cave crawler", hitpoints=22),
         }
     )
-    resolved = dps_bridge.candidate_targets(index, "Cave bug")  # type: ignore[arg-type]
+    resolved = dps_bridge.candidate_targets(index, "Cave bug")
 
     assert sorted(key for key, _ in resolved) == ["Cave bug#Level 6", "Cave bug#Level 96"]
 
@@ -207,12 +200,12 @@ def test_sequential_phases_are_refused_rather_than_priced() -> None:
             "Abyssal Sire#Phase 3 (stage 2)": _target(name="Abyssal Sire", hitpoints=425),
         }
     )
-    assert dps_bridge.candidate_targets(index, "Abyssal Sire") == ()  # type: ignore[arg-type]
+    assert dps_bridge.candidate_targets(index, "Abyssal Sire") == ()
 
 
 def test_an_absent_name_resolves_to_nothing() -> None:
     index = _FakeIndex({"Cave bug#Level 6": _target(name="Cave bug", hitpoints=5)})
-    assert dps_bridge.candidate_targets(index, "Al-Kharid warrior") == ()  # type: ignore[arg-type]
+    assert dps_bridge.candidate_targets(index, "Al-Kharid warrior") == ()
 
 
 def test_best_kill_picks_the_fastest_style_and_variant() -> None:
@@ -273,7 +266,7 @@ def test_kills_by_style_reports_the_raid_scaled_hitpoints() -> None:
     level 400 - and a caller pricing points off health
     (`tombs.points_for`) needs the health that was actually fought, not the
     library's own unscaled entry `hitpoints` used to read back."""
-    from osrs_dps import DefenceReductions, RaidInputs
+    from engine.osrs_dps import DefenceReductions, RaidInputs
 
     index = dps_bridge.load_monster_index()
     loadouts = dps_bridge.build_loadouts(
@@ -301,7 +294,7 @@ class TestRaidModels:
     """
 
     def test_theatre_prices_every_room(self) -> None:
-        from chunksim.costing import theatre
+        from engine.costing import theatre
 
         index = dps_bridge.load_monster_index()
         lookup = dps_bridge.theatre_kill_seconds(
@@ -345,7 +338,7 @@ class TestRaidModels:
         own docstring, measured at exactly 1.5x health for Tekton - so
         Challenge Mode must come from `RaidInputs.challenge_mode` on one
         lookup, not a second library entry."""
-        from chunksim.costing import xeric
+        from engine.costing import xeric
 
         index = dps_bridge.load_monster_index()
         kill_seconds_for = dps_bridge.chambers_kill_seconds_for(
@@ -391,7 +384,7 @@ class TestTzhaarKillSeconds:
         - so bare melee gear failing to land a hit is the fixture's own
         limitation, not this function's. `_chunk_info`/`LEVELS` carries no
         ranged or magic loadout for it to fall back to."""
-        from chunksim.costing import tzhaar
+        from engine.costing import tzhaar
 
         index = dps_bridge.load_monster_index()
         lookup = dps_bridge.tzhaar_kill_seconds(
@@ -418,7 +411,7 @@ class TestColosseumKillSeconds:
     `TestTzhaarKillSeconds`'s own twin, one module over."""
 
     def test_prices_the_whole_roster_and_sol_heredit(self) -> None:
-        from chunksim.costing import colosseum
+        from engine.costing import colosseum
 
         index = dps_bridge.load_monster_index()
         lookup = dps_bridge.colosseum_kill_seconds(
@@ -445,7 +438,7 @@ def _defended_rat() -> Any:
     """A `Rat` with enough defence that accuracy is not already saturated at
     a middling Attack level - the shape a curve needs to have anything to
     show."""
-    from osrs_dps import Levels, StatBlock
+    from engine.osrs_dps import Levels, StatBlock
 
     return _target(
         name="Rat", hitpoints=8,
@@ -468,7 +461,7 @@ class TestCombatCurve:
 
         curve = dps_bridge.combat_curve(
             _chunk_info(), {"Melee-weapon": "Abyssal whip"}, LEVELS,
-            "Rat", "Melee", "Attack", index=index,  # type: ignore[arg-type]
+            "Rat", "Melee", "Attack", index=index,
         )
 
         assert curve
@@ -482,7 +475,7 @@ class TestCombatCurve:
 
         curve = dps_bridge.combat_curve(
             _chunk_info(), {"Melee-weapon": "Abyssal whip"}, LEVELS,
-            "Rat", "Melee", "Strength", index=index,  # type: ignore[arg-type]
+            "Rat", "Melee", "Strength", index=index,
         )
 
         assert curve
@@ -494,7 +487,7 @@ class TestCombatCurve:
         index = _FakeIndex({"Rat": _defended_rat()})
         assert dps_bridge.combat_curve(
             _chunk_info(), {"Melee-weapon": "Abyssal whip"}, LEVELS,
-            "Nothing", "Melee", "Attack", index=index,  # type: ignore[arg-type]
+            "Nothing", "Melee", "Attack", index=index,
         ) == {}
 
     def test_no_loadout_for_the_style_has_no_curve(self) -> None:
@@ -502,7 +495,7 @@ class TestCombatCurve:
         loadout, not an empty one to crash on."""
         index = _FakeIndex({"Rat": _defended_rat()})
         assert dps_bridge.combat_curve(
-            _chunk_info(), {}, LEVELS, "Rat", "Melee", "Attack", index=index,  # type: ignore[arg-type]
+            _chunk_info(), {}, LEVELS, "Rat", "Melee", "Attack", index=index,
         ) == {}
 
 
@@ -663,7 +656,7 @@ def test_price_monsters_omits_what_it_cannot_price() -> None:
         {"Melee-weapon": "Abyssal whip"},
         LEVELS,
         ["Rat", "Al-Kharid warrior"],
-        index=index,  # type: ignore[arg-type]
+        index=index,
     )
 
     assert set(rates) == {"Rat"}
@@ -675,19 +668,14 @@ def test_price_monsters_without_loadouts_prices_nothing() -> None:
     index = _FakeIndex({"Rat": _target(name="Rat", hitpoints=8)})
     assert (
         dps_bridge.price_monsters(
-            _chunk_info(), {}, LEVELS, ["Rat"], index=index  # type: ignore[arg-type]
+            _chunk_info(), {}, LEVELS, ["Rat"], index=index
         )
         == {}
     )
 
 
-class _FakeSourceIndex:
-    """Only the attributes `boosts._available` and `wilderness_monsters` use."""
-
-    items: dict[str, Any] = {}
-    npcs: dict[str, Any] = {}
-    objects: dict[str, Any] = {}
-    monsters: dict[str, Any] = {}
+def _source_index(**monsters: Any) -> SourceIndex:
+    return SourceIndex(items={}, objects={}, monsters=monsters, npcs={}, shops={}, drop_rates={})
 
 
 def _boost_info(**boost_items: Any) -> ChunkInfo:
@@ -703,8 +691,8 @@ def test_kit_takes_the_best_reachable_boost() -> None:
     kit = dps_bridge.assemble_kit(
         info,
         {"Strength": 70, "Prayer": 1},
-        items={"Strength potion(4)": True},
-        source_index=_FakeSourceIndex(),
+        items={"Strength potion(4)": {}},
+        source_index=_source_index(),
     )
     # 9, not the 10 that `10%+3` of 70 reads like: `boosts._percent_boost`
     # ports upstream's two-step form, which applies the percentage to the
@@ -716,7 +704,7 @@ def test_kit_takes_the_best_reachable_boost() -> None:
 def test_kit_boosts_nothing_it_cannot_reach() -> None:
     info = _boost_info(Strength={"Super strength(4)": "15%+5"})
     kit = dps_bridge.assemble_kit(
-        info, {"Strength": 70}, items={}, source_index=_FakeSourceIndex()
+        info, {"Strength": 70}, items={}, source_index=_source_index()
     )
     assert kit.boosts["Strength"] == 0
 
@@ -724,13 +712,13 @@ def test_kit_boosts_nothing_it_cannot_reach() -> None:
 def test_prayers_step_down_with_the_level() -> None:
     """The tier a player qualifies for, not the best one that exists."""
     high = dps_bridge.assemble_kit(
-        _boost_info(), {"Prayer": 99, "Defence": 99}, items={}, source_index=_FakeSourceIndex()
+        _boost_info(), {"Prayer": 99, "Defence": 99}, items={}, source_index=_source_index()
     )
     low = dps_bridge.assemble_kit(
-        _boost_info(), {"Prayer": 40, "Defence": 99}, items={}, source_index=_FakeSourceIndex()
+        _boost_info(), {"Prayer": 40, "Defence": 99}, items={}, source_index=_source_index()
     )
     none = dps_bridge.assemble_kit(
-        _boost_info(), {"Prayer": 1, "Defence": 1}, items={}, source_index=_FakeSourceIndex()
+        _boost_info(), {"Prayer": 1, "Defence": 1}, items={}, source_index=_source_index()
     )
 
     assert high.prayers["Melee"] == frozenset({"Piety"})
@@ -741,7 +729,7 @@ def test_prayers_step_down_with_the_level() -> None:
 
 def test_piety_needs_the_defence_level_too() -> None:
     kit = dps_bridge.assemble_kit(
-        _boost_info(), {"Prayer": 99, "Defence": 60}, items={}, source_index=_FakeSourceIndex()
+        _boost_info(), {"Prayer": 99, "Defence": 60}, items={}, source_index=_source_index()
     )
     assert kit.prayers["Melee"] == frozenset({"Ultimate Strength", "Incredible Reflexes"})
 
@@ -749,13 +737,13 @@ def test_piety_needs_the_defence_level_too() -> None:
 def test_rigour_needs_its_scroll_to_be_reachable() -> None:
     """The one prayer tier gated on an item rather than only a level."""
     without = dps_bridge.assemble_kit(
-        _boost_info(), {"Prayer": 99}, items={}, source_index=_FakeSourceIndex()
+        _boost_info(), {"Prayer": 99}, items={}, source_index=_source_index()
     )
     with_scroll = dps_bridge.assemble_kit(
         _boost_info(),
         {"Prayer": 99},
-        items={"Dexterous prayer scroll": True},
-        source_index=_FakeSourceIndex(),
+        items={"Dexterous prayer scroll": {}},
+        source_index=_source_index(),
     )
 
     assert without.prayers["Ranged"] == frozenset({"Eagle Eye"})
@@ -764,12 +752,12 @@ def test_rigour_needs_its_scroll_to_be_reachable() -> None:
 
 def test_the_spell_follows_the_boosted_magic_level() -> None:
     kit = dps_bridge.assemble_kit(
-        _boost_info(), {"Magic": 87}, items={}, source_index=_FakeSourceIndex()
+        _boost_info(), {"Magic": 87}, items={}, source_index=_source_index()
     )
     assert kit.spell == "Water Surge"
 
     low = dps_bridge.assemble_kit(
-        _boost_info(), {"Magic": 20}, items={}, source_index=_FakeSourceIndex()
+        _boost_info(), {"Magic": 20}, items={}, source_index=_source_index()
     )
     assert low.spell == "Fire Strike"
 
@@ -842,7 +830,7 @@ def test_prayers_speed_up_the_kill() -> None:
 
 def test_defence_draining_speeds_up_the_kill() -> None:
     """Defence drives accuracy, which drives everything."""
-    from osrs_dps import DefenceReductions, Levels as DpsLevels
+    from engine.osrs_dps import DefenceReductions, Levels as DpsLevels
 
     picks = {"Melee-weapon": "Abyssal whip"}
     loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, LEVELS)
@@ -872,15 +860,14 @@ def test_wilderness_regions_come_out_of_the_chunk_id() -> None:
 
 
 def test_wilderness_monsters_read_their_placements() -> None:
-    class _Index:
-        monsters = {
-            "Chaos Fanatic": {"11836-1": True},
-            "Abyssal demon": {"13623-1": True},
-            # Placed in both; the wilderness one is where you would go.
-            "Green dragon": {"12850-1": True, "11832-1": True},
-        }
+    monsters = {
+        "Chaos Fanatic": {"11836-1": True},
+        "Abyssal demon": {"13623-1": True},
+        # Placed in both; the wilderness one is where you would go.
+        "Green dragon": {"12850-1": True, "11832-1": True},
+    }
 
-    found = dps_bridge.wilderness_monsters(_Index())
+    found = dps_bridge.wilderness_monsters(_source_index(**monsters))
     assert found == frozenset({"Chaos Fanatic", "Green dragon"})
 
 
@@ -952,7 +939,7 @@ def test_group_bosses_are_not_priced_solo() -> None:
         {"Melee-weapon": "Abyssal whip"},
         LEVELS,
         ["Nex"],
-        index=index,  # type: ignore[arg-type]
+        index=index,
     )
     assert rates == {}
     assert "Nex" in dps_bridge.GROUP_BOSSES
@@ -980,7 +967,7 @@ def test_every_task_is_priced_not_only_the_unmeasured_ones() -> None:
     derived from one is not a rate this player can reach. The single-target
     number is computed for every task, and a measured row does not exempt it.
     """
-    from chunksim.costing.heuristics import Heuristics, SlayerTask
+    from engine.costing.heuristics import Heuristics, SlayerTask
 
     info = _slayer_info(Banshees="Banshee", Cockatrices="Cockatrice")
     index = _FakeIndex(
@@ -1009,7 +996,7 @@ def test_every_task_is_priced_not_only_the_unmeasured_ones() -> None:
         {"Melee-weapon": "Abyssal whip"},
         LEVELS,
         heuristics=heuristics,
-        index=index,  # type: ignore[arg-type]
+        index=index,
         reachable_masters=frozenset({"Turael"}),
     )
 
@@ -1029,7 +1016,7 @@ def test_slayer_xp_per_kill_is_the_monsters_hitpoints() -> None:
     nine. Not to be confused with the sheet's `xp_per_kill`, which averages a
     task's whole monster mix.
     """
-    from chunksim.costing.heuristics import Heuristics, SlayerTask
+    from engine.costing.heuristics import Heuristics, SlayerTask
 
     info = _slayer_info(Banshees="Banshee")
     index = _FakeIndex({"Banshee": _target(name="Banshee", hitpoints=22)})
@@ -1042,7 +1029,7 @@ def test_slayer_xp_per_kill_is_the_monsters_hitpoints() -> None:
         {"Melee-weapon": "Abyssal whip"},
         LEVELS,
         heuristics=heuristics,
-        index=index,  # type: ignore[arg-type]
+        index=index,
         reachable_masters=frozenset({"Turael"}),
     )
 
@@ -1051,7 +1038,7 @@ def test_slayer_xp_per_kill_is_the_monsters_hitpoints() -> None:
 
 def test_a_task_with_no_measured_size_is_left_alone() -> None:
     """A rate beside no size is half an answer; `slayer.py` still covers it."""
-    from chunksim.costing.heuristics import Heuristics, SlayerTask
+    from engine.costing.heuristics import Heuristics, SlayerTask
 
     info = _slayer_info(Banshees="Banshee")
     index = _FakeIndex({"Banshee": _target(name="Banshee", hitpoints=22)})
@@ -1071,7 +1058,7 @@ def test_a_task_with_no_measured_size_is_left_alone() -> None:
             {"Melee-weapon": "Abyssal whip"},
             LEVELS,
             heuristics=heuristics,
-            index=index,  # type: ignore[arg-type]
+            index=index,
             reachable_masters=frozenset({"Turael"}),
         )
         == {}
@@ -1080,7 +1067,7 @@ def test_a_task_with_no_measured_size_is_left_alone() -> None:
 
 def test_with_slayer_rates_merges_without_mutating() -> None:
     """The pure layer stays shareable, so this returns a new value."""
-    from chunksim.costing.heuristics import Heuristics, SlayerTask
+    from engine.costing.heuristics import Heuristics, SlayerTask
 
     original = Heuristics(
         slayer={
@@ -1104,7 +1091,7 @@ def test_with_slayer_rates_merges_without_mutating() -> None:
 
     assert set(merged.slayer["Turael"]) == {"Banshees", "Cockatrices"}
     assert set(original.slayer["Turael"]) == {"Banshees"}
-    assert dps_bridge.with_slayer_rates(original, {}) is original
+    assert dps_bridge.with_slayer_rates(original, {}) == original
 
 
 def test_slayer_pricing_narrows_to_what_the_map_can_reach() -> None:
@@ -1113,7 +1100,7 @@ def test_slayer_pricing_narrows_to_what_the_map_can_reach() -> None:
     `Dwarves` names eight and a map may hold two; pricing the fastest of all
     eight quotes a fight that is not on offer.
     """
-    from chunksim.costing.heuristics import Heuristics, SlayerTask
+    from engine.costing.heuristics import Heuristics, SlayerTask
 
     info = ChunkInfo(
         {
@@ -1144,7 +1131,7 @@ def test_slayer_pricing_narrows_to_what_the_map_can_reach() -> None:
         {"Melee-weapon": "Abyssal whip"},
         LEVELS,
         heuristics=heuristics,
-        index=index,  # type: ignore[arg-type]
+        index=index,
         reachable_masters=frozenset({"Turael"}),
         reachable_monsters=frozenset({"Wolf"}),
     )
@@ -1155,7 +1142,7 @@ def test_slayer_pricing_narrows_to_what_the_map_can_reach() -> None:
 
 def test_a_task_whose_monsters_are_all_unreachable_is_not_priced() -> None:
     """`slayer.py` has already decided that is a skip, not a rate."""
-    from chunksim.costing.heuristics import Heuristics, SlayerTask
+    from engine.costing.heuristics import Heuristics, SlayerTask
 
     info = ChunkInfo(
         {
@@ -1181,7 +1168,7 @@ def test_a_task_whose_monsters_are_all_unreachable_is_not_priced() -> None:
             {"Melee-weapon": "Abyssal whip"},
             LEVELS,
             heuristics=heuristics,
-            index=index,  # type: ignore[arg-type]
+            index=index,
             reachable_masters=frozenset({"Turael"}),
             reachable_monsters=frozenset({"Something else"}),
         )
@@ -1196,7 +1183,7 @@ def test_slayer_pricing_skips_masters_you_cannot_reach() -> None:
     holding none of him; pricing their task list is the same waste, and an
     entry for a master nobody can visit invites the same misreading.
     """
-    from chunksim.costing.heuristics import Heuristics, SlayerTask
+    from engine.costing.heuristics import Heuristics, SlayerTask
 
     info = ChunkInfo(
         {
@@ -1219,7 +1206,7 @@ def test_slayer_pricing_skips_masters_you_cannot_reach() -> None:
         {"Melee-weapon": "Abyssal whip"},
         LEVELS,
         heuristics=heuristics,
-        index=index,  # type: ignore[arg-type]
+        index=index,
         reachable_masters=frozenset({"Turael"}),
     )
 
@@ -1228,7 +1215,7 @@ def test_slayer_pricing_skips_masters_you_cannot_reach() -> None:
 
 def test_naming_both_masters_prices_both() -> None:
     """There is no "do not filter" mode; a caller states who is reachable."""
-    from chunksim.costing.heuristics import Heuristics, SlayerTask
+    from engine.costing.heuristics import Heuristics, SlayerTask
 
     info = ChunkInfo(
         {
@@ -1251,7 +1238,7 @@ def test_naming_both_masters_prices_both() -> None:
         {"Melee-weapon": "Abyssal whip"},
         LEVELS,
         heuristics=heuristics,
-        index=index,  # type: ignore[arg-type]
+        index=index,
         reachable_masters=frozenset({"Turael", "Duradel"}),
     )
 
@@ -1266,7 +1253,7 @@ def test_a_slayer_task_is_priced_on_xp_per_hour_not_speed() -> None:
     Choosing on speed under-reported `Scorpions`, `Spiders` and `Zombies` by
     seven to thirteen times.
     """
-    from chunksim.costing.heuristics import Heuristics, SlayerTask
+    from engine.costing.heuristics import Heuristics, SlayerTask
 
     info = ChunkInfo(
         {
@@ -1302,7 +1289,7 @@ def test_a_slayer_task_is_priced_on_xp_per_hour_not_speed() -> None:
         {"Melee-weapon": "Abyssal whip"},
         LEVELS,
         heuristics=heuristics,
-        index=index,  # type: ignore[arg-type]
+        index=index,
         reachable_masters=frozenset({"Krystilia"}),
         reachable_monsters=frozenset({"Scorpion", "King Scorpion"}),
     )
@@ -1321,7 +1308,7 @@ def test_a_hand_override_outranks_the_computed_rate() -> None:
     computed layer outranking it would make hand corrections stop working
     with no sign that they had.
     """
-    from chunksim.costing.heuristics import Heuristics, Rate, SlayerTask
+    from engine.costing.heuristics import Heuristics, Rate, SlayerTask
 
     heuristics = Heuristics(
         monsters={"Rat": Rate(value=1.0, source="overrides")},
@@ -1368,9 +1355,7 @@ def test_library_version_reports_the_installed_extra() -> None:
     assert version.count(".") >= 1
 
 
-def test_enrich_prices_only_what_the_estimate_could_ask_about(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_enrich_prices_only_what_the_estimate_could_ask_about() -> None:
     """**753 monsters priced against 11 consulted, on the real map.**
 
     Every `Heuristics.kills_per_hour` lookup in `estimate.py` is gated on
@@ -1379,20 +1364,12 @@ def test_enrich_prices_only_what_the_estimate_could_ask_about(
     left the answer identical to four decimal places (3969.1204h either way,
     with buckets, per-item hours and `unpriced` all unchanged).
 
-    The set is *imported* from `estimate.py` rather than reproduced here, so
-    the gate cannot drift from the thing it gates. This asserts the wiring:
-    what `enrich` hands to `price_monsters` is the reachable providers and not
-    the export.
+    `priceable` is `levels::reachable_providers`' own answer rather than a
+    second reading of it, so the gate cannot drift from the thing it gates. This
+    asserts the wiring: what `enrich` hands to `price_monsters` is the reachable
+    providers and not every table there is.
     """
-    info = ChunkInfo(
-        {
-            "drops": {
-                "Abyssal demon": {"Abyssal whip": {"1": "1/512"}},
-                "Corporeal Beast": {"Spectral sigil": {"1": "1/1365"}},
-            }
-        }
-    )
-    derived = SimpleNamespace(
+    derived = Derived(
         source_index=SourceIndex(
             items={},
             objects={},
@@ -1401,26 +1378,18 @@ def test_enrich_prices_only_what_the_estimate_could_ask_about(
             shops={},
             # **The gate reads the index, not the export branch** - a slayer
             # monster's table arrives here from `skillItems.Slayer` and never
-            # appears in `chunk_info.drops`. See `enrich`.
-            drop_rates={"Abyssal demon": {"Abyssal whip": "1/512"}},
+            # appears in `chunk_info.drops`. See `priceable`.
+            drop_rates={
+                "Abyssal demon": {"Abyssal whip": "1/512"},
+                "Corporeal Beast": {"Spectral sigil": "1/1365"},
+            },
         ),
-        bis=SimpleNamespace(picks={}),
-        challenges=SimpleNamespace(available_items={}),
     )
-    seen: list[list[str]] = []
 
-    def record(*args: Any, **kwargs: Any) -> dict[str, Rate]:
-        seen.append(list(args[3]))
-        return {}
+    offered = dps_bridge.priceable(derived)
 
-    monkeypatch.setattr(dps_bridge, "price_monsters", record)
-    monkeypatch.setattr(dps_bridge, "price_slayer_tasks", lambda *a, **kw: {})
-    monkeypatch.setattr(dps_bridge, "build_loadouts", lambda *a, **kw: {"melee": object()})
-
-    dps_bridge.enrich(Heuristics(), info, cast(Any, derived), {})
-
-    assert seen == [["Abyssal demon"]]
-    assert "Corporeal Beast" not in seen[0], "priced a monster this map cannot reach"
+    assert offered == ["Abyssal demon"]
+    assert "Corporeal Beast" not in offered, "priced a monster this map cannot reach"
 
 
 # --- the incremental reuse predicate ---------------------------------------
@@ -1502,26 +1471,21 @@ def test_incremental_pricing_is_the_same_answer_as_pricing_from_scratch(
     it is 14.5s of full pricing against 3.4s incremental, and the two agreed
     on every one of 4,094 rates.
     """
-    from chunksim.store import cache
-    from chunksim.store.derived_cache import Digests, cached_derive
-    from chunksim.costing.levels import goal_levels, infer_levels
+    from engine.derive.pipeline import derive
+    from engine.costing.levels import goal_levels, infer_levels
 
     info = real_export
     state, unlocked = real_state
-    digests = Digests(
-        chunkinfo=cache.file_digest(cache.chunkinfo_source(None, None)),
-        tasks_map=cache.file_digest(cache.blob_path(cache.TASKS_MAP_BLOB_NAME)),
-    )
     index = dps_bridge.load_monster_index()
 
     # A short synthetic sequence: drop a few chunks, then add them back one at
-    # a time. Adding is what a roll does, and the derivations are cached.
+    # a time. Adding is what a roll does.
     held = sorted(unlocked)
     sequence = [frozenset(held[: len(held) - n]) for n in (4, 3, 2, 1, 0)]
 
     previous = None
     for chunks in sequence:
-        derived = cached_derive(state, dict.fromkeys(chunks, True), digests)
+        derived = derive(state, dict.fromkeys(chunks, True))
         levels = goal_levels(state, derived, infer_levels(state))
         full, full_cover = dps_bridge.enrich(
             Heuristics(), info, derived, levels, index=index
@@ -1542,139 +1506,45 @@ def test_incremental_training_fights_match_pricing_from_scratch(
     """**The same assertion for the damage question**, which is a different
     table and needs its own.
 
-    `price_combat_incremental` keeps a monster's simulated styles when
+    A `Session` given the last one's `fights` keeps a monster's simulated styles when
     `fight_signature` holds and the monster has not crossed the ditch, then
     re-applies the cap and the XP multiplier - neither of which touches the
     fight - and recomputes the winner over the whole current set. Each of
     those three is a way to be silently wrong: a stale row, a cap applied to
     the wrong fight, or a new monster that should have taken a style and did
     not. So this walks a real sequence and asserts `CombatRate` for
-    `CombatRate` against `price_combat`, and the carried curves against
-    `combat_curve`.
+    `CombatRate` against a session given nothing, and the carried curves
+    against its curves.
     """
-    from chunksim.store import cache
-    from chunksim.store.derived_cache import Digests, cached_derive
-    from chunksim.costing.levels import goal_levels, infer_levels
-    from chunksim.costing import combat_xp
+    from engine.derive.pipeline import derive
+    from engine.costing.levels import goal_levels, infer_levels
+    from engine.costing import combat_xp
 
     info = real_export
     state, unlocked = real_state
-    digests = Digests(
-        chunkinfo=cache.file_digest(cache.chunkinfo_source(None, None)),
-        tasks_map=cache.file_digest(cache.blob_path(cache.TASKS_MAP_BLOB_NAME)),
-    )
     index = dps_bridge.load_monster_index()
-    slayer = frozenset(info.slayer_monsters)
-    from chunksim.model.summary import _mapping
-
-    bosses = frozenset(_mapping(info.code_items, "bossMonsters"))
-
     held = sorted(unlocked)
     sequence = [frozenset(held[: len(held) - n]) for n in (4, 3, 2, 1, 0)]
 
     previous = None
     checked = 0
     for chunks in sequence:
-        derived = cached_derive(state, dict.fromkeys(chunks, True), digests)
+        derived = derive(state, dict.fromkeys(chunks, True))
         levels = goal_levels(state, derived, infer_levels(state))
-        kit = dps_bridge.assemble_kit(
-            info, levels,
-            items=derived.challenges.available_items,
-            source_index=derived.source_index,
-        )
         caps = combat_xp.spawn_caps(info, derived)
         monsters = sorted(combat_xp.farmable_providers(derived, info))
-        full = dps_bridge.price_combat(
-            info, derived.bis.picks, levels, monsters,
-            index=index, kit=kit, slayer_monsters=slayer,
-            boss_monsters=bosses, caps=caps,
-        )
-        step, previous = dps_bridge.price_combat_incremental(
-            info, derived.bis.picks, levels, monsters, previous=previous,
-            index=index, kit=kit, slayer_monsters=slayer,
-            boss_monsters=bosses, caps=caps,
-        )
+        scratch = dps_bridge.Session(info, derived, levels, index)
+        full = scratch.price_combat(monsters, {}, caps)
+        carried = dps_bridge.Session(info, derived, levels, index, previous)
+        step = carried.price_combat(monsters, {}, caps)
 
         assert step == full, f"training fights diverged at {len(chunks)} chunks"
         for style, rate in full.items():
-            cold = dps_bridge.combat_curve(
-                info, derived.bis.picks, levels, rate.monster, style, "Attack",
-                index=index, kit=kit, slayer_monsters=slayer,
-                boss_monsters=bosses, caps=caps,
-            )
-            warm = dps_bridge._curve_applied(
-                dps_bridge.combat_curve_raw(
-                    info, derived.bis.picks, levels, rate.monster, style, "Attack",
-                    index=index, kit=kit, slayer_monsters=slayer, boss_monsters=bosses,
-                ),
-                caps.get(rate.monster),
-                1.0,
-            )
-            assert warm == cold, (style, rate.monster)
+            fight = (rate.monster, style, "Attack", caps.get(rate.monster), 1.0)
+            assert carried.combat_curve(*fight) == scratch.combat_curve(*fight), (style, rate.monster)
             checked += 1
+        previous = carried.fights
     assert checked, "no style was priced; this asserts nothing"
-
-
-def test_importing_without_the_extra_is_safe() -> None:
-    """**The one promise this module makes**, and it was broken for a year.
-
-    `_MELEE_ATTACK_BONUSES` built `CombatStyle.STAB` at module scope, so
-    importing `dps_bridge` raised `NameError` on any install that had not opted
-    into the GPL extra - which is every install but a developer's, since the
-    checkout always has it. Nothing caught it because every test environment
-    has the extra; it surfaced the first time the package was run from a
-    Windows payload that deliberately does not ship it.
-
-    A subprocess with a blocking finder, because the point is a *cold* import
-    with the library genuinely absent: patching `sys.modules` after the fact
-    would test a module that had already been built successfully.
-    """
-    code = textwrap.dedent(
-        """
-        import sys
-
-        class Block:
-            def find_spec(self, name, path=None, target=None):
-                if name == "osrs_dps" or name.startswith("osrs_dps."):
-                    raise ImportError("blocked")
-                return None
-
-        sys.meta_path.insert(0, Block())
-        import chunksim.costing.dps_bridge as bridge
-        import chunksim.gui  # the import chain that actually broke
-        assert bridge.DPS_AVAILABLE is False
-        print("ok")
-        """
-    )
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "ok"
-
-
-def test_calling_without_the_extra_still_refuses() -> None:
-    """Importing being safe must not make *using* it quietly return nothing."""
-    code = textwrap.dedent(
-        """
-        import sys
-
-        class Block:
-            def find_spec(self, name, path=None, target=None):
-                if name == "osrs_dps" or name.startswith("osrs_dps."):
-                    raise ImportError("blocked")
-                return None
-
-        sys.meta_path.insert(0, Block())
-        import chunksim.costing.dps_bridge as bridge
-        try:
-            bridge._require()
-        except bridge.DpsUnavailableError:
-            print("ok")
-        """
-    )
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-
-    assert result.stdout.strip() == "ok", result.stderr
 
 
 class TestTheOfferSetReachesSlayerMonsters:
@@ -1690,19 +1560,19 @@ class TestTheOfferSetReachesSlayerMonsters:
         """Pinned as source, because the two spellings look interchangeable
         and only one of them sees a slayer monster."""
         source = pathlib.Path(dps_bridge.__file__).read_text()
-        assert "frozenset(derived.source_index.drop_rates)" in source
-        assert "frozenset(chunk_info.drops)" not in source
+        assert "derived.index.drop_rates.contains(provider)" in source
+        assert "info.drops" not in source
 
     @pytest.mark.real_cache
     def test_the_real_map_offers_its_slayer_monsters(
         self, real_state: Any, real_derived: Any
     ) -> None:
-        from chunksim.costing.levels import reachable_providers
+        from engine.costing.levels import reachable_providers
 
         state, _unlocked = real_state
         providers = reachable_providers(real_derived)
         offered = providers & frozenset(real_derived.source_index.drop_rates)
-        by_branch = providers & frozenset(state.chunk_info.drops)
+        by_branch = providers & frozenset(state.chunk_info.data["drops"])
         # The widening is real on this export, not a theoretical case.
         assert offered - by_branch, "no slayer-table monster is reachable to test"
 
@@ -1723,7 +1593,7 @@ class TestScriptedBossesDoNotDisturbOrdinaryOnes:
         assert kill.match != "scripted"
 
     def test_scripts_is_keyed_by_the_real_boss_modules(self) -> None:
-        from chunksim.costing import (
+        from engine.costing import (
             doom_of_mokhaiotl,
             duke_sucellus,
             grotesque_guardians,
@@ -1772,7 +1642,7 @@ class TestGatedBossCorrection:
         return Rate(value=kph, source="dps", match="exact")
 
     def test_hespori_is_corrected_for_the_grow_time(self) -> None:
-        from chunksim.costing import hespori
+        from engine.costing import hespori
 
         monsters = {hespori.HESPORI: self._rate(3600.0 / 60.0)}
         got = dps_bridge._apply_gated_bosses(monsters, monsters)
@@ -1780,7 +1650,7 @@ class TestGatedBossCorrection:
         assert seconds == pytest.approx(hespori.GROW_SECONDS + 60.0)
 
     def test_hespori_keeps_its_source_and_match(self) -> None:
-        from chunksim.costing import hespori
+        from engine.costing import hespori
 
         monsters = {hespori.HESPORI: self._rate(3600.0 / 60.0)}
         got = dps_bridge._apply_gated_bosses(monsters, monsters)
@@ -1788,7 +1658,7 @@ class TestGatedBossCorrection:
         assert got[hespori.HESPORI].match == "exact"
 
     def test_skotizo_is_corrected_for_the_fastest_totem_candidate(self) -> None:
-        from chunksim.costing import skotizo
+        from engine.costing import skotizo
 
         monsters = {
             skotizo.SKOTIZO: self._rate(3600.0 / 60.0),
@@ -1802,7 +1672,7 @@ class TestGatedBossCorrection:
     def test_skotizo_is_dropped_when_no_candidate_is_reachable(self) -> None:
         """An uncorrected combat-only rate is a wrong number, not a
         missing one - refused rather than kept."""
-        from chunksim.costing import skotizo
+        from engine.costing import skotizo
 
         monsters = {skotizo.SKOTIZO: self._rate(3600.0 / 60.0)}
         got = dps_bridge._apply_gated_bosses(monsters, monsters)
@@ -1813,7 +1683,7 @@ class TestGatedBossCorrection:
         can hand the same already-corrected `Rate` back on a later roll;
         `freshly_priced` empty means nothing here was computed this call,
         so the correction must not run again."""
-        from chunksim.costing import hespori
+        from engine.costing import hespori
 
         monsters = {hespori.HESPORI: self._rate(3600.0 / 60.0)}
         once = dps_bridge._apply_gated_bosses(monsters, monsters)
@@ -1829,14 +1699,14 @@ class TestGatedBossCorrection:
         """Neither chest is ever combat-simulated, so with none of their key
         monsters in `monsters` either, both are written explicitly at zero -
         never left absent for `Heuristics.kills_per_hour` to default."""
-        from chunksim.costing import keyed_chests
+        from engine.costing import keyed_chests
 
         got = dps_bridge._apply_gated_bosses({}, {})
         assert got[keyed_chests.BRYOPHYTAS_LAIR].value == 0.0
         assert got[keyed_chests.OBORS_LAIR].value == 0.0
 
     def test_a_chest_is_priced_off_its_cheapest_key_candidate(self) -> None:
-        from chunksim.costing import keyed_chests
+        from engine.costing import keyed_chests
 
         monsters = {
             "Bryophyta": self._rate(3600.0 / 100.0),  # 100s a kill
@@ -1854,7 +1724,7 @@ class TestGatedBossCorrection:
         Vorkath and Nex alongside Hespori - each is a pure function of its
         own kill time, and each must move the rate and never move it
         twice on a reused, already-corrected entry."""
-        from chunksim.costing import duke_sucellus, giant_mole, nex, vorkath
+        from engine.costing import duke_sucellus, giant_mole, nex, vorkath
 
         for name, module in (
             (giant_mole.GIANT_MOLE, giant_mole),
@@ -1879,7 +1749,7 @@ class TestPhaseStylesRestriction:
 
     @staticmethod
     def _script(styles: frozenset[str] | None) -> Any:
-        from chunksim.costing.fightscripts import FightScript, Phase
+        from engine.costing.fightscripts import FightScript, Phase
 
         return FightScript(
             name="Fixture boss",
@@ -1945,28 +1815,28 @@ class TestPhaseSecondsArithmetic:
         """`(hp * hp_share) / (hp / ttk)` reduces to `hp_share * ttk` -
         exactly the module docstring's claim: a quarter of one phase's own
         kill time is what a quarter of its health bar costs."""
-        from chunksim.costing.fightscripts import Phase
+        from engine.costing.fightscripts import Phase
 
-        target = SimpleNamespace(hitpoints=100.0)
+        target = _target(hitpoints=100)
         phase = Phase(name="p", target="X#form", hp_share=0.5)
-        got = dps_bridge._phase_seconds(phase, cast(Any, target), self._kill(40.0))
+        got = dps_bridge._phase_seconds(phase, target, self._kill(40.0))
         assert got == pytest.approx(20.0)
 
     def test_idle_seconds_add_on_top(self) -> None:
-        from chunksim.costing.fightscripts import Phase
+        from engine.costing.fightscripts import Phase
 
-        target = SimpleNamespace(hitpoints=100.0)
+        target = _target(hitpoints=100)
         phase = Phase(name="p", target="X#form", hp_share=0.5, idle_seconds=3.0)
-        got = dps_bridge._phase_seconds(phase, cast(Any, target), self._kill(40.0))
+        got = dps_bridge._phase_seconds(phase, target, self._kill(40.0))
         assert got == pytest.approx(23.0)
 
     def test_a_reduction_window_that_outlasts_the_phase_still_prices(self) -> None:
         """A phase small enough, or a reduction long enough, that the phase
         dies *during* the window - priced at the reduced rate throughout
         rather than refused."""
-        from chunksim.costing.fightscripts import Phase
+        from engine.costing.fightscripts import Phase
 
-        target = SimpleNamespace(hitpoints=100.0)
+        target = _target(hitpoints=100)
         # solo dps 2.5/s; a 5-hp phase at a quarter rate (0.625/s) needs 8s,
         # well inside a 20s window - so the whole phase is reduced-rate.
         phase = Phase(
@@ -1976,15 +1846,15 @@ class TestPhaseSecondsArithmetic:
             reduced_seconds=20.0,
             reduced_dps_fraction=0.25,
         )
-        got = dps_bridge._phase_seconds(phase, cast(Any, target), self._kill(40.0))
+        got = dps_bridge._phase_seconds(phase, target, self._kill(40.0))
         assert got == pytest.approx(8.0)
 
     def test_a_reduction_window_shorter_than_the_phase_costs_the_gap(self) -> None:
         """The Hydra's own shape: the window ends before the phase's health
         is gone, so the rest is priced at the full rate."""
-        from chunksim.costing.fightscripts import Phase
+        from engine.costing.fightscripts import Phase
 
-        target = SimpleNamespace(hitpoints=1100.0)
+        target = _target(hitpoints=1100)
         phase = Phase(
             name="p",
             target="X#form",
@@ -1993,13 +1863,13 @@ class TestPhaseSecondsArithmetic:
             reduced_dps_fraction=0.25,
         )
         kill = self._kill(1100.0 / 4.0)  # solo dps = 4 hp/s
-        got = dps_bridge._phase_seconds(phase, cast(Any, target), kill)
+        got = dps_bridge._phase_seconds(phase, target, kill)
         # 275 hp at 0.25*4=1 hp/s for 5s removes 5hp; 270 remain at 4hp/s.
         assert got == pytest.approx(5.0 + 270.0 / 4.0)
 
     def test_a_zero_ttk_kill_refuses_rather_than_dividing_by_zero(self) -> None:
-        from chunksim.costing.fightscripts import Phase
+        from engine.costing.fightscripts import Phase
 
-        target = SimpleNamespace(hitpoints=100.0)
+        target = _target(hitpoints=100)
         phase = Phase(name="p", target="X#form", hp_share=1.0)
-        assert dps_bridge._phase_seconds(phase, cast(Any, target), self._kill(0.0)) is None
+        assert dps_bridge._phase_seconds(phase, target, self._kill(0.0)) is None

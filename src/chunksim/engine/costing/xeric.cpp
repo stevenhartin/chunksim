@@ -75,26 +75,24 @@ namespace chunksim::costing::xeric {
 namespace {
 
 constexpr int kNormalRoomsLow = 7, kNormalRoomsHigh = 9;
-const char* const kNormal = "normal";
-const char* const kChallenge = "challenge";
 
 constexpr const char* kLootTask = "Chambers of Xeric loot*";
 // The seven combat rooms, each as the targets one clear fights. Muttadile is
 // two crocodiles and Vespula's room holds her portal; the library models both
 // apart, and a raid kills all of them.
-const std::vector<std::pair<const char*, std::vector<const char*>>> kCombatRooms = {
-  {"Tekton", {"Tekton#Normal", }},
+const Lut<std::vector<const char*>> kCombatRooms = {
+  {"Tekton", {"Tekton#Normal"}},
   {"Muttadile", {"Muttadile#Small", "Muttadile#Large"}},
   {"Vespula", {"Vespula#Normal", "Abyssal portal#Normal"}},
-  {"Vasa Nistirio", {"Vasa Nistirio#Normal", }},
+  {"Vasa Nistirio", {"Vasa Nistirio#Normal"}},
   {"Vanguards", {"Vanguard#Melee", "Vanguard#Ranged", "Vanguard#Magic"}},
-  {"Lizardman shamans", {"Lizardman shaman (Chambers of Xeric)#Normal", }},
-  {"Skeletal mystics", {"Skeletal Mystic#Normal", }},
+  {"Lizardman shamans", {"Lizardman shaman (Chambers of Xeric)#Normal"}},
+  {"Skeletal mystics", {"Skeletal Mystic#Normal"}},
 };
 // The four skilling rooms, timed outright. **Invented**, which is one of the
 // reasons every figure here is a `GUESS` - the wiki's guides solve each of
 // these to a routine but publish no clock for any of them.
-const std::vector<std::pair<const char*, double>> kPuzzleRooms = {
+const Lut<double> kPuzzleRooms = {
   // **The Guardians are a mining room, not a fight**, which `osrs-dps`
   // says by refusing to price one: they take no damage from a weapon and
   // are broken down with a pickaxe, which is why `RaidInputs` carries a
@@ -197,15 +195,15 @@ double all_rooms() { return static_cast<double>(kCombatRooms.size() + kPuzzleRoo
 //
 // One for Challenge Mode, which fights all of them; the drawn fraction
 // otherwise. **A mean rather than a draw** - see the module docstring.
-double room_share(Mode mode) { return mode == Mode::Challenge ? 1.0 : expected_normal_rooms() / all_rooms(); }
+double room_share(std::string_view mode) { return mode == kChallenge ? 1.0 : expected_normal_rooms() / all_rooms(); }
 
 // One expected run's rooms, ending at Olm.
-std::vector<Plan> plans(Mode mode) {
+std::vector<Plan> plans(std::string_view mode) {
   const double share = room_share(mode);
   std::vector<Plan> found;
   for (const auto& [room, targets] : kCombatRooms)
-    for (const char* target : targets) found.push_back(fight(room, target, share));
-  for (const auto& [room, seconds] : kPuzzleRooms) found.push_back(puzzle(room, seconds * share));
+    for (const char* target : targets) found.push_back(fight(str(room), target, share));
+  for (const auto& [room, seconds] : kPuzzleRooms) found.push_back(puzzle(str(room), seconds * share));
   for (const char* target : kOlm) found.push_back(fight("Great Olm", target));
   found.push_back(puzzle("walking and scavenging", kOverheadSeconds));
   return found;
@@ -222,14 +220,18 @@ Mechanics mechanics() {
   return found;
 }
 
+// What a challenge raid's points are taken to be, against a normal one's.
+// **Inferred**: the wiki says only "much higher", points scale with how many
+// rooms were cleared, and a challenge raid clears every one.
+double cm_point_multiplier() { return all_rooms() / expected_normal_rooms(); }
+
 // Team points one raid of `mode` scores.
 //
 // `fast` is whether a Challenge Mode raid finished inside the tabulated
 // time, which is what the published 5,000 rides on.
-double points_for(Mode mode, bool fast) {
-  if (mode != Mode::Challenge) return kSoloNormalPoints;
-  // Points scale with how many rooms were cleared, and a challenge raid clears every one.
-  return kSoloNormalPoints * (all_rooms() / expected_normal_rooms()) + (fast ? kCmCompletionPoints : 0.0);
+double points_for(std::string_view mode, bool fast = true) {
+  if (mode != kChallenge) return kSoloNormalPoints;
+  return kSoloNormalPoints * cm_point_multiplier() + (fast ? kCmCompletionPoints : 0.0);
 }
 
 // Expected uniques from `points`, as `Ancient chest` describes them.
@@ -257,17 +259,43 @@ const OMap<double>& challenge_only() {
 //
 // Challenge Mode's two exclusives ride alongside the shared table rather
 // than inside it: they are separate rolls on the same chest.
-OMap<double> item_chances(Mode mode, bool fast) {
+OMap<double> item_chances(std::string_view mode, bool fast) {
   const double rolls = unique_rolls(points_for(mode, fast));
   OMap<double> found;
-  for (const auto& [item, weight] : *kUniqueTable.find(intern(mode == Mode::Challenge ? kChallenge : kNormal)))
+  for (const auto& [item, weight] : *kUniqueTable.find(intern(mode)))
     found[item] = rolls * weight;
-  for (const auto& [item, chance] : challenge_only()) found[item] = mode == Mode::Challenge && fast ? chance : 0.0;
+  for (const auto& [item, chance] : challenge_only()) found[item] = mode == kChallenge && fast ? chance : 0.0;
   return found;
 }
 
-std::optional<Encounter> run(Mode mode, const KillSeconds& kill_seconds) {
-  return encounter::build("Chambers of Xeric", plans(mode), kill_seconds, mechanics());
+std::optional<Encounter> run(std::string_view mode, const KillSeconds& kill_seconds, double party_size) {
+  return encounter::build("Chambers of Xeric (" + std::string(mode) + ")", plans(mode), kill_seconds, mechanics(),
+                          party_size);
+}
+
+// One mode, priced for `objective`, or `None` if it cannot be.
+//
+// `kill_seconds_for` is asked per mode because Challenge Mode's monsters are the
+// normal ones scaled, not monsters of their own. Its cape wants two thousand
+// completions counted apart from normal raids, and only it can close the log.
+std::optional<encounter::Answer> answer(std::string_view mode, const KillSecondsFor& kill_seconds_for,
+                                        const Objective& objective, int party_size) {
+  auto built = run(mode, kill_seconds_for(mode), party_size);
+  if (!built) return std::nullopt;
+  const auto runs = encounter::runs_for(item_chances(mode, built->seconds() <= kCmSoloTimeLimitSeconds), objective);
+  if (!runs) return std::nullopt;
+  encounter::Answer found{std::string(mode), std::move(*built), *runs};
+  if (objective.kind == encounter::kUnique || mode != kChallenge) return found;
+  if (kCapeCompletions >= *runs) found.bound_by = "cape";
+  found.runs = std::max(*runs, static_cast<double>(kCapeCompletions));
+  return found;
+}
+
+std::optional<encounter::Answer> best(const KillSecondsFor& kill_seconds_for, const Objective& objective, int party_size) {
+  std::vector<encounter::Answer> found;
+  for (const char* mode : {kNormal, kChallenge})
+    if (auto got = answer(mode, kill_seconds_for, objective, party_size)) found.push_back(std::move(*got));
+  return encounter::soonest(found);
 }
 
 }  // namespace chunksim::costing::xeric

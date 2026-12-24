@@ -77,12 +77,8 @@ namespace fightscripts {
 // melee attack types picked for separately.
 enum class Style : std::uint8_t { Melee, Ranged, Magic, Stab, Slash, Crush };
 inline constexpr int kStyles = 6;
-constexpr std::uint8_t only(std::initializer_list<Style> styles) {
-  std::uint8_t bits = 0;
-  for (const Style style : styles) bits |= static_cast<std::uint8_t>(1u << static_cast<unsigned>(style));
-  return bits;
-}
-inline constexpr std::uint8_t kAnyStyle = 0x3f;
+using Styles = std::optional<std::vector<Style>>;  // nothing: any of them
+inline Styles only(std::vector<Style> styles) { return styles; }
 
 // One slice of one kill - a share of *its own target's* health, at that
 // target's own stats, with its own reduced-output window if it has one.
@@ -133,7 +129,7 @@ struct Phase {
   // phase overhead already has a rate, however reduced, which is what
   // `reduced_seconds` is for.
   double idle_seconds = 0.0;
-  // Which combat styles can actually damage `target` at all - `None`
+  // Which combat styles can actually damage `target` at all - nothing
   // (every earlier script) means every style `kills_by_style` tries is
   // genuinely usable, and the search picks whichever wins. Set this only
   // when the *rest of the fight*, not the numbers, rules a style out
@@ -145,7 +141,7 @@ struct Phase {
   // deals zero real damage. A script says so explicitly rather than
   // `dps_bridge` guessing from stat shape which zero is a weakness and
   // which is a total exclusion.
-  std::uint8_t styles = kAnyStyle;
+  Styles styles = {};
 };
 // One boss, as the phases a real kill actually has.
 //

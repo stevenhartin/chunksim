@@ -106,9 +106,11 @@ const OMap<double>& default_run_seconds() {
                        {raids::kTheatre, raid(raids::kTheatre)},
                        {raids::kTombs, raid(raids::kTombs)},
                        {"Tombs of Amascut Lobby", raid(raids::kTombs)},
+                       {tzhaar::kInferno, tzhaar::run_seconds(tzhaar::kInferno)},
+                       {tzhaar::kFightCaves, tzhaar::run_seconds(tzhaar::kFightCaves)},
                        {colosseum::kFortisColosseum, colosseum::kPublishedSeconds},
                        {"Fortis Colosseum Underground", colosseum::kPublishedSeconds},
-                       {gauntlet::kLobby, gauntlet::kPublishedSeconds}};
+                       {gauntlet::kLobby, gauntlet::total_seconds(gauntlet::kRegular)}};
   }();
   return held;
 }
@@ -134,8 +136,8 @@ bool is_run_only(Sym place) {
 // missed.
 std::unordered_set<Sym> place_ids(const ChunkInfo& info) {
   std::unordered_set<Sym> found;
+  for (const char* place : kRunOnlyPlaces) found.insert(intern(place));
   for (const auto& [chunk, body] : info.chunks()) {
-    if (is_run_only(chunk)) found.insert(chunk);
     if (body.as_dict() == nullptr) continue;
     const Value* name = get(*body.as_dict(), "Name");
     if (name != nullptr && name->is_str() && is_run_only(name->s)) found.insert(chunk);
@@ -143,8 +145,19 @@ std::unordered_set<Sym> place_ids(const ChunkInfo& info) {
   return found;
 }
 
+// Whether every chunk `where` names is part of a run.
+//
+// **"Every" rather than "any", deliberately.** A lizardman shaman is in the
+// Chambers of Xeric *and* in the Lizardman Temple, and the temple is a place
+// you can stand - so it is farmable and the Chambers' copy is beside the
+// point. `places` is `place_ids`' answer, hoisted by the caller because it
+// walks the whole export.
+bool run_only(const std::vector<Sym>& where, const std::unordered_set<Sym>& places) {
+  return !where.empty() && std::ranges::all_of(where, [&](Sym chunk) { return places.contains(chunk); });
+}
+
 // The knob path that edits `place`'s run duration.
-std::string knob_for(Sym place) { return "runs/" + str(place); }
+std::string knob_for(Sym place) { return std::string(kKnobBranch) + "/" + str(place); }
 
 // How long one completion of `place` takes, correction applied.
 //
@@ -158,13 +171,13 @@ std::optional<double> run_seconds(Sym place, const OMap<double>& overrides) {
   return usual == nullptr ? std::nullopt : std::optional(*usual);
 }
 
-// Which run `monster` ends, or `None`. Ignores a `#version` suffix.
 OMap<double> all_run_seconds(const OMap<double>& overrides) {
   OMap<double> found;
   for (const char* place : kRunOnlyPlaces) found[intern(place)] = run_seconds(intern(place), overrides).value_or(0.0);
   return found;
 }
 
+// Which run `monster` ends, or `None`. Ignores a `#version` suffix.
 Sym place_of_boss(Sym monster) {
   const char* const* place = kFinalBoss.find(intern(bare(monster)));
   return place == nullptr ? kNoSym : intern(*place);
@@ -188,35 +201,41 @@ Sym place_of_boss(Sym monster) {
 std::optional<double> kill_seconds(Sym monster, const OMap<double>& overrides) {
   const Sym place = place_of_boss(monster);
   if (place == kNoSym) return std::nullopt;
-  if (in_tzhaar(str(place))) return tzhaar::kill_seconds(str(place), overrides);
+  if (in_tzhaar(str(place))) return tzhaar::kill_seconds(bare(monster), overrides);
   if (str(place) == gauntlet::kLobby) return gauntlet::kill_seconds(bare(monster), overrides);
   return run_seconds(place, overrides);
 }
 
+// Final bosses whose place has no run duration behind it. A place with none is
+// only a hazard if something is supposed to *cost* one: `kill_seconds` would
+// return `None`, the caller would fall back on a kill rate, and the boss would
+// silently read as three minutes again.
+std::vector<Sym> unpriced_bosses() {
+  std::vector<Sym> found;
+  for (const auto& [boss, place] : kFinalBoss)
+    if (!default_run_seconds().contains(intern(place))) found.push_back(boss);
+  return found;
+}
+
 OMap<RaidItem> run_priced_items(const OMap<double>& overrides) {
   OMap<RaidItem> found;
-  const auto lay = [&](const char* place, const OMap<double>& items) {
+  const auto lay = [&](const OMap<double>& items, Sym (*activity_for)(Sym) = nullptr) {
     for (const auto& [item, seconds] : items) {
-      const Sym lowered = intern(py::lower(str(item)));
-      if (RaidItem* held = found.find(lowered)) {
-        held->seconds = seconds;
-        if (held->activity != kNoSym || place == nullptr) continue;
-      }
-      RaidItem& made = found[lowered];
+      RaidItem& made = found[intern(py::lower(str(item)))];
       made.seconds = seconds;
-      if (place == nullptr) continue;
-      made.activity = intern(place);
+      if (activity_for == nullptr || made.activity != kNoSym) continue;
+      made.activity = activity_for(item);
       if (is_run_only(made.activity)) made.knob = intern(knob_for(made.activity));
     }
   };
-  for (const auto& [raid, items] : raids::by_raid(overrides)) lay(raid, items);
-  for (const auto& [place, items] : tzhaar::by_place(overrides)) lay(place, items);
-  lay(barrows::kBarrows, barrows::item_seconds());
-  lay(colosseum::kFortisColosseum, colosseum::item_seconds(overrides));
-  lay(moons::kPerilousMoons, moons::item_seconds());
-  lay(gauntlet::kRegular, gauntlet::item_seconds());
-  lay(nullptr, wintertodt::item_seconds());
-  lay(nullptr, tempoross::item_seconds());
+  lay(raids::item_seconds(overrides), raids::activity_for);
+  lay(tzhaar::item_seconds(overrides), tzhaar::activity_for);
+  lay(barrows::item_seconds(), barrows::activity_for);
+  lay(colosseum::item_seconds(overrides), colosseum::activity_for);
+  lay(moons::item_seconds(), moons::activity_for);
+  lay(gauntlet::item_seconds(), gauntlet::activity_for);
+  lay(wintertodt::item_seconds());
+  lay(tempoross::item_seconds());
   return found;
 }
 

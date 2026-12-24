@@ -7,8 +7,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import encounter, tombs
-from chunksim.costing.dps_bridge import load_monster_index
+from engine.costing import encounter, tombs
+from engine.costing.dps_bridge import load_monster_index
 
 
 def _stats(seconds: float = 60.0, hitpoints: float = 500.0) -> tombs.StatsFor:
@@ -136,13 +136,12 @@ class TestAgainstTheLibrary:
         """**Which is why `best` takes a factory per level**: every level is
         the same monsters at different health, so one lookup would price them
         all alike."""
-        from osrs_dps import RaidInputs, scale
+        from engine.osrs_dps import RaidInputs, scale
 
-        from chunksim.costing import dps_bridge
+        from engine.costing import dps_bridge
 
         index = load_monster_index()
-        versions = dps_bridge.version_index(index)
-        target = dps_bridge.candidate_targets(index, "Ba-Ba", versions)[0][1]
+        target = dps_bridge.candidate_targets(index, "Ba-Ba")[0][1]
         low = scale(target, RaidInputs(party_size=1, toa_invocation_level=150))
         high = scale(target, RaidInputs(party_size=1, toa_invocation_level=600))
         assert high.hitpoints > low.hitpoints
@@ -152,7 +151,7 @@ class TestItIsListed:
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
         listing = (
             pathlib.Path(tombs.__file__)
-            .with_name("__init__.py")
+            .with_name("README.md")
             .read_text(encoding="utf-8")
         )
-        assert "`tombs.py`" in listing
+        assert "`tombs`" in listing

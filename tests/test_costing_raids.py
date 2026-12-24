@@ -7,7 +7,7 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import encounter, raids, theatre, tombs, xeric
+from engine.costing import encounter, raids, theatre, tombs, xeric
 
 
 def _cox(mode: str) -> encounter.KillSeconds:
@@ -40,7 +40,7 @@ class TestTheThreeAreAdded:
 
     def test_the_slowest_leg_is_reported(self) -> None:
         got = raids.compare(_cox, _tob, _toa)
-        slowest = got.slowest()
+        slowest = raids.slowest(got)
         assert slowest is not None
         assert slowest.hours == max(a.hours for a in got.answers)
 
@@ -169,22 +169,21 @@ class TestTheGoalWalkSeam:
         """**Before, not as a fallback.** `yield_seconds` is a last-resort map
         that by design never displaces a route, and the route here is the
         wrong one - so this needed `herb_seconds`' position instead."""
-        from chunksim.costing import estimate
+        from engine.costing import estimate, item_walk
 
         source = pathlib.Path(estimate.__file__).read_text(encoding="utf-8")
-        assert "raid_seconds=" in source
-        assert source.index("walk.raid_seconds.get") < source.index(
-            "walk.herb_seconds.get"
-        )
+        assert "w.raids = " in source
+        walk = pathlib.Path(item_walk.__file__).read_text(encoding="utf-8")
+        assert walk.index("return raided(") < walk.index("return steeped(")
 
     def test_the_lookup_folds_case(self) -> None:
         """Three vocabularies meet: the wiki writes `Scythe of Vitur
         (uncharged)`, the export's drop table writes `Scythe of vitur`, and
         `world.item_sources` does not carry it at all."""
-        from chunksim.costing import estimate
+        from engine.costing import item_walk
 
-        source = pathlib.Path(estimate.__file__).read_text(encoding="utf-8")
-        assert "walk.raid_seconds.get(item.lower())" in source
+        source = pathlib.Path(item_walk.__file__).read_text(encoding="utf-8")
+        assert "in.raids.find(lowered)" in source
 
     def test_overrides_apply_to_the_matching_mode_only(self) -> None:
         """**The bug this pins.** `Sinhaza shroud tier 5` once read 667 hours
@@ -246,7 +245,7 @@ class TestItIsListed:
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
         listing = (
             pathlib.Path(raids.__file__)
-            .with_name("__init__.py")
+            .with_name("README.md")
             .read_text(encoding="utf-8")
         )
-        assert "`raids.py`" in listing
+        assert "`raids`" in listing

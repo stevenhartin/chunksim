@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import encounter, gauntlet
-from chunksim.costing.dps_bridge import load_monster_index
+from engine.costing import encounter, gauntlet
+from engine.costing.dps_bridge import load_monster_index
 
 
 def _seconds(target: str) -> float | None:
@@ -22,7 +22,7 @@ class TestTheBosses:
     def test_neither_boss_needs_a_script(self) -> None:
         """Uniform defence across every damage type on both, so no style a
         generic loadout picks is ever wrong - unlike Perilous Moons."""
-        from chunksim.costing import dps_bridge
+        from engine.costing import dps_bridge
 
         idx = load_monster_index()
         fields = (
@@ -153,7 +153,7 @@ class TestTheItemWalk:
         assert gauntlet.activity_for("Twisted bow") is None
 
     def test_nothing_collides_with_the_other_five_families(self) -> None:
-        from chunksim.costing import barrows, colosseum, moons, raids, tzhaar
+        from engine.costing import barrows, colosseum, moons, raids, tzhaar
 
         priced = set(gauntlet.item_seconds())
         assert not priced & set(raids.item_seconds())
@@ -173,7 +173,7 @@ class TestAnswer:
         assert got.entry_seconds > 0.0
 
     def test_a_named_unique_uses_its_own_variant_and_chance(self) -> None:
-        from chunksim.costing.encounter import Objective
+        from engine.costing.encounter import Objective
 
         got = gauntlet.answer(
             gauntlet.REGULAR, _seconds, Objective.for_unique("Crystal weapon seed")
@@ -183,6 +183,6 @@ class TestAnswer:
         assert got.entry_seconds == 0.0
 
     def test_experience_is_refused_not_guessed(self) -> None:
-        from chunksim.costing.encounter import Objective
+        from engine.costing.encounter import Objective
 
         assert gauntlet.answer(gauntlet.REGULAR, _seconds, Objective(kind="experience")) is None

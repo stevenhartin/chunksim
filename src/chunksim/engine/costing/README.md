@@ -1041,7 +1041,7 @@ Thieving at 84,560 flat against 1,005 at level 1. See `_modelled_tasks`.
   hundreds is a weakness the ordinary style search already finds unaided.
   **Its own oracle test cannot assert a `kph` ratio**: both guides describe
   "High melee stats" in prose rather than a `{{SCP|Attack|...}}` template,
-  so `oracle`'s unstated-level floor (never assumed maxed) prices a
+  so `tests/engine/published_rates.py`'s unstated-level floor (never assumed maxed) prices a
   level-1 weapon and lands two orders of magnitude short - the harness
   being conservative, not the script being wrong, per `oracle_ttk`'s own
   docstring. `tests/test_costing_vetion` substitutes maxed levels for
@@ -1081,19 +1081,6 @@ Thieving at 84,560 flat against 1,005 at level 1. See `_modelled_tasks`.
   project's own figure - nothing publishes how long finding a vent takes -
   and every rate this module produces is a `GUESS` because of it, however
   published the 75% reduction and the phase thresholds are.
-- `oracle` - prices a money-making guide's own stated gear and levels, so
-  a scripted boss's `kph` can be checked against the guide's **without** the
-  guide's near-max assumptions inflating a chunk map's own gear-restricted
-  answer. Single-boss guides only - a raid's or a wave minigame's `kph`
-  describes a *run*, not one monster, and comparing against it would not be
-  the same question. Two known gaps, both measured rather than guessed at: a
-  guide's prose often never names a body, legs or ammo slot at all
-  (`"Ranged armour"` - `tests/test_costing_hydra` measures the cost), and
-  ranking a magic weapon on `magic_damage` alone ties a powered staff against
-  a melee weapon at zero, since a staff's real damage comes through
-  `attack_magic` instead - found by Phosani's Nightmare's own guide handing
-  a magic loadout a crush mace, fixed in `_RANK_FIELDS`, pinned in
-  `tests/test_costing_oracle`.
 - `nightmare` - Phosani's Nightmare, priced as **one continuous fight**
   rather than the page's four sub-phases: the totem mechanic triggers "a
   powerful hit" against her own health, and nothing publishes how that burst
@@ -1104,8 +1091,8 @@ Thieving at 84,560 flat against 1,005 at level 1. See `_modelled_tasks`.
   (`reduced_dps_fraction=0.0`) on top of the plain damage race, both guessed
   constants grounded in the wiki's own published counts (4 totems needing
   200 charge each; 2/3/4 sleepwalkers at the ends of phases 1-3). Its own
-  oracle comparison found and fixed two real bugs in `costing/oracle`
-  itself - see that entry.
+  oracle comparison found and fixed two real bugs in `tests/engine/published_rates.py`
+  itself - see that file.
 - `zulrah` - one health bar, three forms, priced as a **time-weighted
   blend** rather than an HP split: unlike the Hydra's published phase
   thresholds, nothing states what fraction of a kill each form takes, so the
@@ -1115,7 +1102,7 @@ Thieving at 84,560 flat against 1,005 at level 1. See `_modelled_tasks`.
   worse here: the easiest form (Serpentine, where `defence_magic` is a
   *bonus*) was priced for the whole 500 HP, when two much tankier forms are
   not optional in a real fight. No oracle test - her own guide recommends a
-  hybrid loadout switched per form, which `costing/oracle` cannot build.
+  hybrid loadout switched per form, which `tests/engine/published_rates.py` cannot build.
 - `sire` - the Abyssal Sire: a lung phase killing four `Respiratory
   system` targets (50 hp each, none of it the Sire's own bar) followed by
   three combat phases split at the wiki's own published 210/140-hitpoint
@@ -1144,7 +1131,7 @@ Thieving at 84,560 flat against 1,005 at level 1. See `_modelled_tasks`.
   deals zero damage in-game. `TRANSITION_SECONDS` is the one guessed number,
   for the one flight-transition the changelog confirms still happens. No
   formal oracle test, matching `zulrah`'s precedent: the guide
-  recommends a hybrid Ranged/Melee loadout `oracle`'s one-style builder
+  recommends a hybrid Ranged/Melee loadout `published_rates.py`'s one-style builder
   cannot construct, so `tests/test_costing_grotesque_guardians` checks a
   hand-built mixed loadout against the guide's `kph=24` for order of
   magnitude instead. **Araxxor and Cerberus were both considered for this
@@ -1174,6 +1161,8 @@ Thieving at 84,560 flat against 1,005 at level 1. See `_modelled_tasks`.
   means one level's roll or a whole climb's is not knowable from what
   either side publishes, and an hours figure for a specific unique should
   be read with that in mind.
-- `dps_overhead`, `recipe_overhead`, `gathering_overhead` - the
+- `recipe_overhead`, `gathering_overhead` - the
   harnesses that fitted the overhead constants. **No caller in `src/`**; they
-  exist to be re-run when someone doubts them.
+  exist to be re-run when someone doubts them. The combat one is
+  test-side, in `tests/engine/published_rates.py`, beside the check of a
+  scripted boss's `kph` against its money-making guide's own gear.

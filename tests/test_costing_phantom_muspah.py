@@ -7,10 +7,11 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import dps_bridge, oracle, phantom_muspah
-from chunksim.costing.dps_bridge import load_monster_index
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.wiki import mmg_rates
+from engine.costing import dps_bridge, phantom_muspah
+from engine import published_rates as oracle
+from engine.costing.dps_bridge import load_monster_index
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.wiki import mmg_rates
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -97,14 +98,13 @@ _LEVELS = {"Attack": 90, "Strength": 90, "Ranged": 90, "Magic": 90, "Hitpoints":
 
 class TestWiredIntoDpsBridge:
     def test_registered(self) -> None:
-        assert dps_bridge.SCRIPTS[phantom_muspah.PHANTOM_MUSPAH] is phantom_muspah.SCRIPT
+        assert dps_bridge.SCRIPTS[phantom_muspah.PHANTOM_MUSPAH] == phantom_muspah.SCRIPT
 
     def test_a_scripted_kill_carries_the_published_total(self) -> None:
         picks = {"Ranged-weapon": "Twisted bow", "Magic-2h": "Tumeken's shadow"}
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         idx = load_monster_index()
-        versions = dps_bridge.version_index(idx)
-        candidates = dps_bridge.candidate_targets(idx, phantom_muspah.PHANTOM_MUSPAH, versions)
+        candidates = dps_bridge.candidate_targets(idx, phantom_muspah.PHANTOM_MUSPAH)
         kill = dps_bridge.best_kill(
             loadouts, phantom_muspah.PHANTOM_MUSPAH, candidates, index=idx, boss=True
         )

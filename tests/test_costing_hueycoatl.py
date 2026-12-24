@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import dps_bridge, hueycoatl
-from chunksim.costing.dps_bridge import load_monster_index
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import dps_bridge, hueycoatl
+from engine.costing.dps_bridge import load_monster_index
+from engine.model.chunkinfo import ChunkInfo
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -75,14 +75,13 @@ _LEVELS = {"Attack": 90, "Strength": 90, "Hitpoints": 90}
 
 class TestWiredIntoDpsBridge:
     def test_registered(self) -> None:
-        assert dps_bridge.SCRIPTS[hueycoatl.HUEYCOATL] is hueycoatl.SCRIPT
+        assert dps_bridge.SCRIPTS[hueycoatl.HUEYCOATL] == hueycoatl.SCRIPT
 
     def test_a_scripted_kill_carries_the_full_encounter(self) -> None:
         picks = {"Melee-weapon": "Abyssal whip", "Melee-feet": "Rune boots"}
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         idx = load_monster_index()
-        versions = dps_bridge.version_index(idx)
-        candidates = dps_bridge.candidate_targets(idx, hueycoatl.HUEYCOATL, versions)
+        candidates = dps_bridge.candidate_targets(idx, hueycoatl.HUEYCOATL)
         kill = dps_bridge.best_kill(loadouts, hueycoatl.HUEYCOATL, candidates, index=idx, boss=True)
         assert kill is not None
         assert kill.match == "scripted"

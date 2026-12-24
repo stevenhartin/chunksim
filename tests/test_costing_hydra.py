@@ -8,10 +8,11 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import dps_bridge, hydra, oracle
-from chunksim.costing.fightscripts import Phase
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.wiki import mmg_rates
+from engine.costing import dps_bridge, hydra
+from engine import published_rates as oracle
+from engine.costing.fightscripts import Phase
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.wiki import mmg_rates
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -83,14 +84,13 @@ class TestWiredIntoDpsBridge:
     resolution."""
 
     def test_the_hydra_is_registered(self) -> None:
-        assert dps_bridge.SCRIPTS["Alchemical Hydra"] is hydra.SCRIPT
+        assert dps_bridge.SCRIPTS["Alchemical Hydra"] == hydra.SCRIPT
 
     def _kill(self) -> "dps_bridge.KillEstimate | None":
         picks = {"Ranged-2h": "Webweaver bow (u)", "Ranged-feet": "Rune boots"}
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
-        candidates = dps_bridge.candidate_targets(index, "Alchemical Hydra", versions)
+        candidates = dps_bridge.candidate_targets(index, "Alchemical Hydra")
         return dps_bridge.best_kill(loadouts, "Alchemical Hydra", candidates, boss=True)
 
     def test_a_scripted_kill_is_marked_as_one(self) -> None:
@@ -144,11 +144,10 @@ class TestWiredIntoDpsBridge:
         picks = {"Ranged-2h": "Webweaver bow (u)", "Ranged-feet": "Rune boots"}
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
 
         unvented_total = 0.0
         for phase in hydra.SCRIPT.phases:
-            candidates = dps_bridge.candidate_targets(index, phase.target, versions)
+            candidates = dps_bridge.candidate_targets(index, phase.target)
             solo = dps_bridge.best_kill(loadouts, phase.target, candidates, boss=True)
             assert solo is not None
             unvented_total += solo.ttk * phase.hp_share

@@ -7,10 +7,11 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import dps_bridge, oracle, vetion
-from chunksim.costing.dps_bridge import load_monster_index
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.wiki import mmg_rates
+from engine.costing import dps_bridge, vetion
+from engine import published_rates as oracle
+from engine.costing.dps_bridge import load_monster_index
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.wiki import mmg_rates
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -76,7 +77,7 @@ class TestTheHellhoundDelayIsAGuess:
 class TestWiredIntoDpsBridge:
     def test_both_are_registered(self) -> None:
         for name, script in vetion.SCRIPTS.items():
-            assert dps_bridge.SCRIPTS[name] is script
+            assert dps_bridge.SCRIPTS[name] == script
 
     def test_the_ordinary_search_refuses_the_bare_name(self) -> None:
         """The bug this module exists to fix: `candidate_targets` treats
@@ -84,9 +85,8 @@ class TestWiredIntoDpsBridge:
         name outright, which is correct on its own but left both bosses
         with no route to a `dps` rate at all before `SCRIPTS` existed."""
         idx = load_monster_index()
-        versions = dps_bridge.version_index(idx)
         for name in (vetion.VETION, vetion.CALVARION):
-            assert dps_bridge.candidate_targets(idx, name, versions) == ()
+            assert dps_bridge.candidate_targets(idx, name) == ()
 
     def test_best_kill_prices_it_anyway(self) -> None:
         picks = {
@@ -158,8 +158,7 @@ class _TestAgainstTheGuide:
         loadouts = dps_bridge.build_loadouts(real_export, picks, levels)
         assert "Melee" in loadouts
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
-        candidates = dps_bridge.candidate_targets(index, self._TARGET, versions)
+        candidates = dps_bridge.candidate_targets(index, self._TARGET)
         kill = dps_bridge.best_kill(
             loadouts, self._TARGET, candidates, index=index, boss=True
         )

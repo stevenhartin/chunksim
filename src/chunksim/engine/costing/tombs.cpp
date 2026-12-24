@@ -77,11 +77,20 @@
 // The model computes both bounds and reports which won, rather than assuming.
 //
 // Pure: the valid set and a stat lookup, both handed in.
+#include <limits>
+
 #include "costing/activities.hpp"
 #include "costing/instanced.hpp"
 
 namespace chunksim::costing::tombs {
 namespace {
+
+constexpr const char *kEntry = "entry", *kNormal = "normal", *kExpert = "expert";
+struct Tier {
+  int low, high;
+};
+// The bands the game names, by raid level.
+const Lut<Tier> kTiers{{kEntry, {0, 149}}, {kNormal, {150, 299}}, {kExpert, {300, 600}}};
 
 struct Room {
   const char *name, *target;
@@ -104,6 +113,15 @@ const std::vector<Room> kRooms = {
 constexpr double kOverheadSeconds = 300.0;
 // Share of a raid spent dealing damage, as the other two use it. **Invented.**
 constexpr double kUptime = 0.66;
+// "At the end of the raid, the starting 5,000 points are subtracted when
+// calculating loot", and both caps are on the points before that.
+constexpr double kStartingPoints = 5000.0;
+constexpr double kRoomPointCap = 20000.0;
+constexpr double kTotalPointCap = 64000.0;
+// Completions the tier-five shroud asks for, and a collection log entry.
+constexpr int kCapeCompletions = 2000;
+// The levels `best` tries.
+constexpr int kSearchLevels[] = {150, 200, 250, 300, 350, 400, 450, 500, 550, 600};
 // "A maximum rate of 55% to see a unique", and unlike the Chambers there is
 // no second roll: "excess points will not contribute towards a second roll".
 constexpr double kMaxUniqueChance = 0.55;
@@ -177,8 +195,11 @@ double common_bonus(int raid_level) { return raid_level < 300 ? 1.0 : 1.15 + 0.0
 // `points` overrides the guide's own implied total, for a caller that has a
 // better one; omitted, the guide's raid level and its 55%-capped chance are
 // used, which is what makes the answer the guide's rather than a blend.
-std::optional<double> guide_item_seconds(double quantity) {
-  const double per_raid = kCommonRolls * quantity / kCommonTableSize * regular_chance(kGuideRaidLevel, guide_implied_points());
+std::optional<double> guide_item_seconds(Sym item, std::optional<double> points = {}) {
+  const double* quantity = kGuideQuantities.find(item);
+  if (quantity == nullptr) return std::nullopt;
+  const double per_raid =
+      kCommonRolls * *quantity / kCommonTableSize * regular_chance(kGuideRaidLevel, points.value_or(guide_implied_points()));
   if (per_raid <= 0) return std::nullopt;
   return 3600.0 / kGuideRaidsPerHour / per_raid;
 }
@@ -197,7 +218,21 @@ Mechanics mechanics() {
   return found;
 }
 
+// `{item: chance one completion gives it}` at `raid_level`.
+OMap<double> item_chances(const OMap<Stats>& stats, int raid_level) {
+  const double chance = unique_chance(points_for(stats), raid_level);
+  OMap<double> found;
+  for (const auto& [item, weight] : weights_at(raid_level)) found[item] = chance * weight;
+  return found;
+}
+
 }  // namespace
+
+const char* tier_of(int raid_level) {
+  for (const auto& [tier, band] : kTiers)
+    if (band.low <= raid_level && raid_level <= band.high) return str(tier).c_str();
+  return kExpert;
+}
 
 // `RL`, the raid level bent through the chest's own piecewise function.
 //
@@ -243,16 +278,62 @@ const OMap<double>& weights_at(int raid_level) {
 // wiki's, and one entry each is cheaper than making either guess.
 OMap<double> item_seconds() {
   OMap<double> found;
-  for (const auto& [item, quantity] : kGuideQuantities)
-    if (const auto seconds = guide_item_seconds(quantity)) {
+  for (const auto& [item, _] : kGuideQuantities)
+    if (const auto seconds = guide_item_seconds(item)) {
       found[item] = *seconds;
       found[intern(py::replace_all(str(item), "of the Sands", "of the sands"))] = *seconds;
     }
   return found;
 }
 
-std::optional<Encounter> run(const KillSeconds& kill_seconds) {
-  return encounter::build("Tombs of Amascut", plans(), kill_seconds, mechanics());
+// Points one raid scores, from the health its rooms hold.
+//
+// "1 damage dealt equates to 1 room point", with the exceptions `kRooms`
+// tabulates - **the contrast with the Chambers**, whose points are mostly its
+// skilling rooms and so cannot be derived.
+double points_for(const OMap<Stats>& stats) {
+  double total = 0.0;
+  for (const Room& room : kRooms)
+    if (const Stats* found = stats.find(intern(room.target)))
+      total += std::min(kRoomPointCap, found->second * room.points);
+  return std::max(0.0, std::min(kTotalPointCap, total + kStartingPoints) - kStartingPoints);
+}
+
+std::optional<Encounter> run(int raid_level, const KillSeconds& kill_seconds, double party_size) {
+  return encounter::build("Tombs of Amascut (" + std::to_string(raid_level) + ")", plans(), kill_seconds, mechanics(),
+                          party_size);
+}
+
+// One raid level, priced for `objective`, or `None` if it cannot be.
+//
+// Entry raids do not advance the shroud, so a faster raid below 150 buys a log
+// that never closes.
+std::optional<encounter::Answer> answer(int raid_level, const StatsFor& stats_for, const Objective& objective,
+                                        int party_size) {
+  OMap<Stats> stats;
+  for (const Room& room : kRooms) {
+    const auto found = stats_for(intern(room.target));
+    if (!found) return std::nullopt;
+    stats[intern(room.target)] = *found;
+  }
+  auto built = run(raid_level, [&](Sym target) -> std::optional<double> { return stats.find(target)->first; }, party_size);
+  const auto runs = encounter::runs_for(item_chances(stats, raid_level), objective);
+  if (!built || !runs) return std::nullopt;
+  encounter::Answer found{"raid level " + std::to_string(raid_level), std::move(*built), *runs};
+  if (objective.kind == encounter::kUnique) return found;
+  const double cape = raid_level < kLowestCountingLevel ? std::numeric_limits<double>::infinity() : kCapeCompletions;
+  if (cape >= *runs) found.bound_by = "cape";
+  found.runs = std::max(*runs, cape);
+  return found;
+}
+
+// `stats_at` is asked per level because every level is the same monsters at
+// different health.
+std::optional<encounter::Answer> best(const StatsAt& stats_at, const Objective& objective, int party_size) {
+  std::vector<encounter::Answer> found;
+  for (const int level : kSearchLevels)
+    if (auto got = answer(level, stats_at(level), objective, party_size)) found.push_back(std::move(*got));
+  return encounter::soonest(found);
 }
 
 }  // namespace chunksim::costing::tombs

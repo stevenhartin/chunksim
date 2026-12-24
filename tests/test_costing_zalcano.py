@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import zalcano
+from engine.costing import zalcano
 
 
 class TestThePublishedRate:
@@ -29,13 +29,14 @@ class TestEffectiveSeconds:
 
 class TestWiredIntoDpsBridge:
     def test_registered_as_a_simple_gated_correction(self) -> None:
-        from chunksim.costing import dps_bridge
+        from engine.costing import dps_bridge
 
-        assert dps_bridge._SIMPLE_GATED_CORRECTIONS[zalcano.ZALCANO] is zalcano.effective_seconds
+        assert dps_bridge.corrected(zalcano.ZALCANO, 2.0) == zalcano.effective_seconds(2.0)
+        assert dps_bridge.corrected("Rat", 2.0) is None
 
     def test_a_wrong_fast_combat_rate_is_overridden(self) -> None:
-        from chunksim.costing import dps_bridge
-        from chunksim.costing.heuristics import Rate
+        from engine.costing import dps_bridge
+        from engine.costing.heuristics import Rate
 
         # Mimics the real bug: osrs_dps's zero-defence Zalcano prices a
         # kill in a couple of seconds against any real weapon.

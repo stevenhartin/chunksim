@@ -6,8 +6,8 @@ import math
 
 import pytest
 
-from chunksim.costing import encounter
-from chunksim.costing.encounter import (
+from engine.costing import encounter
+from engine.costing.encounter import (
     FightPlan,
     Mechanic,
     Objective,
@@ -88,7 +88,7 @@ class TestObjectives:
 
     def test_a_unique_objective_must_name_one(self) -> None:
         with pytest.raises(ValueError):
-            Objective(kind=encounter.UNIQUE)
+            encounter.runs_for({}, Objective(kind=encounter.UNIQUE))
         assert Objective.for_unique("Scythe").item == "Scythe"
 
 

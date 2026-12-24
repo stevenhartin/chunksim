@@ -121,6 +121,8 @@ constexpr double kPerWaveSeconds = 8.0;
 // Share of a run spent attacking. Guessed, one number across the whole run
 // for `costing/tzhaar.py`'s own reason.
 constexpr double kUptime = 0.75;
+// What a run costs where no map has priced its own.
+constexpr double kRunSeconds = kPublishedSeconds;
 // `Sunfire fanatic helm`/`cuirass`/`chausses`, `Tonalztics of ralos
 // (uncharged)`, `Echo crystal` (at least one) - the guide's own summed
 // wave-by-wave arithmetic for a full clear. See the module docstring for
@@ -136,6 +138,9 @@ const std::vector<const char*> kArmourPieces = {
 // completed run.
 constexpr double kPetChancePerRoll = 1.0 / 200.0;
 
+// One roll at the end and one more for exchanging the quiver.
+double pet_chance() { return 1.0 - std::pow(1.0 - kPetChancePerRoll, 2); }
+
 // `{item: chance one full clear gives it}`. `Dizana's quiver` and
 // `Sunfire splinters` are here too, at `1.0` - both are guaranteed rather
 // than a rate ("completing wave 12 will guarantee Dizana's quiver", wave 1
@@ -147,38 +152,60 @@ OMap<double> item_chances() {
   for (const char* piece : kArmourPieces) found[intern(piece)] = kArmourPieceChance;
   found[intern("Tonalztics of ralos (uncharged)")] = kTonalzticsChance;
   found[intern("Echo crystal")] = kEchoCrystalChance;
-  // One roll at the end and one more for exchanging the quiver.
-  found[intern("Smol heredit")] = 1.0 - std::pow(1.0 - kPetChancePerRoll, 2);
+  found[intern("Smol heredit")] = pet_chance();
   found[intern("Dizana's quiver (uncharged)")] = 1.0;
   found[intern("Sunfire splinters")] = 1.0;
   return found;
+}
+
+std::vector<Plan> plans() {
+  std::vector<Plan> found;
+  for (const auto& [target, count] : kWaveRoster) found.push_back(fight(str(target), str(target).c_str(), count));
+  found.push_back(fight(kFinalBoss, kFinalBoss));
+  found.push_back(puzzle("between waves", kPerWaveSeconds * (kWaves + 1)));
+  return found;
+}
+
+Mechanics mechanics() {
+  Mechanics found;
+  for (const auto& [target, _] : kWaveRoster) found[target] = {.uptime = kUptime};
+  found[intern(kFinalBoss)] = {.uptime = kUptime};
+  return found;
+}
+
+// How long one run takes, correction applied.
+double run_seconds(const OMap<double>& overrides = {}) {
+  const double* got = overrides.find(intern(kFortisColosseum));
+  return got != nullptr && *got > 0 ? *got : kRunSeconds;
 }
 
 }  // namespace
 
 // One completed run, or `None` if something in it cannot be priced.
 std::optional<Encounter> run(const KillSeconds& kill_seconds) {
-  std::vector<Plan> plans;
-  Mechanics mechanics;
-  for (const auto& [target, count] : kWaveRoster) {
-    plans.push_back(fight(str(target).c_str(), str(target).c_str(), count));
-    mechanics[target] = {.uptime = kUptime};
-  }
-  plans.push_back(fight(kFinalBoss, kFinalBoss));
-  mechanics[intern(kFinalBoss)] = {.uptime = kUptime};
-  plans.push_back(puzzle("between waves", kPerWaveSeconds * (kWaves + 1)));
-  return encounter::build(kFortisColosseum, plans, kill_seconds, mechanics);
+  return encounter::build(kFortisColosseum, plans(), kill_seconds, mechanics());
+}
+
+std::optional<encounter::Answer> answer(const KillSeconds& kill_seconds, const Objective& objective) {
+  auto built = run(kill_seconds);
+  const auto runs = encounter::runs_for(item_chances(), objective);
+  if (!built || !runs) return std::nullopt;
+  return encounter::Answer{kFortisColosseum, std::move(*built), *runs};
 }
 
 // `{item: seconds}` for the item walk, at `run_seconds(overrides)` - see
 // `costing/raids.item_seconds` for the shape this mirrors.
 OMap<double> item_seconds(const OMap<double>& overrides) {
-  const double* got = overrides.find(intern(kFortisColosseum));
-  const double run = got != nullptr && *got > 0 ? *got : kPublishedSeconds;
+  const double run = run_seconds(overrides);
   OMap<double> found;
   for (const auto& [item, chance] : item_chances())
     if (chance > 0) found[item] = run / chance;
   return found;
+}
+
+Sym activity_for(Sym item) {
+  static const auto priced = encounter::lowered(item_chances());
+  return priced.contains(intern(py::lower(str(item)))) ? intern(kFortisColosseum) : kNoSym;
 }
 
 }  // namespace chunksim::costing::colosseum

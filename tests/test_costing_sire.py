@@ -8,9 +8,10 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing import dps_bridge, oracle, sire
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.wiki import mmg_rates
+from engine.costing import dps_bridge, sire
+from engine import published_rates as oracle
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.wiki import mmg_rates
 
 pytestmark = pytest.mark.skipif(
     not dps_bridge.DPS_AVAILABLE,
@@ -91,14 +92,13 @@ class TestWiredIntoDpsBridge:
     resolution."""
 
     def test_the_sire_is_registered(self) -> None:
-        assert dps_bridge.SCRIPTS["Abyssal Sire"] is sire.SCRIPT
+        assert dps_bridge.SCRIPTS["Abyssal Sire"] == sire.SCRIPT
 
     def _kill(self) -> "dps_bridge.KillEstimate | None":
         picks = {"Ranged-2h": "Twisted bow", "Ranged-feet": "Rune boots"}
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
-        candidates = dps_bridge.candidate_targets(index, "Abyssal Sire", versions)
+        candidates = dps_bridge.candidate_targets(index, "Abyssal Sire")
         return dps_bridge.best_kill(
             loadouts, "Abyssal Sire", candidates, index=index, boss=True
         )
@@ -110,7 +110,7 @@ class TestWiredIntoDpsBridge:
 
     def test_without_the_index_the_lung_phase_cannot_resolve(self) -> None:
         """**Proves the `index` fallback is load-bearing, not cosmetic.**
-        `candidate_targets(index, "Abyssal Sire", versions)` only ever
+        `candidate_targets(index, "Abyssal Sire")` only ever
         returns `Abyssal Sire#...` keys - `Respiratory system` is a
         different monster and is never among them, so without `index` to
         fall back to, the lung phase's target can never be found and the
@@ -118,8 +118,7 @@ class TestWiredIntoDpsBridge:
         picks = {"Ranged-2h": "Twisted bow", "Ranged-feet": "Rune boots"}
         loadouts = dps_bridge.build_loadouts(_chunk_info(), picks, _LEVELS)
         index = dps_bridge.load_monster_index()
-        versions = dps_bridge.version_index(index)
-        candidates = dps_bridge.candidate_targets(index, "Abyssal Sire", versions)
+        candidates = dps_bridge.candidate_targets(index, "Abyssal Sire")
         assert "Respiratory system" not in dict(candidates)
         kill = dps_bridge.best_kill(loadouts, "Abyssal Sire", candidates, boss=True)
         assert kill is None
