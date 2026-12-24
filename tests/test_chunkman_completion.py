@@ -35,7 +35,7 @@ boss. What it leaves undone is pinned below, and has not been investigated.
 
 **The whole run is the C++ engine's**, at two and a half minutes against twenty
 for the Python it was ported from; the two gave the same outcome, step for step,
-when both were run. The small cases above it hold the Python reference.
+when both were run.
 """
 
 from __future__ import annotations
@@ -45,9 +45,8 @@ from typing import Any
 import pytest
 
 from chunksim import _engine
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.runs import completion
-from chunksim.runs.completion import AUTO_COMPLETE_CATEGORIES, LocationSummonedBoss, run_chunkman
+from engine.model.chunkinfo import ChunkInfo
+from engine.runs.completion import AUTO_COMPLETE_CATEGORIES, LocationSummonedBoss, run_chunkman
 
 
 class TestChunkmanLoop:
@@ -81,7 +80,8 @@ class TestChunkmanLoop:
         assert outcome.stuck is False
         assert outcome.every_chunk_unlocked is True
         assert outcome.steps[0].newly_completed == {"Crafting": ["Make a thing"]}
-        assert outcome.final_state.completed_challenges["Crafting"] == {"Make a thing": True}
+        tally = next(row for row in outcome.tallies if row.category == "Crafting")
+        assert (tally.valid, tally.completed) == (1, 1)
         # Never re-completed on a later step, once it's already done.
         assert all("Make a thing" not in step.newly_completed.get("Crafting", []) for step in outcome.steps[1:])
 
@@ -146,10 +146,8 @@ class TestChunkmanLoop:
         """`_auto_grant_summoned_bosses`'s own shape, exercised through a
         full run: a boss with no chunk-resident `Monster` entry at all
         becomes available the moment its registered chunk/section is
-        reachable, via `manual_monsters` - see
-        `KNOWN_LOCATION_SUMMONED_BOSSES`'s own comment for why. Monkeypatch
-        the registry to a synthetic entry rather than relying on the real
-        `The Mimic` one, so this stays a mechanism test."""
+        reachable, via `manual_monsters`. Given a synthetic entry rather than
+        relying on the real `The Mimic` one, so this stays a mechanism test."""
         info = ChunkInfo(
             {
                 "sections": {"1": {"1": []}, "2": {"1": ["1-1"]}},
@@ -159,15 +157,13 @@ class TestChunkmanLoop:
             }
         )
         synthetic = (LocationSummonedBoss(monster="Cave Beast", chunk="1", section="1"),)
-        with pytest.MonkeyPatch.context() as monkeypatch:
-            monkeypatch.setattr(completion, "KNOWN_LOCATION_SUMMONED_BOSSES", synthetic)
-            outcome = run_chunkman(info, {}, start_chunk_id="1", start_section="1", seed=1)
+        outcome = run_chunkman(info, {}, start_chunk_id="1", start_section="1", seed=1, bosses=synthetic)
 
         assert outcome.bosses_missing == ()
-        assert outcome.final_state.manual_monsters.get("Monsters") == {"Cave Beast": True}
+        assert outcome.summoned == {"Cave Beast": True}
 
     def test_a_summoned_boss_never_reached_stays_missing(self) -> None:
-        """The registry itself, unpatched: a chunk the run's own pool never
+        """The registry itself, as shipped: a chunk the run's own pool never
         includes leaves the boss ungranted, same as an ordinary
         chunk-resident one."""
         info = ChunkInfo(

@@ -2,9 +2,7 @@
 
 Every test builds a tiny hand-made chunkinfo blob in a `tmp_path` root and
 passes that root explicitly, so nothing here reads the project's own `cache/`
-or depends on the working directory - which is also what lets the `--jobs 2`
-test work, since a worker process resolves its inputs from the spec rather
-than from where it happened to start.
+or depends on the working directory.
 """
 
 from __future__ import annotations
@@ -15,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from chunksim.runs.batch import derive_seeds, price_steps, run_batch, save_unlock
-from chunksim.store.cache import (
+from engine.runs.batch import derive_seeds, price_steps, run_batch, save_unlock
+from engine.store.cache import (
     EDITED,
     BATCH_META_FILE_NAME,
     CacheMissError,
@@ -30,13 +28,13 @@ from chunksim.store.cache import (
     write_blob,
     write_cache,
 )
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.store.derived_cache import CacheBehaviour, Digests
-from chunksim.derive.pipeline import load_map_state
-from chunksim.runs.simulate import simulate_rolls
-from chunksim.costing import dps_bridge
-from chunksim.runs.timeline import PRICING_MODEL, replay
-from chunksim.derive.unlock import UnlockDelta
+from engine.model.chunkinfo import ChunkInfo
+from engine.store.derived_cache import CacheBehaviour
+from engine.derive.pipeline import load_map_state
+from engine.runs.simulate import simulate_rolls
+from engine.costing import dps_bridge
+from engine.derive.unlock import UnlockDelta
+from chunksim.gui.timeline import PRICING_MODEL, replay
 
 #: 100 starts unlocked; 99/101/356 are its grid neighbours (id +/- 1, +/- 256)
 #: and each declares a connection back to it, so a roll has three candidates
@@ -246,8 +244,7 @@ def test_batch_rejects_nonsense_counts(root: Path, rolls: int, runs: int, jobs: 
 
 
 def test_cache_behaviour_reaches_the_workers(root: Path) -> None:
-    """It travels in the `RunSpec`, so it has to survive being pickled into a
-    worker process - `--jobs` must not quietly change what gets stored."""
+    """`--jobs` must not quietly change what gets stored."""
     run_batch(
         name="Kept",
         payload=_PAYLOAD,
@@ -406,7 +403,7 @@ def test_a_run_is_born_with_its_timeline(root: Path) -> None:
     # `inputs.priced_heuristics` now, so the flag records whether the `dps`
     # extra was there to do the fights - not whether anyone pressed a button
     # afterwards.
-    assert stored["stamp"]["enriched"] is dps_bridge.DPS_AVAILABLE
+    assert stored["stamp"]["enriched"] is dps_bridge.AVAILABLE
     assert stored["stamp"]["model"] == PRICING_MODEL
     assert stored["stamp"]["chunkinfo"] and stored["stamp"]["rates"]
 
@@ -432,43 +429,9 @@ def test_pricing_does_not_change_what_was_rolled(root: Path) -> None:
     assert unpriced.runs[0].rolls == priced.runs[0].rolls
 
 
-def test_slices_are_contiguous_and_overlap_by_one() -> None:
-    """**Contiguous, reversing the striding this used to do.**
-
-    Striding was right when every step was priced from scratch: cost grew
-    along a run, so contiguous slices handed one worker the expensive tail.
-    Incremental pricing inverts that - only a slice's *head* is expensive - and
-    a strided slice never holds two consecutive rolls, so no reuse is possible
-    at all.
-
-    The overlap is the baseline: a slice starting mid-run needs the roll
-    before its head to know what its head added.
-    """
-    from chunksim.runs.batch import _slices
-
-    parts = _slices([["a"], ["b"], ["c"], ["d"], ["e"]], 2)
-
-    assert [[order for order, _ in part] for part in parts] == [[0, 1, 2], [2, 3, 4]]
-    # Every step is owned by exactly one slice; step 2 is carried twice but
-    # reported once - see `price_slice`.
-    owned = sorted(part[0][0] if i == 0 else part[1][0] for i, part in enumerate(parts))
-    assert min(o for part in parts for o, _ in part) == 0
-    assert max(o for part in parts for o, _ in part) == 4
-
-
-def test_more_slices_than_steps_is_not_an_error() -> None:
-    """Asking for 16 slices of a 3-step run produces 3, not 13 empty ones."""
-    from chunksim.runs.batch import _slices
-
-    parts = _slices([["a"], ["b"], ["c"]], 16)
-
-    assert len(parts) == 3
-    assert all(part for part in parts)
-
-
 def test_pricing_a_run_is_the_same_answer_on_one_core_or_several(root: Path) -> None:
     """**The parallelism guarantee, for the second pool.** `--jobs` decides
-    which process a step is priced in and nothing else.
+    which thread a step is priced on and nothing else.
 
     Equality, not closeness: these are sums of floats computed in a fixed
     order per step, so any difference would mean the steps had been mixed up
@@ -478,7 +441,7 @@ def test_pricing_a_run_is_the_same_answer_on_one_core_or_several(root: Path) -> 
     batch = run_batch(name="p", payload=_PAYLOAD, base_map="fray", rolls=3, seed=6, root=root)
     map_id = f"{batch.name}/{batch.runs[0].name}"
     steps = replay(read_cache(map_id, root)["data"]["chunks"]["unlocked"],
-                   read_rolls(map_id, root))
+                   read_rolls(map_id, root)["rolls"])
     held = [sorted(step.unlocked) for step in steps]
 
     serial = price_steps(map_id=map_id, held=held, jobs=1, root=root)
@@ -488,14 +451,14 @@ def test_pricing_a_run_is_the_same_answer_on_one_core_or_several(root: Path) -> 
     assert serial == pooled
 
 
-def test_pricing_reports_progress_per_slice(root: Path) -> None:
-    """A worker cannot report from inside a slice, so the count is of slices.
+def test_pricing_reports_progress_per_step(root: Path) -> None:
+    """Each step counts twice, once derived and once priced.
     `k/N` is the shape `app.js` parses into a real bar."""
     write_blob("wiki_rates", {}, "test", root=root)
     batch = run_batch(name="p", payload=_PAYLOAD, base_map="fray", rolls=2, seed=6, root=root)
     map_id = f"{batch.name}/{batch.runs[0].name}"
     steps = replay(read_cache(map_id, root)["data"]["chunks"]["unlocked"],
-                   read_rolls(map_id, root))
+                   read_rolls(map_id, root)["rolls"])
     seen: list[tuple[int, int]] = []
 
     price_steps(
@@ -533,7 +496,7 @@ def test_the_three_ways_of_finding_a_base_all_price_the_same(root: Path) -> None
     write_cache("base", _PAYLOAD, root=root)
     batch = run_batch(name="p", payload=_PAYLOAD, base_map="base", rolls=3, seed=6, root=root)
     map_id = f"{batch.name}/{batch.runs[0].name}"
-    steps = replay(read_cache(map_id, root)["data"]["chunks"]["unlocked"], read_rolls(map_id, root))
+    steps = replay(read_cache(map_id, root)["data"]["chunks"]["unlocked"], read_rolls(map_id, root)["rolls"])
     held = [sorted(step.unlocked) for step in steps]
     meta_path = sims_root(root) / batch.name / BATCH_META_FILE_NAME
     stored = json.loads(meta_path.read_text())
@@ -648,7 +611,7 @@ def test_a_run_prices_itself_the_same_way_a_reprice_would(root: Path) -> None:
     map_id = f"{batch.name}/{batch.runs[0].name}"
     stored = read_timeline(map_id, root)
     steps = replay(read_cache(map_id, root)["data"]["chunks"]["unlocked"],
-                   read_rolls(map_id, root))
+                   read_rolls(map_id, root)["rolls"])
 
     added, totals = price_steps(
         map_id=map_id, held=[sorted(step.unlocked) for step in steps], jobs=1, root=root
@@ -660,7 +623,7 @@ def test_a_run_prices_itself_the_same_way_a_reprice_would(root: Path) -> None:
 
 @pytest.mark.real_cache
 def test_a_run_prices_on_the_same_basis_as_the_estimate_tab(
-    real_export: Any, real_state: Any
+    real_state: Any, real_payload: dict[str, Any], tmp_path: Path
 ) -> None:
     """**The property this pricing exists to buy.**
 
@@ -672,39 +635,34 @@ def test_a_run_prices_on_the_same_basis_as_the_estimate_tab(
     level overrides, and read **17,928h against 5,093h** on `fray-sim/run-001`.
 
     Nothing about the two paths' *inputs* differs, so a digest could never have
-    caught this and only an equality test can. It rolls for real and writes
-    nothing: the states come from `simulate_rolls` and the pricing from the
-    same `_Pricer` a run uses.
+    caught this and only an equality test can. It rolls for real, into a root of
+    its own beside links to the real reference data.
     """
-    from chunksim.costing.inputs import estimate_answer
-    from chunksim.runs.batch import _Pricer
-    from chunksim.runs.simulate import simulate_rolls
-    from chunksim.store import cache as cache_module
-    from chunksim.store.derived_cache import cached_derive
+    from engine.costing.estimate import Reference, estimate
+    from engine.costing.inputs import effective_levels, load_reference
+    from engine.derive.pipeline import derive
+    from engine.runs.batch import final_rates, open_pricer, open_world
+    from engine.store.cache import data_root
+
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "src").mkdir()
+    for link in ("cache/reference", "pyproject.toml", "src/chunksim"):
+        (tmp_path / link).symlink_to(data_root() / link)
+    batch = run_batch(name="basis", payload=real_payload, base_map="fray", rolls=3, seed=4242, root=tmp_path)
+    stored = read_timeline(f"{batch.name}/{batch.runs[0].name}", tmp_path)
 
     state, unlocked = real_state
-    digests = Digests(
-        chunkinfo=cache_module.file_digest(cache_module.chunkinfo_source(None, None)),
-        tasks_map=cache_module.file_digest(
-            cache_module.blob_path(cache_module.TASKS_MAP_BLOB_NAME)
-        ),
-    )
-    pricer = _Pricer.build(real_export, None, digests)
-    assert pricer is not None, "needs cache/reference/wiki_rates.json"
-
-    ledger = simulate_rolls(
-        state, unlocked, rolls=3, seed=4242, on_state=pricer.record()
-    )
-    from chunksim.runs.batch import _step_ids
-
-    steps = _step_ids(unlocked, [record.chunk_id for record in ledger])
-    pricer.price(state, steps)
-    ended = steps[-1]
-
-    answer = estimate_answer(
-        state, ended, cached_derive(state, ended, digests), digests
-    )
-    assert round(pricer.totals[-1], 2) == round(sum(answer.result.buckets.values()), 2)
+    ended = {**unlocked, **dict.fromkeys(batch.runs[0].rolls, True)}
+    derived = derive(state, ended)
+    # The rates worked out again: a root of their own has none of the run's stored.
+    world = open_world(None, tmp_path)
+    pricer = open_pricer(world, tmp_path, batch.name)
+    rates = final_rates(world, pricer, state, ended, derived, tmp_path / "apart")
+    blobs = load_reference(tmp_path, batch.name)
+    reference = Reference(state.info, blobs, dps_bridge.AVAILABLE)
+    answer = estimate(reference=reference, state=state, derived=derived, heuristics=rates,
+                      level_overrides=effective_levels(state, blobs))
+    assert round(stored["totals"][-1], 2) == round(sum(hours for _, hours in answer.buckets), 2)
 
 
 def test_how_much_a_run_cached_never_changes_the_answer(root: Path) -> None:
@@ -716,7 +674,7 @@ def test_how_much_a_run_cached_never_changes_the_answer(root: Path) -> None:
     implying: the obvious optimisation here is to drop the held states and read
     them off disk instead, which would make this test's subject real. (It was
     tried and measured: the peak is set by the pricing phase, not by the
-    states, so it bought nothing. See `_Pricer`.)
+    states, so it bought nothing.)
 
     One test over the three rather than a parametrised one: the assertion is
     that they *agree*, which no single run can make on its own.
@@ -731,32 +689,17 @@ def test_how_much_a_run_cached_never_changes_the_answer(root: Path) -> None:
         stored = read_timeline(f"{batch.name}/{batch.runs[0].name}", root)
         series[behaviour] = (stored["added"], stored["totals"])
 
-    assert len(series) == 3, "a new cache behaviour needs a decision in _Pricer"
+    assert len(series) == 3, "a new cache behaviour needs a decision about what a run holds"
     first = series[CacheBehaviour.ALL]
     assert len(first[1]) == 5
     assert all(other == first for other in series.values())
 
 
-def test_the_step_ids_walk_the_run_forwards(root: Path) -> None:
-    """`timeline.replay` recovers these by subtracting the later rolls off the
-    final set, because it has no base map; a run has one, so it adds."""
-    from chunksim.runs.batch import _step_ids
-
-    steps = _step_ids({"a": True}, ["b", "c"])
-
-    assert steps == [{"a": True}, {"a": True, "b": True}, {"a": True, "b": True, "c": True}]
-    # Each is its own dict - a shared one would make every step the last one.
-    assert steps[0] == {"a": True}
-
-
-
 def test_a_pooled_batch_reports_every_roll_as_it_happens(root: Path) -> None:
     """**The bar used to stand at zero until a whole run landed.**
 
-    A worker cannot call back into this process, so the pooled path reported
-    only per run - `2/3 runs` on a long batch is two updates across minutes,
-    and a fifty-roll run looked frozen. `run_batch` now carries each roll out
-    over a manager queue and turns it back into an `on_roll` call here.
+    Reporting only per run, `2/3 runs` on a long batch is two updates across
+    minutes, and a fifty-roll run looks frozen.
 
     Asserts the *count*, not the order: rolls arrive from several runs at once
     and interleave, which is why the page shows a tally rather than a name.
@@ -774,9 +717,8 @@ def test_a_pooled_batch_reports_every_roll_as_it_happens(root: Path) -> None:
 
 
 def test_reporting_does_not_change_what_a_pooled_batch_produces(root: Path) -> None:
-    """**`--jobs` must never change a result, and nor may watching it.** The
-    queue is one-way: reports travel out, nothing travels in, and nothing a
-    worker sends can reach what a worker computes."""
+    """**`--jobs` must never change a result, and nor may watching it.** Reports
+    travel out and nothing travels in."""
     quiet = run_batch(
         name="Quiet", payload=_PAYLOAD, base_map="fray", rolls=3, runs=3, seed=11, jobs=2, root=root
     )

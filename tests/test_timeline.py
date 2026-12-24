@@ -13,10 +13,10 @@ from typing import Any
 
 import pytest
 
-from chunksim.runs.batch import run_batch
-from chunksim.store.cache import ROLLS_FILE_NAME, read_cache, sims_root, write_blob, write_cache
-from chunksim.costing.estimate import EstimateResult, ItemEstimate, SkillEstimate
-from chunksim.runs.timeline import added_hours, count_check
+from engine.runs.batch import run_batch
+from engine.store.cache import ROLLS_FILE_NAME, read_cache, sims_root, write_blob, write_cache
+from engine.costing.estimate import EstimateResult, ItemEstimate, SkillEstimate
+from engine.runs.timeline import added_hours
 from chunksim.gui.timeline import (
     Step,
     matches as timeline_matches,
@@ -79,33 +79,16 @@ def test_a_run_replays_one_state_per_roll_plus_a_baseline() -> None:
 def test_the_starting_set_is_whatever_the_rolls_did_not_add() -> None:
     """The subtraction that makes a run self-contained."""
     assert starting_set({"100", "101", "102"}, ["101", "102"]) == frozenset({"100"})
-    assert count_check({"100", "101", "102"}, ["101", "102"])
 
 
-@pytest.mark.parametrize(
-    ("final", "rolls"),
-    [
-        ({"100", "101"}, ["101", "101"]),        # a chunk rolled twice
-        ({"100", "101"}, ["101", "999"]),        # a roll the payload never gained
-    ],
-)
-def test_a_ledger_that_does_not_account_for_the_payload_is_reported(
-    final: set[str], rolls: list[str]
-) -> None:
-    """Neither is possible today and both would shift every step by one."""
-    assert not count_check(final, rolls)
-
-
-def test_the_check_cannot_see_a_roll_of_a_chunk_already_held() -> None:
+def test_the_subtraction_cannot_see_a_roll_of_a_chunk_already_held() -> None:
     """**Stated as a test so the guarantee is not read as stronger than it is.**
 
-    Subtracting an already-held chunk leaves a set one smaller and the counts
-    still balance, so step 0 would quietly show one chunk too few. Catching it
-    needs the base map, which is the very thing `replay` is built not to
-    require - so the invariant lives in `neighbours.py`, which never offers an
-    unlocked chunk, and not here.
+    Subtracting an already-held chunk leaves a set one smaller, so step 0 would
+    quietly show one chunk too few. Catching it needs the base map, which is
+    the very thing `replay` is built not to require - so the invariant lives in
+    `neighbours.py`, which never offers an unlocked chunk, and not here.
     """
-    assert count_check({"100", "101"}, ["100"])
     assert starting_set({"100", "101"}, ["100"]) == frozenset({"101"})
 
 
@@ -206,7 +189,6 @@ def test_a_real_run_replays_to_the_payload_simulate_wrote(root: Path) -> None:
 
     steps = replay(final, ledger)
 
-    assert count_check(final, rolled_chunks(ledger))
     assert len(steps) == 5
     assert steps[0].unlocked == frozenset({"100"}), "the run started where the base map was"
     assert steps[-1].unlocked == frozenset(final)

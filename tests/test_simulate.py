@@ -8,16 +8,21 @@ persisting a payload is `tests/test_batch.py`'s.
 from __future__ import annotations
 
 import json
+import random
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.derive.pipeline import MapState, derive
-from chunksim.runs.simulate import (
+from engine.model.chunkinfo import ChunkInfo
+from engine.derive.graph import SectionGraph
+from engine.derive.pipeline import MapState, derive, same_answer
+from engine.model.pycompat import Random
+from engine.runs.simulate import (
     CarryDivergedError,
+    RolledState,
+    Roller,
     UnlockRecord,
     roll_pool,
     simulate_rolls,
@@ -294,8 +299,8 @@ def test_carrying_areas_reaches_the_same_states_as_deriving_cold(
     Minutes, not seconds - hence `slow`. If this ever fails, the flag is
     wrong, not the test: the cold half is the definition.
     """
-    from chunksim.derive.pipeline import load_map_state
-    from chunksim.store.cache import data_root, read_cache
+    from engine.derive.pipeline import load_map_state
+    from engine.store.cache import data_root, read_cache
 
     envelope = read_cache(map_id, root=data_root())
     state, unlocked = load_map_state(envelope["data"], real_export, real_tasks_map)
@@ -318,59 +323,40 @@ def test_carrying_areas_reaches_the_same_states_as_deriving_cold(
     assert ledgers[True] == ledgers[False], f"{map_id}: the runs diverged"
     assert len(seen[True]) == len(seen[False]) > 1
     for order, (cold, carried) in enumerate(zip(seen[False], seen[True])):
-        assert carried == cold, f"{map_id}: state {order} differs"
+        assert same_answer(carried, cold), f"{map_id}: state {order} differs"
 
 
-def test_a_carried_run_checks_itself_against_a_cold_derivation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def _rolled_once(*, carry: bool) -> tuple[Any, RolledState]:
+    """A run one roll in, and that same place as a *different* derivation of it."""
+    info = _chunk_info(sections={"101": {"0": ["100"]}})
+    state = _state(chunk_info=info)
+    held = {"100": True, "101": True}
+    roller = Roller(state, SectionGraph(info), {"100": True}, Random(random.Random(1).getstate()[1]), None, carry)
+    assert roller.roll.chunk_id == "101", "the fixture should roll"
+    out = derive(state, held)
+    return roller, RolledState(held, replace(out, expanded={**out.expanded, "999": True}))
+
+
+def test_a_carried_run_checks_itself_against_a_cold_derivation() -> None:
     """**What makes carrying safe enough to be the default.**
 
     The carry is measured rather than proved, so a run does not merely trust
     it: the state it finishes on is re-derived the ordinary way and compared,
     and that verified copy is the only one anything else gets to read. Here
-    the cold re-derivation is made to disagree, and the run refuses rather
+    the state it finishes on is made to disagree, and the run refuses rather
     than saving a number it cannot stand behind.
     """
-    info = _chunk_info(sections={"101": {"0": ["100"]}})
-    state = _state(chunk_info=info)
+    roller, disagreeing = _rolled_once(carry=True)
 
-    assert simulate_rolls(state, {"100": True}, rolls=1, seed=1), "the fixture should roll"
-
-    # Make the *verifying* derivation differ from the carried one.
-    from chunksim.runs import simulate as module
-
-    calls = {"n": 0}
-    original = derive
-
-    def unstable(*args: Any, **kwargs: Any) -> Any:
-        calls["n"] += 1
-        out = original(*args, **kwargs)
-        if kwargs.get("carry_areas") is None and calls["n"] > 2:
-            return replace(out, expanded_chunks={**out.expanded_chunks, "999": True})
-        return out
-
-    monkeypatch.setattr(module, "derive", unstable)
-
+    roller.finish(1, roller.now)
     with pytest.raises(CarryDivergedError, match="different derivation"):
-        simulate_rolls(state, {"100": True}, rolls=1, seed=1)
+        roller.finish(1, disagreeing)
 
 
-def test_not_carrying_skips_the_check_entirely(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_not_carrying_skips_the_check_entirely() -> None:
     """The cold path is the definition, so it has nothing to check against -
-    and must not pay for a second derivation of its own answer."""
-    info = _chunk_info(sections={"101": {"0": ["100"]}})
-    state = _state(chunk_info=info)
-    from chunksim.runs import simulate as module
+    and must not pay for a second derivation of its own answer. A state that
+    would fail the comparison goes by unremarked, so there was none."""
+    roller, disagreeing = _rolled_once(carry=False)
 
-    calls = {"n": 0}
-    original = derive
-
-    def counted(*args: Any, **kwargs: Any) -> Any:
-        calls["n"] += 1
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(module, "derive", counted)
-    simulate_rolls(state, {"100": True}, rolls=1, seed=1, carry_areas=False)
-
-    assert calls["n"] == 2, "one derivation per state, and no verifying third"
+    roller.finish(1, disagreeing)

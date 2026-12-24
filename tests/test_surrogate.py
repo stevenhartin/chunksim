@@ -7,24 +7,29 @@ from typing import Any
 
 import pytest
 
-from chunksim.runs import surrogate
-from chunksim.runs.surrogate import BIG_HOURS, Guess, Sample
+from engine.runs import surrogate
+from engine.runs.surrogate import BIG_HOURS, Guess, Sample
 
 
-def _table(*rows: tuple[str, set[str], float]) -> dict[str, Any]:
-    return surrogate.build(Sample(chunk=c, held=frozenset(h), added=a) for c, h, a in rows)
+def _samples(*rows: tuple[str, set[str], float]) -> list[Any]:
+    return [Sample(chunk=c, held=frozenset(h), added=a) for c, h, a in rows]
+
+
+def _table(*rows: tuple[str, set[str], float]) -> Any:
+    return surrogate.build(_samples(*rows))
 
 
 def test_a_chunks_cost_is_keyed_on_which_big_chunks_are_already_held() -> None:
     """**The bimodal case the context key exists for.** `11574` costs 904 hours
     or nothing depending on whether `11573` came first: the skill requirement
     is attributed to whichever chunk introduces it."""
-    table = _table(
+    rows: tuple[tuple[str, set[str], float], ...] = (
         ("11573", set(), 544.0), ("11573", set(), 552.0),
         ("11574", set(), 904.0), ("11574", set(), 903.0),
         ("11574", {"11573"}, 0.02), ("11574", {"11573"}, 0.02),
     )
-    assert set(table[surrogate.BIG]) == {"11573", "11574"}
+    table = _table(*rows)
+    assert set(surrogate.big_chunks(_samples(*rows))) == {"11573", "11574"}
     first = surrogate.lookup(table, "11574", set())
     after = surrogate.lookup(table, "11574", {"11573", "99999"})
     assert first is not None and after is not None
@@ -64,15 +69,6 @@ def test_samples_come_from_exact_rolls_only_and_carry_what_was_held() -> None:
     ]
 
 
-def test_the_table_pickles_as_plain_data() -> None:
-    import pickle
-
-    table = _table(("A", set(), 1.0), ("A", {"B"}, 2.0), ("B", set(), 30.0))
-    again = pickle.loads(pickle.dumps(table))
-    assert again == table
-    assert surrogate.lookup(again, "A", {"B"}) == surrogate.lookup(table, "A", {"B"})
-
-
 @pytest.mark.slow
 @pytest.mark.real_cache
 def test_a_surrogate_batch_stops_every_run_where_the_exact_one_does(
@@ -85,12 +81,12 @@ def test_a_surrogate_batch_stops_every_run_where_the_exact_one_does(
     not a roll took the table. That is the claim; this runs a real batch both
     ways from the same seeds and compares each run's outcome, step and chunk,
     and asserts the table was actually consulted so the comparison means
-    something. Minutes, not seconds - hence `slow`.
+    something. The table is taught by the first fifth of the runs by number, and
+    sixteen runs leave that too few to have rolled one chunk twice.
     """
-    from chunksim.runs import grind
-    from chunksim.runs.batch import run_batch
-    from chunksim.store.cache import data_root, read_cache
-    from chunksim.store.derived_cache import CacheBehaviour
+    from engine.runs.batch import run_batch
+    from engine.store.cache import data_root, read_cache
+    from engine.store.derived_cache import CacheBehaviour
 
     envelope = read_cache("fray", root=data_root())
     payload = envelope["data"]
@@ -105,15 +101,13 @@ def test_a_surrogate_batch_stops_every_run_where_the_exact_one_does(
             (root / link).symlink_to(data_root() / link)
         batch = run_batch(
             name=f"surrogate-oracle-{label}", payload=payload, base_map="fray",
-            rolls=8, runs=16, jobs=4, seed=20260829, root=root,
-            cache_behaviour=CacheBehaviour.ALL, body=grind.run_grind,
-            legs=grind.leg_plan(), stop_over_hours=25.0, surrogate=fraction,
+            rolls=8, runs=40, jobs=4, seed=20260829, root=root,
+            cache_behaviour=CacheBehaviour.ALL, stop_over_hours=25.0, surrogate=fraction,
         )
         rows: dict[int, tuple[Any, Any, Any]] = {}
         for result in batch.runs:
-            outcome = result.extra.get("grind", {})
-            rows[result.seed] = (outcome.get("outcome"), outcome.get("step"), outcome.get("chunk"))
-            guessed += len(result.extra.get("provisional_added") or ()) if label == "surrogate" else 0
+            rows[result.seed] = (result.grind.reason, result.grind.step, result.grind.chunk)
+            guessed += len(result.series.provisional_added) if label == "surrogate" else 0
         decisions[label] = rows
 
     assert set(decisions["exact"]) == set(decisions["surrogate"])
