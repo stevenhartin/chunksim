@@ -21,25 +21,25 @@ Value with_map(const std::string& map_id, const Value& rest, Arena& arena) {
 
 int sections(Namespace& args) {
   const Loaded loaded = load_state(args);
-  const auto derived = derive_cached(args, loaded);
+  const Derived derived = derived_of(loaded);
   const std::string map_id = args.required("map_id");
   const auto target = args.text("target"), path = args.text("export_json");
   Arena arena;
   if (!target) {
     std::size_t total = 0;
-    for (const auto& [_, open] : derived->reachable) total += open.size();
+    for (const auto& [_, open] : derived.reachable) total += open.size();
     if (!json_only(args)) {
       say("map                " + map_id);
       say("unlocked chunks    " + std::to_string(loaded.unlocked().size()));
-      say("sectioned chunks   " + std::to_string(derived->reachable.size()));
+      say("sectioned chunks   " + std::to_string(derived.reachable.size()));
       say("reachable sections " + std::to_string(total));
     }
     if (path)
       emit_json(Obj(arena)("map_id", text_value(map_id))("unlocked_chunks", count_of(loaded.unlocked().size()))(
-                    "sections", as_dict(derived->reachable, arena)), *path);
+                    "sections", as_dict(derived.reachable, arena)), *path);
     return 0;
   }
-  const auto entries = describe_sections(expand_chunk_areas(loaded.unlocked(), kEmptyDict), derived->reachable, *loaded.world.info);
+  const auto entries = describe_sections(expand_chunk_areas(loaded.unlocked(), kEmptyDict), derived.reachable, *loaded.world.info);
   if (*target == "list") {
     if (!json_only(args)) {
       const Limit limit = args.integer("limit");
@@ -75,8 +75,8 @@ int sections(Namespace& args) {
 
 int sources(Namespace& args) {
   const Loaded loaded = load_state(args);
-  const auto derived = derive_cached(args, loaded);
-  const SourceIndex& index = derived->index;
+  const Derived derived = derived_of(loaded);
+  const SourceIndex& index = derived.index;
   const std::string map_id = args.required("map_id");
   const auto category = args.text("category"), path = args.text("export_json");
   Arena arena;
@@ -262,18 +262,18 @@ int skill_tasks(const Namespace& args, const Loaded& loaded, const std::string& 
 
 int tasks(Namespace& args) {
   const Loaded loaded = load_state(args);
-  const auto derived = derive_cached(args, loaded);
+  const Derived derived = derived_of(loaded);
   const std::string map_id = args.required("map_id");
   const auto category = args.text("category");
-  if (!category) return tasks_summary(args, loaded, *derived, map_id);
-  if (*category == "BiS") return bis_tasks(args, derived->bis, map_id);
-  if (const CategoryTasks* other = other_category(*derived, *category)) return other_tasks(args, loaded, *other, map_id);
+  if (!category) return tasks_summary(args, loaded, derived, map_id);
+  if (*category == "BiS") return bis_tasks(args, derived.bis, map_id);
+  if (const CategoryTasks* other = other_category(derived, *category)) return other_tasks(args, loaded, *other, map_id);
   const Sym skill = intern(*category);
-  if (const SkillTasks* held = derived->tasks.find(skill)) return skill_tasks(args, loaded, *category, *held, map_id);
+  if (const SkillTasks* held = derived.tasks.find(skill)) return skill_tasks(args, loaded, *category, *held, map_id);
   if (mapping(loaded.world.info->data(), "challenges").find(skill) == nullptr)
     return error("unknown task category: " + py::repr(std::string_view(*category)));
   std::vector<Sym> names;
-  for (const auto& [name, _] : sub(derived->challenges.valid, skill)) names.push_back(name);
+  for (const auto& [name, _] : sub(derived.challenges.valid, skill)) names.push_back(name);
   if (!json_only(args)) {
     say("map      " + map_id);
     say("category " + *category);

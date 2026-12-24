@@ -1,5 +1,6 @@
 #include "cli2/common.hpp"
 
+#include <future>
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
@@ -62,9 +63,10 @@ Loaded load_state(const Namespace& args, const std::string& map_id, const World*
   return out;
 }
 
-std::shared_ptr<const Derived> derive_cached(const Namespace& args, const Loaded& loaded, const Dict& unlocked) {
-  return derived_cache::derive(loaded.state(), unlocked, derived_cache::Keys(loaded.state(), loaded.world.digests),
-                               {.refresh = args.flag("recompute")});
+std::array<Derived, 2> derived_of(const MapState& one, const Dict& held, const MapState& other, const Dict& also_held) {
+  auto second = std::async(std::launch::async, [&] { return derive(other, also_held); });
+  Derived first = derive(one, held);
+  return {std::move(first), second.get()};
 }
 
 void add_map(Parser& parser) { parser.option("--map", "map id (default: the sole cached map)").to("map_id"); }
@@ -75,7 +77,6 @@ argparse::Argument& add_export_json(Parser& parser, const char* what) { return p
 void add_derivation(Parser& parser) {
   add_chunkinfo(parser);
   add_export_json(parser);
-  parser.option("--recompute", "ignore any cached derivation and compute (and re-store) a fresh one", argparse::Kind::StoreTrue);
 }
 
 }  // namespace chunksim::cli

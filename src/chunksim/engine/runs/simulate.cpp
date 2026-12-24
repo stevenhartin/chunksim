@@ -99,10 +99,10 @@ std::vector<Sym> roll_pool(const MapState& state, const Dict& unlocked, const De
 }
 
 Roller::Roller(const MapState& state, const SectionGraph& graph, const Dict& unlocked, py::Random random,
-               derived_cache::RollCache* cache, bool carry_areas)
-    : state_(state), graph_(graph), random_(std::move(random)), cache_(cache), carry_(carry_areas) {
+               std::shared_ptr<const Derived> opening, bool carry_areas)
+    : state_(state), graph_(graph), random_(std::move(random)), carry_(carry_areas) {
   now_.unlocked = unlocked;
-  now_.derived = cache != nullptr ? cache->start(state, unlocked) : std::make_shared<const Derived>(derive(state, unlocked));
+  now_.derived = opening != nullptr ? std::move(opening) : std::make_shared<const Derived>(derive(state, unlocked));
 }
 
 std::optional<UnlockRecord> Roller::roll() {
@@ -111,30 +111,22 @@ std::optional<UnlockRecord> Roller::roll() {
   const Sym chunk = choice(pool, random_);
   const std::shared_ptr<const Derived> before = now_.derived;
   now_.unlocked[chunk] = Value::boolean(true);
-  const Derived* carried = carry_ ? before.get() : nullptr;
-  if (cache_ != nullptr) {
-    now_.derived = cache_->rolled(state_, now_.unlocked, carried);
-  } else {
-    Carry carry;
-    if (carried != nullptr) carry = {&carried->expanded, &carried->challenges.valid};
-    now_.derived = std::make_shared<const Derived>(derive(state_, now_.unlocked, carry));
-  }
+  Carry carry;
+  if (carry_) carry = {&before->expanded, &before->challenges.valid};
+  now_.derived = std::make_shared<const Derived>(derive(state_, now_.unlocked, carry));
   return UnlockRecord{++order_, delta_from(*before, *now_.derived, chunk, &state_)};
 }
 
-void Roller::finish(std::size_t kept, const RolledState& at) {
+void Roller::finish(std::size_t kept, const RolledState& at) const {
   if (kept == 0) return;
   if (carry_ && !same_answer(derive(state_, at.unlocked), *at.derived))
     throw CarryDiverged("carrying areas reached a different derivation from deriving cold after " + std::to_string(kept) +
                         " rolls; re-run without --carry-areas, and see pipeline.derive");
-  if (cache_ == nullptr) return;
-  cache_->keep_only(kept);
-  cache_->keep_final(at.unlocked, *at.derived);
 }
 
 std::vector<UnlockRecord> simulate_rolls(const MapState& state, const SectionGraph& graph, const Dict& unlocked,
                                          const SimulateOptions& options) {
-  Roller roller(state, graph, unlocked, py::Random(options.seed), options.cache, options.carry_areas);
+  Roller roller(state, graph, unlocked, py::Random(options.seed), options.opening, options.carry_areas);
   std::vector<UnlockRecord> ledger;
   if (options.on_state) options.on_state(0, roller.now());
   for (int order = 1; order <= options.rolls; ++order) {

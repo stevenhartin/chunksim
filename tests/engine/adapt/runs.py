@@ -41,8 +41,8 @@ def _graph(state: Any) -> Any:
 def _batch(module: Any) -> None:
     run, price, save = module.run_batch, module.price_steps, module.save_unlock
 
-    def run_batch(*, cache_behaviour: Any = "All", **asked: Any) -> Any:
-        return run(module.BatchOptions(behaviour=str(cache_behaviour), **asked))
+    def run_batch(**asked: Any) -> Any:
+        return run(module.BatchOptions(**asked))
 
     def price_steps(*, held: Any, **asked: Any) -> Any:
         found = price(module.PriceOptions(held=[dict.fromkeys(step, True) for step in held], **asked))

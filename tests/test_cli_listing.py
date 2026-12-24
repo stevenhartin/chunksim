@@ -1,6 +1,6 @@
 """Tests for `cli/listing`: `sections`, `sources` and the four-way `tasks` branch.
 
-`project`, `cached_map`, `simulatable` and `derived_entries` come from
+`project`, `cached_map` and `simulatable` come from
 `conftest.py`, so the cache under test is a temporary one rather than the
 project's own.
 """
@@ -694,103 +694,30 @@ def test_simulate_cache_map_writes_a_readable_map(
     assert "unlocked chunks    3" in capsys.readouterr().out
 
 
-def test_a_second_command_reuses_the_first_ones_derivation(
-    project: Path, simulatable: Callable[[], None],
-    derived_entries: Callable[[Path], list[Path]],
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_no_command_writes_what_it_derived(
+    project: Path, simulatable: Callable[[], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The key is the derivation's *inputs*, so unrelated commands over the
-    same state share one entry rather than each keeping their own."""
+    """**Working it out again costs what reading it back did**, and a batch paid
+    to write a hundred megabytes nobody asked for again."""
     simulatable()
-    main(["tasks"])
-    assert len(derived_entries(project)) == 1
-    capsys.readouterr()
+    before = {path for path in (project / "cache").rglob("*") if path.is_file()}
 
-    # A derivation is written over the entry it replaces, as a new file.
-    (stored,) = [entry.stat().st_ino for entry in derived_entries(project)]
+    for command in (["tasks"], ["sections"], ["estimate"], ["unlock", "--chunk", "101"],
+                    ["simulate", "--rolls", "2", "--seed", "1"]):
+        assert main(command) == 0, command
 
-    assert main(["sections"]) == 0
-    assert main(["sources"]) == 0
-    assert [entry.stat().st_ino for entry in derived_entries(project)] == [stored]
-
-    assert main(["sections", "--recompute"]) == 0
-    assert [entry.stat().st_ino for entry in derived_entries(project)] != [stored]
+    assert {path for path in (project / "cache").rglob("*") if path.is_file()} == before
 
 
-def test_recompute_ignores_the_cached_derivation(
-    project: Path, simulatable: Callable[[], None],
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    simulatable()
-    main(["tasks"])
-    capsys.readouterr()
-    fresh = main(["tasks", "--recompute", "--export-json", "-"])
-    recomputed = capsys.readouterr().out
-
-    cached = main(["tasks", "--export-json", "-"])
-
-    assert (fresh, cached) == (0, 0)
-    assert capsys.readouterr().out == recomputed
-
-
-def test_derived_list_summarises_the_cache(
-    project: Path, simulatable: Callable[[], None],
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    simulatable()
-    main(["tasks"])
-    capsys.readouterr()
-
-    assert main(["derived", "list", "--verbose"]) == 0
-
-    out = capsys.readouterr().out
-    assert "entries      1" in out
-    assert ".bin" in out
-
-
-def test_derived_clean_all_empties_the_cache(
-    project: Path, simulatable: Callable[[], None],
-    derived_entries: Callable[[Path], list[Path]],
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    simulatable()
-    main(["tasks"])
-    capsys.readouterr()
-
-    assert main(["derived", "clean", "--all"]) == 0
-
-    assert "removed 1 cached derivations" in capsys.readouterr().out
-    assert derived_entries(project) == []
-
-
-def test_derived_clean_keeps_recently_read_entries(
-    project: Path, simulatable: Callable[[], None],
-    derived_entries: Callable[[Path], list[Path]],
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    simulatable()
-    main(["tasks"])
-    capsys.readouterr()
-
-    assert main(["derived", "clean"]) == 0
-
-    assert "nothing to clean" in capsys.readouterr().out
-    assert len(derived_entries(project)) == 1
-
-
-def test_a_simulated_maps_own_state_is_cached_by_its_run(
-    project: Path, simulatable: Callable[[], None],
-    derived_entries: Callable[[Path], list[Path]],
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """The point of always keeping the finishing state: the map the run saved
-    is derived from it, so reading that map back costs nothing."""
-    simulatable()
-    main(["simulate", "--rolls", "2", "--seed", "1", "--cache-map", "S", "--cache-behaviour",
-          "extremities"])
-    capsys.readouterr()
-    stored = [(entry.name, entry.stat().st_ino) for entry in derived_entries(project)]
-
-    # The saved map's own state is already there: nothing new, nothing rewritten.
-    assert main(["tasks", "--map", "S"]) == 0
-    assert [(entry.name, entry.stat().st_ino) for entry in derived_entries(project)] == stored
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["derived"],
+        ["tasks", "--recompute"],
+        ["simulate", "--rolls", "1", "--cache-behaviour", "all"],
+    ],
+)
+def test_what_managed_the_stored_derivations_went_with_them(argv: list[str]) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main(argv)
+    assert stopped.value.code == 2

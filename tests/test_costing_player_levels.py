@@ -179,26 +179,3 @@ class TestRemoval:
         _link("batch/run-001", "somebody", {"Attack": 2}, tmp_path)
         cache.remove_map("batch", tmp_path)
         assert cache.read_player("batch/run-001", tmp_path) is None
-
-
-class TestThePricingKey:
-    def test_a_run_s_key_follows_the_file_it_reads(self, tmp_path: Path) -> None:
-        """**Keyed on the run's own path, every simulated map digested an
-        empty input** - so linking an account served back the answer computed
-        at the floor, to the person who had just linked it."""
-        from engine.store import derived_cache
-
-        before = derived_cache.pricing_digests(tmp_path, "batch/run-001").player
-        _link("batch", "someone", {"Attack": 100}, tmp_path)
-        after = derived_cache.pricing_digests(tmp_path, "batch/run-001").player
-        assert before == ""
-        assert after and after != before
-
-    def test_it_is_in_the_pricing_key(self) -> None:
-        """**Without it a fresh link served the answer computed against the
-        floor**, which is the one failure a cache key exists to prevent."""
-        from engine.store import derived_cache
-
-        assert "player" in {
-            field.name for field in derived_cache.PricingDigests.__dataclass_fields__.values()
-        }

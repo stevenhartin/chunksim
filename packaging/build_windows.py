@@ -68,7 +68,7 @@ SOURCE_DIR_NAME = "source"
 
 
 #: **No DLL ships beside the program**, so there is none to lose: libcurl, PCRE2,
-#: zstd and the C++ runtime are linked in. The triplet is vcpkg's name for that.
+#: The libraries and the C++ runtime are linked in. The triplet is vcpkg's name for that.
 STATIC = {
     "VCPKG_TARGET_TRIPLET": "x64-windows-static",
     "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
@@ -365,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--vcpkg", type=Path, default=Path(os.environ["VCPKG_ROOT"]) if os.environ.get("VCPKG_ROOT") else None,
-        help="the vcpkg to take libcurl, PCRE2 and zstd from (default: VCPKG_ROOT)",
+        help="the vcpkg to take libcurl and PCRE2 from (default: VCPKG_ROOT)",
     )
     args = parser.parse_args(argv)
 

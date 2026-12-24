@@ -37,6 +37,9 @@ The modules, and what each owns:
   Pieces of work under way go before new runs, so a straggler gets every thread
   the drained queue leaves idle. `spread` lends them to something that must not
   know what a pool is, which is how `costing/dps_bridge` gets its fights fought.
+- `recent` - the last few derivations and prices a server worked out, in memory
+  and filed by what they were computed from. **For the GUI alone**: a command
+  asks once and exits. Whoever asks for one already under way waits for it.
 - `grind` - one run that rolls until a chunk puts more than a given number
   of hours in front of you, or until the pool runs dry. **Owns the stopping
   rule and nothing else about rolling**: it prices each roll as it lands -

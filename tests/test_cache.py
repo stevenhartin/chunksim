@@ -48,23 +48,18 @@ from engine.store.cache import (
     claim_batch,
     claim_sim_batch,
     data_root,
-    derived_path,
-    derived_root,
     file_digest,
     gathering_path,
     gathering_source,
     kind_root,
-    list_derived,
     list_maps,
     map_overrides_path,
     migrate_layout,
     overrides_path,
     overrides_source,
-    prune_derived,
     read_blob,
     read_cache,
     read_chunkinfo,
-    read_derived,
     read_gathering,
     read_map_overrides,
     read_overrides,
@@ -77,7 +72,6 @@ from engine.store.cache import (
     user_data_root,
     write_blob,
     write_cache,
-    write_derived,
     write_map_overrides,
     write_sim_run,
 )
@@ -482,90 +476,6 @@ def test_cleaning_removes_simulations_and_nothing_else(tmp_path: Path) -> None:
     assert list(sims_root(tmp_path).iterdir()) == []
 
 
-# --- the derived cache -------------------------------------------------------
-
-_KEY = "a" * 64 + ".pkl.zst"
-_OTHER_KEY = "b" * 64 + ".pkl.zst"
-
-
-def test_a_derived_entry_round_trips(tmp_path: Path) -> None:
-    write_derived(_KEY, b"payload", root=tmp_path)
-
-    assert read_derived(_KEY, root=tmp_path) == b"payload"
-
-
-def test_a_missing_derived_entry_is_a_miss_not_an_error(tmp_path: Path) -> None:
-    """Every caller's answer to a miss is the same - compute it - so this
-    returns `None` rather than raising."""
-    assert read_derived(_KEY, root=tmp_path) is None
-
-
-def test_reading_a_derived_entry_refreshes_its_last_access(tmp_path: Path) -> None:
-    """mtime *is* the last-accessed field: `prune_derived` reads it, and one
-    `os.utime` needs no lock or ledger to stay correct across processes."""
-    path = write_derived(_KEY, b"payload", root=tmp_path)
-    stale = datetime.now(UTC) - timedelta(days=30)
-    os.utime(path, (stale.timestamp(), stale.timestamp()))
-
-    read_derived(_KEY, root=tmp_path)
-
-    assert list_derived(tmp_path)[0].accessed_at > stale.timestamp()
-
-
-def test_rewriting_a_derived_entry_leaves_one_valid_file(tmp_path: Path) -> None:
-    """Two workers computing the same key wrote the same bytes, so the last
-    atomic rename winning is correct either way - and neither leaves a
-    temp file behind."""
-    write_derived(_KEY, b"first", root=tmp_path)
-    write_derived(_KEY, b"second", root=tmp_path)
-
-    assert read_derived(_KEY, root=tmp_path) == b"second"
-    assert [p.name for p in derived_root(tmp_path).iterdir()] == [_KEY]
-
-
-@pytest.mark.parametrize("key", ["../escape.pkl", "/etc/passwd", "nothex.pkl", "abc", ""])
-def test_a_derived_key_cannot_escape_the_cache_directory(tmp_path: Path, key: str) -> None:
-    with pytest.raises(CacheMissError, match="invalid derived-cache key"):
-        derived_path(key, tmp_path)
-
-
-def test_listing_derived_entries_orders_by_least_recently_used(tmp_path: Path) -> None:
-    write_derived(_KEY, b"old", root=tmp_path)
-    stale = (datetime.now(UTC) - timedelta(days=3)).timestamp()
-    os.utime(derived_path(_KEY, tmp_path), (stale, stale))
-    write_derived(_OTHER_KEY, b"new", root=tmp_path)
-    # Junk in the directory is not an entry.
-    (derived_root(tmp_path) / "notes.txt").write_text("hi", encoding="utf-8")
-
-    assert [entry.key for entry in list_derived(tmp_path)] == [_KEY, _OTHER_KEY]
-    assert list_derived(tmp_path)[0].size == 3
-
-
-def test_pruning_drops_entries_by_last_access_not_creation(tmp_path: Path) -> None:
-    """An entry read every day is worth keeping however old it is."""
-    write_derived(_KEY, b"stale", root=tmp_path)
-    stale = (datetime.now(UTC) - timedelta(days=30)).timestamp()
-    os.utime(derived_path(_KEY, tmp_path), (stale, stale))
-    write_derived(_OTHER_KEY, b"fresh", root=tmp_path)
-
-    removed = prune_derived(tmp_path, max_age_days=14)
-
-    assert [entry.key for entry in removed] == [_KEY]
-    assert [entry.key for entry in list_derived(tmp_path)] == [_OTHER_KEY]
-
-
-def test_pruning_with_no_age_empties_the_cache(tmp_path: Path) -> None:
-    write_derived(_KEY, b"a", root=tmp_path)
-    write_derived(_OTHER_KEY, b"b", root=tmp_path)
-
-    assert len(prune_derived(tmp_path)) == 2
-    assert list_derived(tmp_path) == []
-
-
-def test_pruning_an_absent_cache_is_not_an_error(tmp_path: Path) -> None:
-    assert prune_derived(tmp_path) == []
-
-
 def test_file_digest_tracks_content(tmp_path: Path) -> None:
     path = tmp_path / "export.json"
     path.write_text("{}", encoding="utf-8")
@@ -827,6 +737,29 @@ def test_the_retired_unlocked_kind_migrates_into_edited(tmp_path: Path) -> None:
     assert "unlocked" not in COMPUTED_KINDS
 
 
+def test_migrating_clears_away_the_derivations_an_older_version_stored(tmp_path: Path) -> None:
+    """Nothing writes them now, so nothing else would ever reclaim the space."""
+    stored = tmp_path / "cache" / "derived"
+    stored.mkdir(parents=True)
+    for name in ("a" * 64 + ".pkl.zst", "b" * 64 + ".bin.zst"):
+        (stored / name).write_bytes(b"stored")
+
+    migrate_layout(tmp_path)
+
+    assert not stored.exists()
+
+
+def test_migrating_leaves_a_file_no_version_wrote_there(tmp_path: Path) -> None:
+    stored = tmp_path / "cache" / "derived"
+    (stored / ("c" * 64 + ".bin.zst")).mkdir(parents=True)
+    (stored / "notes.txt").write_text("mine", encoding="utf-8")
+    (stored / ("a" * 64 + ".bin.zst")).write_bytes(b"stored")
+
+    migrate_layout(tmp_path)
+
+    assert sorted(path.name for path in stored.iterdir()) == ["c" * 64 + ".bin.zst", "notes.txt"]
+
+
 def test_reference_stamp_moves_when_a_blob_is_written(tmp_path: Path) -> None:
     """**The guard on the GUI's reference memo, and the only thing under it.**
 
@@ -834,14 +767,13 @@ def test_reference_stamp_moves_when_a_blob_is_written(tmp_path: Path) -> None:
     checked-in overrides in memory for the life of the server, and those
     overrides are a file someone edits by hand. So the memo is validated
     against this rather than merely remembered - a stale copy would not just
-    be old, it would key the enrichment cache, filing fresh numbers under a
-    pre-edit key.
+    be old, it would answer with a number the person has just corrected.
     """
     empty = reference_stamp(tmp_path)
     # One entry per reference file: the rate scrape, the recipes, the aliases,
-    # the courier and bounty tables, and the checked-in overrides. A missing
-    # file stamps as `(0, 0)`, so appearing or vanishing both move it.
-    assert empty == ((0, 0),) * 6, "nothing on disk stamps as absent"
+    # the courier and bounty tables, the checked-in overrides and the gathering
+    # tables. A missing file stamps as `(0, 0)`, so appearing or vanishing both move it.
+    assert empty == ((0, 0),) * 7, "nothing on disk stamps as absent"
 
     write_blob(WIKI_RATES_BLOB_NAME, {"a": 1}, "test", tmp_path)
     written = reference_stamp(tmp_path)
@@ -934,8 +866,7 @@ def test_an_override_path_cannot_be_talked_into_a_traversal(tmp_path: Path) -> N
 
 def test_overrides_round_trip_and_an_empty_write_removes_the_file(tmp_path: Path) -> None:
     """**Removing rather than writing `{}`** keeps "no corrections" a single
-    state on disk, so `pricing_digests` cannot report two different keys for
-    inputs that price identically."""
+    state on disk, so nothing can tell apart two that price identically."""
     assert read_map_overrides("fray", tmp_path) == {}
 
     write_map_overrides("fray", {"monsters": {"Goblin": {"value": 200.0}}}, tmp_path)

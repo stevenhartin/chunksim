@@ -2,13 +2,13 @@
 
 `fetch`, `simulate`, `unlock`, `commit`, `snapshot`, `timeline`, `cancel`,
 `refresh`,
-`maps/remove`, `derived/prune`, `window`. `_ACTIONS` is the dispatch table
+`maps/remove`, `window`. `_ACTIONS` is the dispatch table
 `server._handle_post` looks them up in - it was already a table before this
 split, which is why this module needed no routing invented for it.
 
 **An action's reply shape decides whether the page polls it.**
 `fetch`/`simulate`/`unlock`/`commit`/`timeline`/`refresh` return a job id and report
-progress while a thread does the work; `maps/remove`/`derived/prune`/`window`/
+progress while a thread does the work; `maps/remove`/`window`/
 `cancel` do the work and return the result. Reading `{ job }` off all of them
 polled `/api/jobs/undefined`, whose 404 silently swallowed the refresh callback
 and left deleted maps on screen.
@@ -817,16 +817,6 @@ def _grind_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
             on_roll=roll,
             should_stop=stop,
             on_phase=phase,
-            # **A grind wants the state it stopped on, not the ones it passed
-            # through.** The answer a grind gives is where the wall is, and
-            # the map it saves is the state at that wall - so the intermediate
-            # derivations are written once and never asked for again. Under
-            # `ALL` a thousand-run batch is ~2.4GB of them at ~118KiB each;
-            # `EXTREMITIES` keeps the shared opening state and each run's
-            # final one, which is exactly what `chunksim tasks --map <run>`
-            # needs to answer immediately. See the engine's
-            # `derived_cache::Behaviour`.
-            cache_behaviour="extremities",
             stop_over_hours=hours,
             surrogate=surrogate,
             extra={
@@ -898,7 +888,7 @@ def _unlock_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
         if chunk_id in state.unlocked:
             raise ValueError(f"chunk {chunk_id} is already unlocked on {map_id}")
         progress(f"deriving {map_id} with {chunk_id}")
-        delta = state.ask(_panels.unlock, chunk_id, root=ctx.root)
+        delta = state.ask(_panels.unlock, chunk_id)
         saved = _saved(_panels.save_unlock(
             name=name,
             payload=envelope["data"],
@@ -1057,17 +1047,10 @@ def _timeline_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     world: the reference data moved, a build with the combat calculator came since, or
     the run predates the current `timeline.PRICING_MODEL`.
 
-    It is still a job rather than an inline answer. Per slice it is one
-    `priced_heuristics` at ~1.3s - of which ~0.7s is `osrs_dps` simulating
-    every reachable fight - against ~7.9ms for each step's `estimate`, and
-    `price_steps` spreads the slices across every core. The result goes to
-    `timeline.json` stamped with what it was computed against, and every later
-    viewing is a file read.
-
-    Derivations come from `cached_derive`, so under the default
-    `--cache-behaviour all` every step is already on disk and the derive cost
-    is zero. Under `extremities` or `none` they are recomputed at ~0.9s each -
-    slower, but not an error, and the progress line says which is happening.
+    It is still a job rather than an inline answer: every step of the run is
+    derived and priced again, which is a second or two of every core for a
+    long one. The result goes to `timeline.json` stamped with what it was
+    computed against, and every later viewing is a file read.
 
     **A grind run is refused rather than repriced.** `price_steps` can only
     produce the final-state basis, and a grind's stored series is priced per
@@ -1253,15 +1236,6 @@ def _remove_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     return {"removed": removed}
 
 
-def _prune_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
-    """Age out cached derivations. Pure recomputation, so nothing is at risk."""
-    # `None` means "all of them", which is what an omitted age asks for.
-    raw = payload.get("older_than")
-    older_than = None if raw is None or raw == "" else float(raw)
-    dropped = cache.prune_derived(ctx.root, max_age_days=older_than)
-    return {"dropped": len(dropped), "freed": sum(entry.size for entry in dropped)}
-
-
 _ACTIONS: dict[str, Callable[[Mapping[str, Any], Context], dict[str, Any]]] = {
     "/api/fetch": _fetch_job,
     "/api/blank": _blank_map,
@@ -1276,7 +1250,6 @@ _ACTIONS: dict[str, Callable[[Mapping[str, Any], Context], dict[str, Any]]] = {
     "/api/cancel": _cancel_job,
     "/api/refresh": _refresh_job,
     "/api/maps/remove": _remove_job,
-    "/api/derived/prune": _prune_job,
     "/api/window": _window_state,
     "/api/settings": _settings_state,
     "/api/heuristic": _heuristic_state,

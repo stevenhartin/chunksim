@@ -72,7 +72,8 @@ int diff(Namespace& args) {
   const std::string first = args.required("map1"), second = args.required("map2");
   const Loaded before = load_state(args, first);
   const Loaded after = load_state(args, second, &before.world);
-  const StateDelta delta = compare(*derive_cached(args, before), *derive_cached(args, after), before.unlocked(), after.unlocked(),
+  const auto [was, now] = derived_of(before.state(), before.unlocked(), after.state(), after.unlocked());
+  const StateDelta delta = compare(was, now, before.unlocked(), after.unlocked(),
                                    first, second, branch ? std::vector{*branch} : std::vector<std::string>());
   if (!json_only(args)) {
     say("map1         " + delta.before_map);

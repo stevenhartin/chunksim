@@ -1,6 +1,6 @@
 """Tests for `cli/io`: `fetch`, `show`, `chunkinfo` and `heuristics`.
 
-`project`, `cached_map`, `simulatable` and `derived_entries` come from
+`project`, `cached_map` and `simulatable` come from
 `conftest.py`, so the cache under test is a temporary one rather than the
 project's own.
 """
@@ -135,7 +135,6 @@ def test_chunkinfo_fetches_and_caches_both_blobs(
 
 def test_a_changed_map_is_not_served_the_old_derivation(
     project: Path, simulatable: Callable[[], None],
-    derived_entries: Callable[[Path], list[Path]],
     online: Callable[[Mapping[str, Any]], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The one failure that would matter: a re-fetch must invalidate."""
@@ -149,7 +148,6 @@ def test_a_changed_map_is_not_served_the_old_derivation(
 
     assert main(["sections"]) == 0
     assert "unlocked chunks    2" in capsys.readouterr().out
-    assert len(derived_entries(project)) == 2
 
 
 def test_heuristics_writes_the_config_and_reports_coverage(

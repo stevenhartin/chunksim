@@ -28,9 +28,7 @@ below attaches the skip. It also means `-m real_cache` selects them.
 
 **Session scope is safe here and is not a cache.** `ChunkInfo`, `MapState` and
 `Derived` are frozen or read-only by construction, so one instance shared across
-tests cannot drift; and `real_derived` calls `pipeline.derive` **directly, never
-`cached_derive`**, so the oracles stay the cache-free correctness signal CLAUDE.md
-says they are. This is one computation shared, not a stored answer reused.
+tests cannot drift. This is one computation shared, not a stored answer reused.
 
 Deliberately small. Anything here is depended on by every test file in the
 project, so a helper earns its place by being duplicated *in substance* - not by
@@ -181,11 +179,7 @@ def real_state(
 
 @pytest.fixture(scope="session")
 def real_derived(real_state: tuple[MapState, dict[str, bool]]) -> Derived:
-    """`pipeline.derive` over the real map - **not** `cached_derive`.
-
-    The oracles exist to catch a defect in this code, so they must not be able
-    to pass by reading an answer this code stored earlier.
-    """
+    """`pipeline.derive` over the real map, worked out once for every oracle."""
     state, unlocked = real_state
     return derive(state, unlocked)
 
@@ -300,14 +294,3 @@ def simulatable(
         )
 
     return prepare
-
-
-@pytest.fixture
-def derived_entries() -> Callable[[Path], list[Path]]:
-    """Everything `cache/derived/` holds under a project root, or nothing."""
-
-    def entries(project: Path) -> list[Path]:
-        directory = project / "cache" / "derived"
-        return sorted(directory.iterdir()) if directory.is_dir() else []
-
-    return entries

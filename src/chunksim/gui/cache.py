@@ -20,7 +20,6 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -103,9 +102,9 @@ WIKI_RATES_BLOB_NAME = "wiki_rates"
 
 #: Per-action experience and tick costs from the wiki's `recipe` table.
 #: Its own blob rather than part of `wiki_rates`: a different API, a much
-#: lower refresh cadence, and `derived_cache.PricingDigests` hashes the rates
-#: blob - folding recipes in would throw away every stored enrichment each
-#: time they were refetched.
+#: lower refresh cadence, and a run's stored hours are dated by the rates
+#: blob - folding recipes in would call every one of them stale each time
+#: they were refetched.
 RECIPES_BLOB_NAME = "wiki_recipes"
 
 #: Upstream item names the wiki now files under a different title, written by
@@ -243,29 +242,6 @@ _OVERLAY_RE = re.compile(r"\d+-W?\d+")
 #: A skill's name, which indexes an icon. Letters only, so the same argument
 #: applies.
 _SKILL_RE = re.compile(r"[A-Za-z]+")
-
-@dataclass(frozen=True)
-class DerivedEntry:
-    """One stored derivation: its key, its size, and when it was last read."""
-
-    key: str
-    size: int
-    accessed_at: datetime
-
-
-def _entries(found: list[tuple[str, int, float]]) -> list[DerivedEntry]:
-    return [DerivedEntry(key, size, datetime.fromtimestamp(at, UTC)) for key, size, at in found]
-
-
-def list_derived(root: Path | None = None) -> list[DerivedEntry]:
-    """Every stored derivation, most recently read first."""
-    return _entries(_store.list_derived(root))
-
-
-def prune_derived(root: Path | None = None, *, max_age_days: float | None = None) -> list[DerivedEntry]:
-    """Drop what has not been read for `max_age_days`, and say what went."""
-    return _entries(_store.prune_derived(root, max_age_days))
-
 
 def gui_profile_dir(root: Path | None = None) -> Path:
     """The browser profile `chunksim-gui`'s app window runs in.
@@ -497,8 +473,8 @@ def reference_stamp(
 ) -> tuple[tuple[int, int], ...]:
     """`(mtime_ns, size)` per reference file, for spotting an edit cheaply.
 
-    **Not a content hash, and not a substitute for one.** `file_digest` keys
-    the caches, where being wrong means serving numbers computed against data
+    **Not a content hash, and not a substitute for one.** `file_digest` dates
+    a run's stored hours, where being wrong means serving numbers computed against data
     that has since changed; this only decides whether an in-process memo of
     those files is still worth keeping, where being wrong once in a while
     means re-reading 2.5MB. A handful of `stat` calls against ~9ms of hashing is what
@@ -514,6 +490,7 @@ def reference_stamp(
         blob_source(COURIER_BLOB_NAME, root),
         blob_source(BOUNTY_BLOB_NAME, root),
         overrides_path(root),
+        _store.gathering_source(root),
     ]
     if map_id is not None:
         # The map's own two, and the ones most likely to move while the

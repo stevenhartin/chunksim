@@ -89,10 +89,8 @@ def test_both_apps_price_one_map_identically(both_apps: Path) -> None:
     """**The regression guard for a divergence that was invisible.**
 
     The CLI applied the `slayer` pins from `heuristics/overrides.json` and the
-    GUI did not, so the same map could price differently by app - and worse,
-    `enrichment_key` hashes a digest of that *file* rather than of whether its
-    pins were applied, so both wrote different values under one key in a shared
-    `cache/derived/`. Last writer won, and the loser's number was plausible.
+    GUI did not, so the same map could price differently by app, and the wrong
+    number was a plausible one.
     """
     from_cli = _estimate(both_apps)
 

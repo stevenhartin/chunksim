@@ -24,7 +24,6 @@
 //     cache/maps/edited/<batch>/        # made by hand: `chunksim unlock --cache-map`, or the GUI
 //     cache/reference/                  # chunkinfo, tasks_map, wiki_rates, wiki_recipes,
 //                                       # wiki_aliases, tile_version
-//     cache/derived/                    # `pipeline.derive` results, content-keyed
 //     cache/assets/                     # section masks, skill icons, CA tier icons
 //     cache/gui/                        # window.json, settings.json, browser profile
 //
@@ -47,20 +46,16 @@
 // rather than re-fetching - the chunk export is a 10MB download and `assets/` is
 // fifteen hundred files pulled one at a time.
 //
-// A third kind of thing lives here: `cache/derived/<key>` holds cached *results*
-// of `pipeline.derive` (see `derived_cache` for the key and the codec). Those
-// are pure derived data - deleting the lot only costs recomputation - which is
-// why `chunksim derived clean` needs no guard while `chunksim maps rm` does.
+// **No derivation is kept here.** An older version filed each one under a hash of
+// what it was computed from; computing it again now costs about what reading it
+// back did, so `migrate_layout` clears those away and nothing writes any more.
 //
 // Everything here is written so a batch can be produced by several processes at
 // once (see `batch`): `claim_sim_batch` uses `mkdir(exist_ok=False)` as an
 // atomic claim rather than a check-then-create, and every write lands through a
 // temp file in the destination directory followed by `os.replace`, so an
 // interrupted run leaves either the old file or the new one and never a
-// half-written envelope that later reads as malformed. The derived cache needs no
-// lock for the same reason plus one more: two processes that computed the same
-// key wrote the same bytes, so either rename winning is correct. Its only mutable
-// field is the mtime `read_derived` touches, which is a single atomic syscall.
+// half-written envelope that later reads as malformed.
 #pragma once
 #include <cstdint>
 #include <filesystem>
@@ -326,7 +321,7 @@ fs::path gathering_path(const Root& root = {});
 // shipped inside the package. **Anything keying a cache on "which tables
 // were these" wants this one**: digesting the write path would say there
 // were no tables on precisely the builds that have them, which is how the
-// gathering layer came to be missing from `PricingDigests` without anything
+// gathering layer came to go unwatched without anything
 // noticing.
 fs::path gathering_source(const Root& root = {});
 // The scraped gathering tables, or `{}` when the file is not there.
@@ -427,8 +422,8 @@ Document read_map_overrides(std::string_view map_id, const Root& root = {});
 // Replace one map's corrections, atomically. An empty dict removes it.
 //
 // Removing rather than writing `{}` keeps "this map has no corrections" a
-// single state on disk, so `pricing_digests` cannot report two different
-// keys for the same effective inputs.
+// single state on disk, so nothing can tell apart two files that
+// amount to the same thing.
 fs::path write_map_overrides(std::string_view map_id, const Dict& overrides, const Root& root = {});
 
 // Create and return a fresh batch directory for `name`, of `kind`.
@@ -524,13 +519,10 @@ fs::path timeline_path(std::string_view map_id, const Root& root = {});
 Document read_timeline(std::string_view map_id, const Root& root = {});
 // Store one run's hours series beside the ledger it belongs to.
 //
-// **A derived artefact filed with its inputs**, which is a thing this
-// layout otherwise avoids - `cache/derived/` exists precisely so computed
-// answers do not sit among the things they were computed from. It earns the
-// exception by being per-run rather than content-keyed: it answers "this
-// run's timeline" and there is exactly one, so the run directory is the
-// only place it could be looked up without an index. `maps rm` takes the
-// directory, so it cannot outlive what it describes.
+// **A computed answer filed with its inputs**, and the only one kept at all: it
+// prices every step of a run, where a single map is quicker to work out than to
+// look up. There is exactly one per run, so the run directory is where it can be
+// found without an index, and `maps rm` takes it away with what it describes.
 fs::path write_timeline(std::string_view map_id, const Dict& payload, const Root& root = {});
 
 // One row of `chunksim maps`: a fetched map, or a simulated batch/run.
@@ -578,46 +570,6 @@ std::vector<std::string> remove_computed(const Root& root = {});
 // worth an exception.
 std::uintmax_t map_size(std::string_view map_id, const Root& root = {});
 
-// The directory cached derivations live in.
-fs::path derived_root(const Root& root = {});
-// The file a derived-cache key names.
-//
-// `key` is a hex digest plus its codec's suffix (`derived_cache` builds
-// it); anything else is rejected before it reaches the filesystem, on the
-// same principle as `split_map_id`.
-fs::path derived_path(std::string_view key, const Root& root = {});
-// Return a cached derivation's bytes, or `None` if there isn't one.
-//
-// Reading is what "used" means here, so this refreshes the file's mtime -
-// one `os.utime`, atomic, needing no lock and no ledger, which is what
-// `prune_derived` then reads as last-accessed. `st_atime` would be the
-// obvious field and is not usable: `relatime`/`noatime` mounts make it a lie.
-//
-// A missing entry is `None` rather than an error, because every caller's
-// response to one is the same: compute it.
-std::optional<std::string> read_derived(std::string_view key, const Root& root = {});
-// Store a cached derivation.
-//
-// Same temp-file-plus-`os.replace` as every other write here, which is what
-// makes concurrent writers safe *without* a lock: two workers that computed
-// the same key wrote the same bytes, so whichever rename lands last is
-// correct either way, and no reader ever sees a partial file.
-fs::path write_derived(std::string_view key, std::string_view blob, const Root& root = {});
-// One cached derivation on disk: `accessed_at` is its mtime.
-struct DerivedEntry {
-  std::string key;
-  std::uintmax_t size = 0;
-  double accessed_at = 0;  // seconds since 1970
-};
-// Every cached derivation, least recently used first.
-std::vector<DerivedEntry> list_derived(const Root& root = {});
-// Delete cached derivations untouched for `max_age_days`, or all of them.
-//
-// Ages on *last access*, not creation: an entry read every day is worth
-// keeping however old it is, and one written a month ago and never read
-// since is not.
-std::vector<DerivedEntry> prune_derived(const Root& root = {}, std::optional<double> max_age_days = {});
-
 // The file `read_chunkinfo` would read: override, env var, then the cache.
 fs::path chunkinfo_source(const std::optional<fs::path>& override = {}, const Root& root = {});
 // Return the parsed chunkinfo export.
@@ -632,13 +584,13 @@ fs::path chunkinfo_source(const std::optional<fs::path>& override = {}, const Ro
 Document read_chunkinfo(const std::optional<fs::path>& override = {}, const Root& root = {});
 // A content hash of `path`, or `""` if it isn't readable.
 //
-// Used to key the derived cache on the reference data a derivation was
-// computed against. sha256 over the whole ~10MB export measures at 4ms
+// Used to date a stored timeline by the reference data it was computed
+// against. sha256 over the whole ~10MB export measures at 4ms
 // (it is hardware-accelerated), so this is cheap enough to do on every
 // invocation and far safer than trusting size and mtime.
 //
 // An unreadable file hashes to `""` rather than raising: the caller is
-// building a cache key, and the honest answer for "I could not identify the
+// dating an answer, and the honest reply for "I could not identify the
 // inputs" is a key that matches nothing.
 std::string file_digest(const fs::path& path);  // empty where there is none
 

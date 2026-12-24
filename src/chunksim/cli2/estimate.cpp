@@ -176,9 +176,9 @@ int estimate(Namespace& args) {
   RatesAhead rates(map_id);
   const Loaded loaded = load_state(args);
   rates.meet(loaded.world);
-  const auto derived = derive_cached(args, loaded);
-  const PricedMap priced = price_map(loaded, loaded.unlocked(), *derived, rates, args.flag("recompute"));
-  const EstimateResult result = costing::estimate(*priced.reference, loaded.state(), *derived, priced.pricing.heuristics,
+  const Derived derived = derived_of(loaded);
+  const PricedMap priced = price_map(loaded, derived, rates);
+  const EstimateResult result = costing::estimate(*priced.reference, loaded.state(), derived, priced.pricing.heuristics,
                                                   costing::effective_levels(loaded.state(), *priced.reference->blobs));
   if (!json_only(args)) print_estimate(priced, result, map_id, bucket, args.integer("limit"));
   if (const auto path = args.text("export_json")) {

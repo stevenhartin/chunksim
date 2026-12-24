@@ -295,9 +295,8 @@ def _completed_levels(map_id: str, ctx: Context) -> dict[str, float]:
     - **What the map is already working on.** A skill's *active* task is the
       highest-level valid one it has; a roll opening something below it changes
       nothing, and the played-out check says so by ticking that task off before
-      the roll. This is the term that costs a derivation - `base`, through
-      the same on-disk cache, ~0.15s where the run left its base state
-      behind and ~0.8s where it did not.
+      the roll. This is the term that costs a derivation - `base`, ~45ms
+      the first time a run is looked at and next to nothing after.
     - **What a completion proves is boost-adjusted, and downwards.** This is
       the active list's own quantity, so it has to be that function's number:
       `boosts::completed_ceiling`, not the export's `Level`.
@@ -397,7 +396,7 @@ def _knob_heuristics(map_id: str, ctx: Context) -> Any:
     prices = ctx.derivations.reference(map_id or None)
     if not map_id:
         return prices.heuristics
-    return ctx.derivations.load(map_id).ask(_panels.price, root=ctx.root, prices=prices)
+    return ctx.derivations.load(map_id).ask(_panels.price, prices=prices)
 
 
 def _step_view(map_id: str, step: int, ctx: Context) -> MapView:
@@ -626,7 +625,7 @@ def grind_payload(batch: str, ctx: Context) -> dict[str, Any]:
     hundred.
 
     **The aggregate is computed here rather than stored**, which is the same
-    call `cache/derived/` embodies: a statistic kept beside its inputs goes
+    call as not storing a derivation: a statistic kept beside its inputs goes
     stale silently, and adding one later would mean re-running the batch. An
     interrupted grind still collates from whatever finished, exactly as an
     interrupted roll batch still lists.
@@ -655,9 +654,9 @@ def roll_detail(map_id: str, index: int, ctx: Context) -> dict[str, Any] | None:
     So this prices two steps, `k-1` and `k`, through the same walk the bars go
     through, on the same basis: the rates of the state the run *ends* in.
     Pricing the pair against themselves would put a pie under a bar that
-    measured something else. On a run whose timeline has been computed both
-    derivations are already in `cache/derived/`, which is the case this is
-    fast in.
+    measured something else. The engine works the three worlds out side by
+    side and remembers them, so the first click on a run is the slow one and
+    stepping along it derives one more each time.
 
     `None` rather than an error when it cannot be priced - no export, no
     scraped rates, or step 0, which is a baseline and not a roll. The overlay
@@ -678,7 +677,7 @@ def roll_detail(map_id: str, index: int, ctx: Context) -> dict[str, Any] | None:
         prices = ctx.derivations.reference(map_id)
         shelf = ctx.derivations.export().shelf
         result = _panels.roll_cost(
-            shelf, prices, payload, held, sorted(steps[-1].unlocked), root=ctx.root
+            shelf, prices, payload, held, sorted(steps[-1].unlocked)
         )
     except (CacheMissError, OSError):
         return None

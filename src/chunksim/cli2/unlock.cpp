@@ -19,10 +19,10 @@ int unlock(Namespace& args) {
   const Loaded loaded = load_state(args);
   const std::string map_id = args.required("map_id");
   const Sym chunk = intern(args.required("chunk_id"));
-  const auto before = derive_cached(args, loaded);
   Dict with = loaded.unlocked();
   with[chunk] = Value::boolean(true);
-  const UnlockDelta delta = delta_from(*before, *derive_cached(args, loaded, with), chunk, &loaded.state());
+  const auto [before, after] = derived_of(loaded.state(), loaded.unlocked(), loaded.state(), with);
+  const UnlockDelta delta = delta_from(before, after, chunk, &loaded.state());
   const auto wanted = args.text("cache_map");
   const auto saved = wanted ? std::optional(save(args, delta)) : std::nullopt;
   if (!json_only(args)) {

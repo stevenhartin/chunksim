@@ -491,6 +491,7 @@ def test_skipping_a_roll_that_wants_nothing_new_costs_the_same(map_id: str, tmp_
     `Series.provisional`.
     """
     from engine.runs.batch import open_pricer, open_world, price_detail
+    from engine.runs.recent import Answers
     from engine.store.cache import data_root, read_cache
 
     _real_root(tmp_path)
@@ -503,11 +504,12 @@ def test_skipping_a_roll_that_wants_nothing_new_costs_the_same(map_id: str, tmp_
 
     world = open_world(None, tmp_path)
     pricer = open_pricer(world, tmp_path, "skip")
+    answers = Answers(16, 8)
     held = [dict.fromkeys(payload["chunks"]["unlocked"], True)]
     for chunk in run.rolls:
         held.append({**held[-1], chunk: True})
     priced = [
-        round(price_detail(world, pricer, payload, held[order - 1:order + 1], held[order], tmp_path).total_hours, 4)
+        round(price_detail(world, pricer, payload, held[order - 1:order + 1], held[order], answers).total_hours, 4)
         for order in range(1, len(held))
     ]
 

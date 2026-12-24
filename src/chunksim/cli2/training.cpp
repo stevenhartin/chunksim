@@ -242,14 +242,14 @@ int report_export(const Namespace& args, const std::optional<std::string>& skill
   // No ids to resolve: only the rules are borrowed, never what the player has done.
   const OMap<Sym> no_ids;
   loaded.map = load_map_state(*top.payload, loaded.world.info, &no_ids);
-  const auto derived = derive_cached(args, loaded);
-  const PricedMap priced = price_map(loaded, loaded.unlocked(), *derived, rates);
-  const coverage::Reachability reach(*derived, loaded.state());
+  const Derived derived = derived_of(loaded);
+  const PricedMap priced = price_map(loaded, derived, rates);
+  const coverage::Reachability reach(derived, loaded.state());
   Statuses statuses;
   std::size_t methods = 0;
   for (const Sym name : sorted_skills()) {
     statuses.emplace_back(name, coverage::statuses_for(*loaded.world.info, priced.pricing.heuristics, name,
-                                                       sub(derived->challenges.valid, name), false, Status::Uncompletable, reach));
+                                                       sub(derived.challenges.valid, name), false, Status::Uncompletable, reach));
     methods += statuses.back().second.size();
   }
   if (const auto path = args.text("export_json")) {
@@ -315,8 +315,8 @@ int report_map(const Namespace& args, const std::optional<std::string>& skill) {
   RatesAhead rates(map_id);
   const Loaded loaded = load_state(args);
   rates.meet(loaded.world);
-  const auto derived = derive_cached(args, loaded);
-  const PricedMap priced = price_map(loaded, loaded.unlocked(), *derived, rates, args.flag("recompute"));
+  const Derived derived = derived_of(loaded);
+  const PricedMap priced = price_map(loaded, derived, rates);
   const costing::SkillLevels at = costing::effective_levels(loaded.state(), *priced.reference->blobs);
   const auto level = [&](Sym name) {
     const auto* held = at.find(name);
@@ -324,9 +324,9 @@ int report_map(const Namespace& args, const std::optional<std::string>& skill) {
   };
   std::vector<std::pair<Sym, std::optional<TrainingOption>>> best;
   for (const Sym name : sorted_skills())
-    best.emplace_back(name, coverage::best_method(*derived, *loaded.world.info, priced.pricing.heuristics, at, name));
+    best.emplace_back(name, coverage::best_method(derived, *loaded.world.info, priced.pricing.heuristics, at, name));
   std::vector<TrainingOption> methods;
-  if (skill) methods = costing::training_options(*derived, *loaded.world.info, priced.pricing.heuristics, intern(*skill));
+  if (skill) methods = costing::training_options(derived, *loaded.world.info, priced.pricing.heuristics, intern(*skill));
   if (const auto path = args.text("export_json")) {
     Arena arena;
     Obj levels(arena), found(arena), listed(arena);

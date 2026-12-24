@@ -26,7 +26,9 @@
 #include "costing/estimate.hpp"
 #include "model/edits.hpp"
 #include "runs/pool.hpp"
+#include "runs/recent.hpp"
 #include "runs/simulate.hpp"
+#include "store/cache.hpp"
 
 namespace chunksim::runs {
 
@@ -36,7 +38,6 @@ namespace fs = std::filesystem;
 struct World {
   std::shared_ptr<const ChunkInfo> info;
   OMap<Sym> tasks_map;
-  derived_cache::Digests digests;
 };
 World open_world(const std::optional<fs::path>& chunkinfo_path = {}, const cache::Root& root = {});
 
@@ -44,12 +45,15 @@ inline constexpr const char* kFinalBasis = "final";
 inline constexpr const char* kPerStepBasis = "per-step";
 
 // What prices a step. Null where no rates were ever scraped.
-struct Pricer {
-  costing::Reference reference;
-  derived_cache::PricingDigests digests;
+using Pricer = std::shared_ptr<const costing::Reference>;
+Pricer open_pricer(const World& world, const cache::Root& root, std::optional<std::string_view> map_id);
+// Content hashes of the files a stored series was computed from, which is how
+// a reader knows it for an old one.
+struct Digests {
+  std::string chunkinfo, tasks_map, rates, overrides;
 };
-std::shared_ptr<const Pricer> open_pricer(const World& world, const cache::Root& root, std::optional<std::string_view> map_id);
-Value timeline_stamp(const World& world, const Pricer& pricer, const char* basis, Arena& arena);
+Digests digests_of(const std::optional<fs::path>& chunkinfo_path, const cache::Root& root);
+Value timeline_stamp(const Digests& digests, const char* basis, Arena& arena);
 
 // `current` less what `previous` already wanted: what one roll added.
 costing::EstimateResult added_estimate(const costing::EstimateResult* previous, const costing::EstimateResult& current);
@@ -105,7 +109,6 @@ struct BatchOptions {
   std::optional<std::int64_t> seed;
   std::optional<fs::path> chunkinfo_path;
   cache::Root root;
-  derived_cache::Behaviour behaviour = derived_cache::Behaviour::All;
   bool carry_areas = true;
   // Set for a grind: a run ends on the first roll costing more than this.
   std::optional<double> stop_over_hours;
@@ -179,8 +182,11 @@ struct PriceOptions {
 // `on_progress(done, total)` counts each step twice: derived, then priced.
 Series price_steps(const PriceOptions& options);
 // What the last of `held` added, item by item, on `final_held`'s rates.
+//
+// Three worlds to derive and two to estimate, none of which waits on its
+// neighbour, so each set goes out to several threads at once.
 costing::EstimateResult price_detail(const World& world, const Pricer& pricer, const Dict& payload,
-                                     const std::vector<Dict>& held, const Dict& final_held, const cache::Root& root);
+                                     const std::vector<Dict>& held, const Dict& final_held, Answers& answers);
 
 // --- maps made by hand ---
 

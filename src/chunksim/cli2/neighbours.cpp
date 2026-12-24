@@ -7,7 +7,7 @@ namespace {
 
 int neighbours(Namespace& args) {
   const Loaded loaded = load_state(args);
-  const auto entries = eligible_neighbours(loaded.state(), loaded.unlocked(), *derive_cached(args, loaded), SectionGraph(*loaded.world.info));
+  const auto entries = eligible_neighbours(loaded.state(), loaded.unlocked(), derived_of(loaded), SectionGraph(*loaded.world.info));
   const Limit limit = args.integer("limit");
   const std::string map_id = args.required("map_id");
   if (!json_only(args)) {

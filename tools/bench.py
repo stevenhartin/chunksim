@@ -26,12 +26,11 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILT = ROOT / "build/engine/chunksim"
 COMMANDS = (
     "show --map {map}",
-    "tasks --map {map} --recompute",
-    "estimate --map {map} --recompute",
+    "tasks --map {map}",
     "estimate --map {map}",
     "training --map {map}",
-    "simulate --map {map} --rolls 10 --seed 5 --jobs 1 --cache-behaviour none",
-    "simulate --map {map} --rolls 10 --seed 5 --runs 16 --cache-map bench --cache-behaviour none",
+    "simulate --map {map} --rolls 10 --seed 5 --jobs 1",
+    "simulate --map {map} --rolls 10 --seed 5 --runs 16 --cache-map bench",
 )
 
 

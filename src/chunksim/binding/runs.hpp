@@ -32,10 +32,6 @@ inline runs::BatchOptions batch_options(const nb::dict& given, Arena& arena) {
   out.seed = option<std::int64_t>(given, "seed");
   if (const auto path = option<std::string>(given, "chunkinfo_path")) out.chunkinfo_path = *path;
   if (const auto root = option<std::string>(given, "root")) out.root = *root;
-  const std::string behaviour = option<std::string>(given, "cache_behaviour").value_or("all");
-  const auto at = std::ranges::find(derived_cache::kBehaviours, behaviour);
-  if (at == std::end(derived_cache::kBehaviours)) throw std::invalid_argument("unknown cache behaviour");
-  out.behaviour = static_cast<derived_cache::Behaviour>(at - std::begin(derived_cache::kBehaviours));
   out.carry_areas = option<bool>(given, "carry_areas").value_or(true);
   out.stop_over_hours = option<double>(given, "stop_over_hours");
   out.surrogate = option<double>(given, "surrogate");

@@ -104,8 +104,8 @@ The modules, and what each owns:
   what stops the page's boot warm-up re-scraping the wiki on every reload.
 - `derivation.py` - the boundary between the cheap path and the expensive one.
   Loads `ChunkInfo` **lazily**, and holds the `ReferenceBlobs` - the one memo
-  here validated against the files' mtimes, because stale overrides key the
-  enrichment cache. Also `load_step`, which is how a panel describes one roll of
+  here validated against the files' mtimes, because one that
+  went stale would price with numbers somebody has since corrected. Also `load_step`, which is how a panel describes one roll of
   a run rather than the map.
 - `settings.py` - what a preference *means*: the defaults, and the validation
   that refuses rather than coerces. `cache.py` stores it and knows nothing about

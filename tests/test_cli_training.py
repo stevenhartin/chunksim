@@ -153,36 +153,6 @@ def test_the_map_report_names_a_method_for_every_trainable_skill(
         assert option["effective_xp_per_hour"] > 0
 
 
-def test_the_export_report_caches_its_derivation_and_keys_it_honestly(
-    project: Path,
-    cached_map: Callable[[dict[str, Any], dict[str, Any]], None],
-    derived_entries: Callable[[Path], list[Path]],
-) -> None:
-    """**The ceiling state is the biggest derivation there is, and the first
-    version of this command was the one place that never cached it** - every
-    invocation paid ~4.3s of `pipeline.derive` again, which is what made a
-    coverage report read as a slow command. It must be stored like every other
-    subcommand's, and keyed by the real file hashes: a placeholder it once
-    shipped with served a stale pricing straight across an export refetch,
-    because nothing in the key moved when the export did.
-    """
-
-    def stored() -> dict[str, int]:
-        return {entry.name: entry.stat().st_ino for entry in derived_entries(project)}
-
-    cached_map({"chunks": {"unlocked": {"100": "100"}}}, _EXPORT)
-    assert main(["training"]) == 0
-    first = stored()
-    assert first
-
-    assert main(["training"]) == 0
-    assert stored() == first, "the ceiling derivation must be read back"
-
-    cached_map({"chunks": {"unlocked": {"100": "100"}}}, {**_EXPORT, "drops": {"Goblin": {}}})
-    assert main(["training"]) == 0
-    assert len(stored()) == 2 * len(first), "and a refetched export must be another entry"
-
-
 def test_the_ceiling_calls_it_uncompletable_rather_than_unreachable() -> None:
     """**The same test asked of different worlds, and only one is news.** A
     method one map cannot do is the ordinary condition of a chunk map; one the

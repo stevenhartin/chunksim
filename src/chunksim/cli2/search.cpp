@@ -17,9 +17,9 @@ void print_places(const std::vector<LocationHit>& places) {
 int run(Namespace& args) {
   const Loaded loaded = load_state(args);
   const auto world = build_world_index(loaded.world.info);
-  const auto derived = derive_cached(args, loaded);
+  const Derived derived = derived_of(loaded);
   const std::string query = args.required("query");
-  const auto hits = search(world, query, {&loaded.unlocked(), derived.get(), args.list("type"), *args.integer("limit")});
+  const auto hits = search(world, query, {&loaded.unlocked(), &derived, args.list("type"), *args.integer("limit")});
   if (!json_only(args)) {
     say("query " + py::repr(std::string_view(query)));
     say("hits  " + std::to_string(hits.size()));

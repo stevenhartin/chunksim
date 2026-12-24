@@ -10,11 +10,6 @@
 namespace chunksim::cli {
 namespace {
 
-derived_cache::Behaviour behaviour_of(const Namespace& args) {
-  const auto at = std::ranges::find(derived_cache::kBehaviours, args.required("cache_behaviour"));
-  return static_cast<derived_cache::Behaviour>(at - std::begin(derived_cache::kBehaviours));
-}
-
 int clamped(std::int64_t value) { return static_cast<int>(std::min<std::int64_t>(value, std::numeric_limits<int>::max())); }
 
 int to_cache(const Namespace& args) {
@@ -29,7 +24,6 @@ int to_cache(const Namespace& args) {
   options.rolls = clamped(*args.integer("rolls")), options.runs = clamped(*args.integer("runs")), options.jobs = clamped(*args.integer("jobs"));
   options.seed = args.integer("seed");
   options.chunkinfo_path = chunkinfo_option(args);
-  options.behaviour = behaviour_of(args);
   options.carry_areas = args.flag("carry_areas");
   if (args.has("surrogate") && !std::holds_alternative<std::monostate>(args.values.at("surrogate"))) options.surrogate = args.number("surrogate");
   if (!quiet)
@@ -62,13 +56,11 @@ int simulate(Namespace& args) {
   if (count > 1) return error("--runs needs --cache-map: without it there is nowhere to put the runs");
   const Loaded loaded = load_state(args);
   const auto seed = args.integer("seed");
-  derived_cache::RollCache kept(loaded.state(), loaded.world.digests, behaviour_of(args), {}, args.flag("carry_areas"));
   runs::SimulateOptions options;
   options.rolls = clamped(rolls);
   if (seed) options.seed = *seed < 0 ? -static_cast<std::uint64_t>(*seed) : static_cast<std::uint64_t>(*seed);
   else options.seed = std::uint64_t{std::random_device{}()} << 32 | std::random_device{}();
   options.carry_areas = args.flag("carry_areas");
-  options.cache = &kept;
   const auto ledger = runs::simulate_rolls(loaded.state(), SectionGraph(*loaded.world.info), loaded.unlocked(), options);
   const std::string map_id = args.required("map_id");
   if (!json_only(args)) {
@@ -106,8 +98,6 @@ void add_simulate(Parser& root) {
   parser.option("--seed", "RNG seed, for a reproducible run").of(Type::Int);
   parser.option("--cache-map", "save each run as a cached map under NAME, readable with --map").shown("NAME");
   parser.option("--runs", "number of independent simulations to run (needs --cache-map; default: %(default)s)").of(Type::Int).or_else(std::int64_t{1});
-  parser.option("--cache-behaviour", "which derived states to keep in the derivation cache (default: %(default)s)")
-      .among({std::begin(derived_cache::kBehaviours), std::end(derived_cache::kBehaviours)}).or_else(std::string("all"));
   parser.option("--carry-areas", "carry each roll's discovered areas into the next roll's derivation, and check the finished run against a cold "
                                  "one (~1.8x faster; --no-carry-areas derives every roll from scratch)", Kind::OnOff)
       .or_else(true);

@@ -15,10 +15,9 @@ form of runs that disagree. `MapState` and `Derived` are frozen for the same
 reason. `_UNARMED_SOURCES` and `_UNIVERSAL_PRIMARY` are read-only constants and
 are the only module-level data here.
 
-Nothing in here reads the network or the disk. Where a result is expensive
-enough to be worth storing, the storing happens in `store/derived_cache` and
-this layer stays unaware of it - which is what keeps the opt-in oracles an
-honest signal.
+Nothing in here reads the network or the disk, and nothing stores what it
+answers: a derivation is about 45 ms. The GUI remembers the last few, in
+`runs/recent`, and this layer stays unaware of it.
 
 The modules, and what each owns:
 

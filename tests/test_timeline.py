@@ -320,8 +320,8 @@ def test_the_stamp_records_how_the_numbers_were_made_not_only_what_from() -> Non
     model - so a stamp of digests alone matches across them, and a reprice
     would overwrite one quantity with the other under a stamp that looked
     correct. That is the "two computations, one key, last writer wins" shape
-    `costing/inputs` was extracted to prevent, which `derived_cache` warns a
-    digest can never fix: a key separates inputs, never computations.
+    `costing/inputs` was extracted to prevent, and which no digest can fix: a
+    key separates inputs, never computations.
     """
     from chunksim.gui.timeline import FINAL_BASIS, PER_STEP_BASIS
 

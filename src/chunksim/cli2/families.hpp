@@ -16,7 +16,6 @@ void add_diff(Parser& root);
 void add_neighbours(Parser& root);
 void add_simulate(Parser& root);
 void add_maps(Parser& root);
-void add_derived(Parser& root);
 void add_search(Parser& root);
 
 }  // namespace chunksim::cli

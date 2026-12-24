@@ -75,6 +75,7 @@ inline void bind_store(nb::module_& m) {
   s.def("file_digest", &cache::file_digest, "path"_a);
 
   s.def("overrides_path", &cache::overrides_path, root);
+  s.def("gathering_source", &cache::gathering_source, root);
   s.def("overrides_source", &cache::overrides_source, root);
   s.def("read_overrides", [](const Root& at) { return document_of(cache::read_overrides(at)); }, root);
   s.def("write_overrides", [](nb::handle data, const Root& at) {
@@ -137,14 +138,6 @@ inline void bind_store(nb::module_& m) {
     return cache::write_sim_batch(directory, dict_arg(meta, arena));
   }, "directory"_a, "meta"_a);
 
-  const auto entries = [](const std::vector<cache::DerivedEntry>& found) {
-    nb::list out;
-    for (const cache::DerivedEntry& entry : found) out.append(nb::make_tuple(entry.key, entry.size, entry.accessed_at));
-    return out;
-  };
-  s.def("list_derived", [entries](const Root& at) { return entries(cache::list_derived(at)); }, root);
-  s.def("prune_derived", [entries](const Root& at, std::optional<double> days) { return entries(cache::prune_derived(at, days)); },
-        root, "max_age_days"_a.none() = nb::none());
   s.def("read_json_object", [](const fs::path& path) { return document_of(cache::read_json_object(path)); }, "path"_a);
   s.def("write_json", [](const fs::path& path, nb::handle data) {
     Arena arena;

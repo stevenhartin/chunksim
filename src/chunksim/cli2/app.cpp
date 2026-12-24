@@ -37,7 +37,6 @@ int run(const std::vector<std::string>& given) {
   add_neighbours(root);
   add_simulate(root);
   add_maps(root);
-  add_derived(root);
   add_search(root);
 
   Namespace args = root.parse(given);

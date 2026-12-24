@@ -54,7 +54,7 @@ double hours_in(const costing::EstimateResult& result) { return result.total_hou
 // no recipes to route an item through.
 costing::EstimateResult step_estimate(const Pricer& pricer, const MapState& state, const Derived& derived,
                                       const costing::Heuristics& rates) {
-  return costing::estimate(pricer.reference, state, derived, rates, pricer.reference.blobs->levels(), false);
+  return costing::estimate(*pricer, state, derived, rates, pricer->blobs->levels(), false);
 }
 
 // Every state priced on one set of rates, the pieces shared out.
@@ -74,16 +74,9 @@ Series priced_series(Pool& pool, const Pricer& pricer, const MapState& state, co
   return out;
 }
 
-costing::Heuristics final_rates(const World& world, const Pricer& pricer, const MapState& state, const Dict& unlocked,
-                                const Derived& derived, const cache::Root& root) {
-  const derived_cache::Keys keys(state, world.digests);
-  return derived_cache::enrich(
-             [&] {
-               costing::PricedState priced = costing::priced_heuristics(pricer.reference, state, derived);
-               return derived_cache::Pricing{std::move(priced.heuristics), std::move(priced.coverage)};
-             },
-             keys.enrichment(unlocked, pricer.digests), {.root = root})
-      .heuristics;
+// The rates of the world a run ends in, which every step of it is priced on.
+costing::Heuristics final_rates(Pool& pool, const Pricer& pricer, const MapState& state, const Derived& derived) {
+  return costing::priced_heuristics(*pricer, state, derived, {}, pool.spread()).heuristics;
 }
 
 // One run's complete input. Picklable, self-contained, and read-only.
@@ -100,7 +93,7 @@ class Batch {
  public:
   Batch(const BatchOptions& options, Pool& pool, const fs::path& directory, std::string batch_id)
       : options_(options), pool_(pool), directory_(directory), batch_(cache::text_of(directory.filename())),
-        batch_id_(std::move(batch_id)), world_(open_world(options.chunkinfo_path, options.root)),
+        batch_id_(std::move(batch_id)), digests_(digests_of(options.chunkinfo_path, options.root)), world_(open_world(options.chunkinfo_path, options.root)),
         pricer_(open_pricer(world_, options.root, batch_)),
         loaded_(load_map_state(*options.payload, world_.info, &world_.tasks_map)), graph_(*world_.info) {
     if (options.stop_over_hours && pricer_ == nullptr)
@@ -110,7 +103,7 @@ class Batch {
   std::vector<RunResult> run(const std::vector<RunSpec>& specs) {
     std::vector<std::optional<RunResult>> found(specs.size());
     // Every run opens on the same world, so it is derived and priced once.
-    start_ = cache().start(loaded_.state, *loaded_.unlocked);
+    start_ = std::make_shared<const Derived>(derive(loaded_.state, *loaded_.unlocked));
     if (options_.stop_over_hours) opening_ = exact(nullptr, *start_, nullptr);
     const auto go = [&](std::size_t from, std::size_t to) {
       pool_.each(to - from, [&](std::size_t i) {
@@ -157,32 +150,24 @@ class Batch {
   void phase(std::size_t index, const char* name, int order, Sym chunk) {
     if (options_.on_phase) tell([&] { options_.on_phase(index, name, order, chunk); });
   }
-  derived_cache::RollCache cache() const {
-    derived_cache::RollCache out(loaded_.state, world_.digests, options_.behaviour, options_.root, options_.carry_areas);
-    out.begin_with(start_);
-    return out;
-  }
 
   RunResult roll(const RunSpec& spec, std::size_t index) {
-    derived_cache::RollCache cache = this->cache();
     std::vector<std::shared_ptr<const Derived>> states;
-    Dict ended = *loaded_.unlocked;
     SimulateOptions how;
     how.rolls = options_.rolls;
     how.seed = static_cast<std::uint64_t>(spec.seed);
     how.carry_areas = options_.carry_areas;
-    how.cache = &cache;
+    how.opening = start_;
     how.should_stop = options_.should_stop;
     how.on_state = [&](int, const RolledState& now) {
       if (pricer_ != nullptr) states.push_back(now.derived);
-      ended = now.unlocked;
     };
     how.on_roll = [&](int order, Sym chunk) { rolled(index, order, chunk); };
     const std::vector<UnlockRecord> ledger = simulate_rolls(loaded_.state, graph_, *loaded_.unlocked, how);
     Series series;
     if (states.size() >= 2) {
-      const costing::Heuristics rates = final_rates(world_, *pricer_, loaded_.state, ended, *states.back(), options_.root);
-      series = priced_series(pool_, *pricer_, loaded_.state, rates, states.size(), [&](std::size_t i) { return states[i]; });
+      const costing::Heuristics rates = final_rates(pool_, pricer_, loaded_.state, *states.back());
+      series = priced_series(pool_, pricer_, loaded_.state, rates, states.size(), [&](std::size_t i) { return states[i]; });
     }
     return write(spec, ledger, series, std::nullopt, stopping());
   }
@@ -194,11 +179,11 @@ class Batch {
   // One roll on the rates of the state it reached, both sides of it.
   Price exact(const Derived* before, const Derived& after, std::shared_ptr<const costing::dps_bridge::Fights> fights) const {
     const costing::PricedState priced =
-        costing::priced_heuristics(pricer_->reference, loaded_.state, after, std::move(fights), pool_.spread());
+        costing::priced_heuristics(*pricer_, loaded_.state, after, std::move(fights), pool_.spread());
     const Derived* const states[] = {&after, before};
     std::array<costing::EstimateResult, 2> worth;
     pool_.each(before != nullptr ? 2 : 1, [&](std::size_t i) {
-      worth[i] = step_estimate(*pricer_, loaded_.state, *states[i], priced.heuristics);
+      worth[i] = step_estimate(pricer_, loaded_.state, *states[i], priced.heuristics);
     });
     Price out{0.0, hours_in(worth[0]), priced.fights};
     if (before != nullptr) out.cost = py::round(hours_in(added_estimate(&worth[1], worth[0])), 4);
@@ -213,14 +198,13 @@ class Batch {
   RunResult grind(const RunSpec& spec, std::size_t index) {
     const int cap = std::min(options_.rolls, kMaxGrindRolls);
     const double limit = *options_.stop_over_hours;
-    derived_cache::RollCache cache = this->cache();
-    Roller roller(loaded_.state, graph_, *loaded_.unlocked, py::Random(static_cast<std::uint64_t>(spec.seed)), &cache,
+    Roller roller(loaded_.state, graph_, *loaded_.unlocked, py::Random(static_cast<std::uint64_t>(spec.seed)), start_,
                   options_.carry_areas);
     RolledState at = roller.now();
     phase(index, "pricing", 0, kNoSym);
     auto fights = opening_.fights;
     Series series{{0.0}, {opening_.total}, {}, {}};
-    costing::WantedNames wanted = costing::wanted_names(pricer_->reference, *at.derived, pricer_->reference.heuristics);
+    costing::WantedNames wanted = costing::wanted_names(*pricer_, *at.derived, pricer_->heuristics);
 
     struct Step {
       UnlockRecord record;
@@ -244,7 +228,7 @@ class Batch {
           exhausted = true;
           continue;
         }
-        costing::WantedNames now = costing::wanted_names(pricer_->reference, *roller.now().derived, pricer_->reference.heuristics);
+        costing::WantedNames now = costing::wanted_names(*pricer_, *roller.now().derived, pricer_->heuristics);
         Price price;
         auto how = Step::How::Exact;
         if (now == wanted) {
@@ -318,7 +302,7 @@ class Batch {
     const Dict* timeline = nullptr;
     if (series.totals.size() >= 2) {
       Obj stored(arena);
-      stored("stamp", timeline_stamp(world_, *pricer_, outcome ? kPerStepBasis : kFinalBasis, arena))(
+      stored("stamp", timeline_stamp(digests_, outcome ? kPerStepBasis : kFinalBasis, arena))(
           "added", list_of(series.added, arena))("totals", list_of(series.totals, arena));
       if (outcome)
         stored("provisional", list_of(series.provisional, arena))("provisional_added", list_of(series.provisional_added, arena));
@@ -342,8 +326,9 @@ class Batch {
   Pool& pool_;
   fs::path directory_;
   std::string batch_, batch_id_;
+  Digests digests_;
   World world_;
-  std::shared_ptr<const Pricer> pricer_;
+  Pricer pricer_;
   LoadedMap loaded_;
   SectionGraph graph_;
   std::optional<surrogate::Table> table_;
@@ -404,7 +389,7 @@ std::vector<UnlockRecord> bare_records(const std::vector<Sym>& chunks, std::size
 }  // namespace
 
 World open_world(const std::optional<fs::path>& chunkinfo_path, const cache::Root& root) {
-  // Three files' worth of reading that owe each other nothing.
+  // Two files' worth of reading that owe each other nothing.
   auto names = std::async(std::launch::async, [&]() -> OMap<Sym> {
     try {
       return firebase::reverse_tasks_map(mapping(*cache::read_blob(cache::kTasksMapBlob, root), "data"));
@@ -412,28 +397,37 @@ World open_world(const std::optional<fs::path>& chunkinfo_path, const cache::Roo
       return {};
     }
   });
-  auto digests = std::async(std::launch::async, [&] {
-    return derived_cache::Digests{cache::file_digest(cache::chunkinfo_source(chunkinfo_path, root)),
-                                  cache::file_digest(cache::blob_path(cache::kTasksMapBlob, root))};
-  });
   World out;
   const cache::Document data = cache::read_chunkinfo(chunkinfo_path, root);
   out.info = std::make_shared<const ChunkInfo>(data.arena, data.data);
   out.tasks_map = names.get();
-  out.digests = digests.get();
   return out;
 }
 
-std::shared_ptr<const Pricer> open_pricer(const World& world, const cache::Root& root, std::optional<std::string_view> map_id) {
+Pricer open_pricer(const World& world, const cache::Root& root, std::optional<std::string_view> map_id) {
   auto blobs = costing::load_reference(root, map_id);
   if (!blobs->scraped_found) return nullptr;
-  return std::make_shared<const Pricer>(costing::Reference(world.info, std::move(blobs)), derived_cache::pricing_digests(root, map_id));
+  return std::make_shared<const costing::Reference>(world.info, std::move(blobs));
 }
 
-Value timeline_stamp(const World& world, const Pricer& pricer, const char* basis, Arena& arena) {
-  return Obj(arena)("model", Value::integer(kTimelineModel))("chunkinfo", text_value(world.digests.chunkinfo))(
-      "tasks_map", text_value(world.digests.tasks_map))("rates", text_value(pricer.digests.rates))(
-      "overrides", text_value(pricer.digests.overrides))("enriched", Value::boolean(costing::dps_bridge::kAvailable))(
+Digests digests_of(const std::optional<fs::path>& chunkinfo_path, const cache::Root& root) {
+  const auto digest = [](const auto& locate) -> std::string {
+    try {
+      return cache::file_digest(locate());
+    } catch (const cache::Miss&) {
+      return "";
+    }
+  };
+  return {digest([&] { return cache::chunkinfo_source(chunkinfo_path, root); }),
+          digest([&] { return cache::blob_path(cache::kTasksMapBlob, root); }),
+          digest([&] { return cache::blob_source(cache::kWikiRatesBlob, root); }),
+          digest([&] { return cache::overrides_source(root); })};
+}
+
+Value timeline_stamp(const Digests& digests, const char* basis, Arena& arena) {
+  return Obj(arena)("model", Value::integer(kTimelineModel))("chunkinfo", text_value(digests.chunkinfo))(
+      "tasks_map", text_value(digests.tasks_map))("rates", text_value(digests.rates))(
+      "overrides", text_value(digests.overrides))("enriched", Value::boolean(costing::dps_bridge::kAvailable))(
       "basis", text_value(basis));
 }
 
@@ -522,7 +516,6 @@ Series price_steps(const PriceOptions& options) {
   const auto base = cache::read_base_payload(options.map_id, options.root);
   const cache::Document own = base ? cache::Document{} : cache::read_cache(options.map_id, options.root);
   const LoadedMap loaded = load_map_state(base ? **base : mapping(*own, "data"), world.info, &world.tasks_map);
-  const derived_cache::Keys keys(loaded.state, world.digests);
   Pool pool(options.jobs > 0 ? static_cast<unsigned>(options.jobs) : available_cores());
   const std::size_t count = options.held.size();
   std::mutex telling;
@@ -534,22 +527,27 @@ Series price_steps(const PriceOptions& options) {
   };
   std::vector<std::shared_ptr<const Derived>> states(count);
   pool.each(count, [&](std::size_t i) {
-    states[i] = derived_cache::derive(loaded.state, options.held[i], keys, {.root = options.root});
+    states[i] = std::make_shared<const Derived>(derive(loaded.state, options.held[i]));
     landed();
   });
-  const costing::Heuristics rates = final_rates(world, *pricer, loaded.state, options.held.back(), *states.back(), options.root);
-  return priced_series(pool, *pricer, loaded.state, rates, count, [&](std::size_t i) { return states[i]; }, landed);
+  const costing::Heuristics rates = final_rates(pool, pricer, loaded.state, *states.back());
+  return priced_series(pool, pricer, loaded.state, rates, count, [&](std::size_t i) { return states[i]; }, landed);
 }
 
 costing::EstimateResult price_detail(const World& world, const Pricer& pricer, const Dict& payload,
-                                     const std::vector<Dict>& held, const Dict& final_held, const cache::Root& root) {
+                                     const std::vector<Dict>& held, const Dict& final_held, Answers& answers) {
   const LoadedMap loaded = load_map_state(payload, world.info, &world.tasks_map);
-  const derived_cache::Keys keys(loaded.state, world.digests);
-  const auto at = [&](const Dict& unlocked) { return derived_cache::derive(loaded.state, unlocked, keys, {.root = root}); };
-  const costing::Heuristics rates = final_rates(world, pricer, loaded.state, final_held, *at(final_held), root);
-  std::optional<costing::EstimateResult> before;
-  if (held.size() > 1) before = step_estimate(pricer, loaded.state, *at(held[held.size() - 2]), rates);
-  return added_estimate(before ? &*before : nullptr, step_estimate(pricer, loaded.state, *at(held.back()), rates));
+  Pool pool(std::min(available_cores(), 8u));  // past which there is too little for each to do
+  std::vector<const Dict*> worlds{&final_held, &held.back()};
+  if (held.size() > 1) worlds.push_back(&held[held.size() - 2]);
+  std::vector<std::shared_ptr<const Derived>> derived(worlds.size());
+  pool.each(worlds.size(), [&](std::size_t i) { derived[i] = answers.derive(loaded.state, *worlds[i]); });
+  const auto priced = answers.price(pricer, loaded.state, final_held, *derived[0], pool.spread());
+  std::vector<costing::EstimateResult> worth(worlds.size() - 1);  // after the roll, and before it
+  pool.each(worth.size(), [&](std::size_t i) {
+    worth[i] = step_estimate(pricer, loaded.state, *derived[i + 1], priced->heuristics);
+  });
+  return added_estimate(worth.size() > 1 ? &worth[1] : nullptr, worth[0]);
 }
 
 Saved save_unlock(const SaveOptions& options, const UnlockDelta& delta) {

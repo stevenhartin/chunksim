@@ -29,7 +29,6 @@ from engine.store.cache import (
     write_cache,
 )
 from engine.model.chunkinfo import ChunkInfo
-from engine.store.derived_cache import CacheBehaviour
 from engine.derive.pipeline import load_map_state
 from engine.runs.simulate import simulate_rolls
 from engine.costing import dps_bridge
@@ -241,55 +240,6 @@ def test_batch_rejects_nonsense_counts(root: Path, rolls: int, runs: int, jobs: 
             jobs=jobs,
             root=root,
         )
-
-
-def test_cache_behaviour_reaches_the_workers(root: Path) -> None:
-    """`--jobs` must not quietly change what gets stored."""
-    run_batch(
-        name="Kept",
-        payload=_PAYLOAD,
-        base_map="fray",
-        rolls=2,
-        runs=2,
-        jobs=2,
-        seed=7,
-        root=root,
-        cache_behaviour=CacheBehaviour.NONE,
-    )
-    assert not (root / "cache" / "derived").exists()
-
-    run_batch(
-        name="Stored",
-        payload=_PAYLOAD,
-        base_map="fray",
-        rolls=2,
-        runs=2,
-        jobs=2,
-        seed=7,
-        root=root,
-        cache_behaviour=CacheBehaviour.ALL,
-    )
-    assert list((root / "cache" / "derived").iterdir())
-
-
-def test_caching_states_does_not_change_the_rolls(root: Path) -> None:
-    """The guarantee that matters: a cached state is the same state."""
-    uncached = run_batch(
-        name="Cold", payload=_PAYLOAD, base_map="fray", rolls=3, runs=3, seed=11,
-        root=root, cache_behaviour=CacheBehaviour.NONE,
-    )
-    warm = run_batch(
-        name="Warm", payload=_PAYLOAD, base_map="fray", rolls=3, runs=3, seed=11,
-        root=root, cache_behaviour=CacheBehaviour.ALL,
-    )
-    # Third time every state is a hit rather than a computation.
-    reused = run_batch(
-        name="Reused", payload=_PAYLOAD, base_map="fray", rolls=3, runs=3, seed=11,
-        root=root, cache_behaviour=CacheBehaviour.ALL,
-    )
-
-    assert [r.rolls for r in uncached.runs] == [r.rolls for r in warm.runs]
-    assert [r.rolls for r in uncached.runs] == [r.rolls for r in reused.runs]
 
 
 def test_every_run_of_a_batch_carries_the_same_batch_id(root: Path) -> None:
@@ -642,6 +592,7 @@ def test_a_run_prices_on_the_same_basis_as_the_estimate_tab(
     from engine.costing.inputs import effective_levels, load_reference
     from engine.derive.pipeline import derive
     from engine.runs.batch import final_rates, open_pricer, open_world
+    from engine.runs.pool import Pool
     from engine.store.cache import data_root
 
     (tmp_path / "cache").mkdir()
@@ -654,44 +605,13 @@ def test_a_run_prices_on_the_same_basis_as_the_estimate_tab(
     state, unlocked = real_state
     ended = {**unlocked, **dict.fromkeys(batch.runs[0].rolls, True)}
     derived = derive(state, ended)
-    # The rates worked out again: a root of their own has none of the run's stored.
     world = open_world(None, tmp_path)
     pricer = open_pricer(world, tmp_path, batch.name)
-    rates = final_rates(world, pricer, state, ended, derived, tmp_path / "apart")
+    rates = final_rates(Pool(1), pricer, state, derived)
     blobs = load_reference(tmp_path, batch.name)
     reference = Reference(state.info, blobs, dps_bridge.AVAILABLE)
     answer = price(reference, state, derived, rates, effective_levels(state, blobs))
     assert round(stored["totals"][-1], 2) == round(sum(answer.buckets.values()), 2)
-
-
-def test_how_much_a_run_cached_never_changes_the_answer(root: Path) -> None:
-    """**`--cache-behaviour` is about disk, never about numbers.**
-
-    It decides which of a run's states are written, and nothing else - the
-    pricing holds its own derivations and reads none of them back, so the bars
-    a run stores cannot depend on it. That is worth pinning rather than
-    implying: the obvious optimisation here is to drop the held states and read
-    them off disk instead, which would make this test's subject real. (It was
-    tried and measured: the peak is set by the pricing phase, not by the
-    states, so it bought nothing.)
-
-    One test over the three rather than a parametrised one: the assertion is
-    that they *agree*, which no single run can make on its own.
-    """
-    write_blob("wiki_rates", {}, "test", root=root)
-    series: dict[CacheBehaviour, tuple[list[float], list[float]]] = {}
-    for behaviour in CacheBehaviour:
-        batch = run_batch(
-            name=f"hold-{behaviour.value}", payload=_PAYLOAD, base_map="fray", rolls=4,
-            seed=13, root=root, cache_behaviour=behaviour,
-        )
-        stored = read_timeline(f"{batch.name}/{batch.runs[0].name}", root)
-        series[behaviour] = (stored["added"], stored["totals"])
-
-    assert len(series) == 3, "a new cache behaviour needs a decision about what a run holds"
-    first = series[CacheBehaviour.ALL]
-    assert len(first[1]) == 5
-    assert all(other == first for other in series.values())
 
 
 def test_a_pooled_batch_reports_every_roll_as_it_happens(root: Path) -> None:

@@ -5667,8 +5667,6 @@ async function loadMapsPane() {
     out += `</ul><div class="actions">
       <button id="rm-sims" class="danger" type="button"
         data-tip="Delete every map this project computed — simulated and unlocked alike. Fetched maps are left alone.">Remove Computed Maps</button>
-      <button id="prune" type="button"
-        data-tip="Empty cache/derived/. Pure recomputation, so nothing is lost - the next command is just slower.">Clear Derived Cache</button>
     </div>`;
     body.innerHTML = out;
 
@@ -5783,10 +5781,6 @@ async function loadMapsPane() {
         "Remove all");
       if (ok) runAction("Remove simulated maps", "/api/maps/remove", { all: true }, afterRemoval);
     };
-    document.getElementById("prune").onclick = () =>
-      /* Not confirmed: `cache/derived/` is pure recomputation, so the cost of
-       * being wrong is 0.9 seconds rather than a map you cannot get back. */
-      runAction("Clear derived cache", "/api/derived/prune", {});
   } catch (error) {
     body.innerHTML = tmpl`<p class="empty">${error.message}</p>`;
   }
@@ -5989,9 +5983,9 @@ async function askRemoveBatch(name, runs, afterRemoval, kind) {
 
 /* ---- jobs -------------------------------------------------------------- */
 
-/* **Three of the six actions finish before they answer, and pretending
+/* **Two of the five actions finish before they answer, and pretending
  * otherwise is what broke the Maps tab.** `fetch`, `simulate` and `refresh`
- * hand back a job id to poll; `maps/remove`, `derived/prune` and `window` do
+ * hand back a job id to poll; `maps/remove` and `window` do
  * the work inline and hand back the result. The old code read `{ job }` off
  * every response, then polled `/api/jobs/undefined`, got a 404, and treated
  * that as "nothing more to say" - so the completion callback never ran and the

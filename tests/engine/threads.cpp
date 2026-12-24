@@ -3,12 +3,14 @@
 #include "reflect.hpp"
 
 #include <atomic>
+#include <barrier>
 #include <random>
 #include <unordered_map>
 
 #include "model/flat.hpp"
 #include "model/value.hpp"
 #include "runs/pool.hpp"
+#include "runs/recent.hpp"
 
 namespace threads {
 
@@ -93,6 +95,52 @@ std::string failed(int workers) {
     return error.what();
   }
   return "";
+}
+
+// How many times one answer was worked out when every thread wanted it together.
+int worked_out(int workers) {
+  chunksim::runs::Recent<int> recent(4);
+  std::atomic<int> made = 0;
+  std::barrier together(workers);
+  std::vector<std::jthread> running;
+  for (int t = 0; t < workers; ++t)
+    running.emplace_back([&] {
+      together.arrive_and_wait();
+      recent.get("one", [&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return std::make_shared<const int>(++made);
+      });
+    });
+  running.clear();
+  return made;
+}
+// Which of the keys asked for in turn had to be worked out.
+std::vector<int> remembered(const std::vector<int>& asked, int most) {
+  chunksim::runs::Recent<int> recent(static_cast<std::size_t>(most));
+  std::vector<int> made;
+  for (const int key : asked)
+    recent.get(std::to_string(key), [&] {
+      made.push_back(key);
+      return std::make_shared<const int>(key);
+    });
+  return made;
+}
+// How many threads heard of a failure; -1 where asking again did not start afresh.
+int failed_then_answered(int workers) {
+  chunksim::runs::Recent<int> recent(4);
+  std::atomic<int> told = 0;
+  {
+    std::vector<std::jthread> running;
+    for (int t = 0; t < workers; ++t)
+      running.emplace_back([&] {
+        try {
+          recent.get("one", []() -> std::shared_ptr<const int> { throw std::runtime_error("lost"); });
+        } catch (const std::runtime_error&) {
+          ++told;
+        }
+      });
+  }
+  return *recent.get("one", [] { return std::make_shared<const int>(7); }) == 7 ? told.load() : -1;
 }
 
 }  // namespace threads

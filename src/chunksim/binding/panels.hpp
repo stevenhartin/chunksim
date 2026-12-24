@@ -1,7 +1,7 @@
 // `chunksim._engine.panels`: one function for each question a panel asks.
 //
 // A `Shelf` is what a server keeps for as long as it runs - the parsed export,
-// the task names, the digests every stored answer is filed under - and a
+// the task names, and the answers it gave last (`runs/recent`) - and a
 // `Prices` is the reference data for one map. Everything else is asked for
 // per request and answered as plain data. The GIL is let go for anything that
 // derives or prices, so a slow panel does not stop the page.
@@ -24,25 +24,23 @@
 #include "remote/pages.hpp"
 #include "runs/batch.hpp"
 #include "runs/pool.hpp"
-#include "store/derived_cache.hpp"
 
 namespace chunksim::binding {
 
+struct Shelf : runs::World {
+  // Filled by the questions a shelf is asked, which leaves what it answers alone.
+  mutable runs::Answers answers;
+};
 struct Prices {
-  std::shared_ptr<const runs::Pricer> pricer;        // with the calculator, where there is one
+  runs::Pricer reference;  // with the calculator, where there is one
   std::shared_ptr<const costing::ReferenceBlobs> blobs;
 };
 using DerivedRef = std::shared_ptr<const Derived>;
 
-inline derived_cache::Pricing priced(const runs::World& shelf, const Prices& prices, const MapState& state, const Dict& unlocked,
-                                     const Derived& derived, const cache::Root& root) {
-  return derived_cache::enrich(
-      [&] {
-        runs::Pool pool(std::min(runs::available_cores(), 8u));
-        costing::PricedState found = costing::priced_heuristics(prices.pricer->reference, state, derived, {}, pool.spread());
-        return derived_cache::Pricing{std::move(found.heuristics), std::move(found.coverage)};
-      },
-      derived_cache::Keys(state, shelf.digests).enrichment(unlocked, prices.pricer->digests), {.root = root});
+inline std::shared_ptr<const costing::PricedState> priced(const Shelf& shelf, const Prices& prices, const MapState& state,
+                                                          const Dict& unlocked, const Derived& derived) {
+  runs::Pool pool(std::min(runs::available_cores(), 8u));
+  return shelf.answers.price(prices.reference, state, unlocked, derived, pool.spread());
 }
 
 inline Value step_dict(const costing::MaterialStep& step, bool rated, Arena& arena) {
@@ -105,7 +103,6 @@ inline OMap<double> proven_levels(const MapState& state, const Derived& derived)
 
 inline void bind_panels(nb::module_& m) {
   auto p = m.def_submodule("panels");
-  using runs::World;
   using Root = cache::Root;
   using Text = std::string;
   const auto root = "root"_a.none() = nb::none();
@@ -114,16 +111,15 @@ inline void bind_panels(nb::module_& m) {
     return from_value(as_dict(result, arena));
   };
 
-  nb::class_<World>(p, "Shelf")
-      .def("__init__", [](World* self, nb::handle chunkinfo, nb::handle tasks_map, const Text& chunkinfo_digest, const Text& tasks_digest) {
+  nb::class_<Shelf>(p, "Shelf")
+      .def("__init__", [](Shelf* self, nb::handle chunkinfo, nb::handle tasks_map) {
         auto arena = std::make_shared<Arena>();
-        new (self) World();
+        new (self) Shelf();
         const Dict* data = &dict_arg(chunkinfo, *arena);
         self->info = std::make_shared<const ChunkInfo>(arena, data);
         self->tasks_map = firebase::reverse_tasks_map(dict_arg(tasks_map, *arena));
-        self->digests = {chunkinfo_digest, tasks_digest};
-      }, "chunkinfo"_a, "tasks_map"_a, "chunkinfo_digest"_a, "tasks_digest"_a)
-      .def("search", [plain](const World&, const WorldIndex& index, const Text& query, const std::optional<std::vector<Text>>& types,
+      }, "chunkinfo"_a, "tasks_map"_a)
+      .def("search", [plain](const Shelf&, const WorldIndex& index, const Text& query, const std::optional<std::vector<Text>>& types,
                              nb::handle unlocked, const Derived* derived, long long limit) {
         Arena arena;
         SearchScope options;
@@ -134,8 +130,8 @@ inline void bind_panels(nb::module_& m) {
         for (const SearchHit& hit : search(index, query, options)) out.append(plain(hit));
         return out;
       }, "index"_a, "query"_a, "types"_a.none(), "unlocked"_a.none(), "derived"_a.none(), "limit"_a)
-      .def("index", [](const World& shelf) { return std::make_shared<WorldIndex>(build_world_index(shelf.info)); })
-      .def("scrape", [](const World& shelf, nb::object say, double timeout) {
+      .def("index", [](const Shelf& shelf) { return std::make_shared<WorldIndex>(build_world_index(shelf.info)); })
+      .def("scrape", [](const Shelf& shelf, nb::object say, double timeout) {
         Arena arena;
         const scrape::Result found = online([&] {
           return scrape::scrape(*shelf.info, arena, timeout, [&say](const std::string& step) {
@@ -147,7 +143,7 @@ inline void bind_panels(nb::module_& m) {
                               found.sheet_error, found.summary());
       }, "say"_a, "timeout"_a = api::kDefaultTimeout);
 
-  p.def("load_map", [](const World& shelf, nb::handle payload) {
+  p.def("load_map", [](const Shelf& shelf, nb::handle payload) {
     Arena arena;
     LoadedMap loaded = load_map_state(dict_arg(payload, arena), shelf.info, &shelf.tasks_map);
     const nb::object unlocked = from_value(Value::of(loaded.unlocked));
@@ -159,12 +155,12 @@ inline void bind_panels(nb::module_& m) {
     out->checked_challenges = &kEmptyDict;
     return out;
   });
-  p.def("derive", [](const World& shelf, const MapState& state, nb::handle unlocked, const Root& at) {
+  p.def("derive", [](const Shelf& shelf, const MapState& state, nb::handle unlocked) {
     Arena arena;
     const Dict& held = dict_arg(unlocked, arena);
     const nb::gil_scoped_release free;
-    return std::const_pointer_cast<Derived>(derived_cache::derive(state, held, derived_cache::Keys(state, shelf.digests), {.root = at}));
-  }, "shelf"_a, "state"_a, "unlocked"_a, root);
+    return std::const_pointer_cast<Derived>(shelf.answers.derive(state, held));
+  }, "shelf"_a, "state"_a, "unlocked"_a);
 
   // What a panel of tasks is drawn from.
   p.def("branches", [plain](const Derived& derived) {
@@ -199,13 +195,13 @@ inline void bind_panels(nb::module_& m) {
     const Stated stated({challenge});
     return group_of(category, intern(name), &stated.at(0));
   });
-  p.def("area_connections", [](nb::handle unlocked, const World& shelf) {
+  p.def("area_connections", [](nb::handle unlocked, const Shelf& shelf) {
     Arena arena;
     nb::dict out;
     for (const auto& [area, from] : area_connections(dict_arg(unlocked, arena), *shelf.info)) out[text_of(area)] = from_names(from);
     return out;
   });
-  p.def("neighbours", [plain](const World& shelf, const MapState& state, nb::handle unlocked, const Derived& derived) {
+  p.def("neighbours", [plain](const Shelf& shelf, const MapState& state, nb::handle unlocked, const Derived& derived) {
     Arena arena;
     nb::list out;
     for (const Neighbour& found : eligible_neighbours(state, dict_arg(unlocked, arena), derived, SectionGraph(*shelf.info)))
@@ -226,14 +222,14 @@ inline void bind_panels(nb::module_& m) {
         for (const auto& [_, opened] : delta.new_sections) sections += opened.size();
         return nb::make_tuple(delta.task_count(), sections, delta.bis_upgrades.size());
       });
-  p.def("unlock", [](const World& shelf, const MapState& state, nb::handle unlocked, const Derived& before, const Text& chunk, const Root& at) {
+  p.def("unlock", [](const Shelf& shelf, const MapState& state, nb::handle unlocked, const Derived& before, const Text& chunk) {
     Arena arena;
     Dict held = dict_arg(unlocked, arena);
     const nb::gil_scoped_release free;
     held[intern(chunk)] = Value::boolean(true);
-    const auto after = derived_cache::derive(state, held, derived_cache::Keys(state, shelf.digests), {.root = at});
+    const auto after = shelf.answers.derive(state, held);
     return delta_from(before, *after, intern(chunk), &state);
-  }, "shelf"_a, "state"_a, "unlocked"_a, "before"_a, "chunk"_a, root);
+  }, "shelf"_a, "state"_a, "unlocked"_a, "before"_a, "chunk"_a);
 
   // --- prices ---
 
@@ -244,43 +240,40 @@ inline void bind_panels(nb::module_& m) {
         costing::load_reference(at, map_id ? std::optional<std::string_view>(*map_id) : std::nullopt));
   }, root, "map_id"_a.none() = nb::none());
   nb::class_<Prices>(p, "Prices")
-      .def("__init__", [](Prices* self, const World& shelf, std::shared_ptr<Layers> layers, const Root& at, const std::optional<Text>& map_id) {
-        const std::optional<std::string_view> id = map_id ? std::optional<std::string_view>(*map_id) : std::nullopt;
-        new (self) Prices{std::make_shared<const runs::Pricer>(runs::Pricer{
-                              costing::Reference(shelf.info, layers, costing::dps_bridge::kAvailable), derived_cache::pricing_digests(at, id)}),
-                          layers};
-      }, "shelf"_a, "layers"_a, root, "map_id"_a.none() = nb::none())
-      .def_prop_ro("heuristics", [](const Prices& self) { return self.pricer->reference.heuristics; });
-  p.def("price", [](const World& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived, const Root& at) {
+      .def("__init__", [](Prices* self, const Shelf& shelf, std::shared_ptr<Layers> layers) {
+        new (self) Prices{std::make_shared<const costing::Reference>(shelf.info, layers, costing::dps_bridge::kAvailable), layers};
+      }, "shelf"_a, "layers"_a)
+      .def_prop_ro("heuristics", [](const Prices& self) { return self.reference->heuristics; });
+  p.def("price", [](const Shelf& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived) {
     Arena arena;
     const Dict& held = dict_arg(unlocked, arena);
     const nb::gil_scoped_release free;
-    return priced(shelf, prices, state, held, derived, at).heuristics;
-  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a, root);
-  p.def("estimate", [](const World& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived, const Root& at) {
+    return priced(shelf, prices, state, held, derived)->heuristics;
+  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a);
+  p.def("estimate", [](const Shelf& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived) {
     Arena arena;
     const Dict& held = dict_arg(unlocked, arena);
     Value answer, coverage;
     {
       const nb::gil_scoped_release free;
-      const derived_cache::Pricing found = priced(shelf, prices, state, held, derived, at);
-      answer = costing::as_dict(costing::estimate(prices.pricer->reference, state, derived, found.heuristics,
+      const auto found = priced(shelf, prices, state, held, derived);
+      answer = costing::as_dict(costing::estimate(*prices.reference, state, derived, found->heuristics,
                                                   costing::effective_levels(state, *prices.blobs)), arena);
-      if (found.coverage) coverage = costing::as_dict(*found.coverage, arena);
+      if (found->coverage) coverage = costing::as_dict(*found->coverage, arena);
     }
     nb::dict out = nb::cast<nb::dict>(from_value(answer));
     out["scraped_rates"] = prices.blobs->scraped_found;
     out["dps"] = from_value(coverage);
     return out;
-  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a, root);
-  p.def("training", [](const World& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived,
-                       const std::optional<Text>& skill, const Root& at) {
+  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a);
+  p.def("training", [](const Shelf& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived,
+                       const std::optional<Text>& skill) {
     namespace coverage = costing::coverage;
     Arena arena;
     const Dict& held = dict_arg(unlocked, arena);
     const costing::Heuristics rates = [&] {
       const nb::gil_scoped_release free;
-      return priced(shelf, prices, state, held, derived, at).heuristics;
+      return priced(shelf, prices, state, held, derived)->heuristics;
     }();
     const costing::SkillLevels levels = costing::effective_levels(state, *prices.blobs);
     nb::dict out, best, at_level, methods;
@@ -300,56 +293,56 @@ inline void bind_panels(nb::module_& m) {
     out["best"] = best;
     out["methods"] = methods;
     return out;
-  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a, "skill"_a.none() = nb::none(), root);
-  p.def("training_options", [](const World& shelf, const Derived& derived, const costing::Heuristics& rates, const Text& skill) {
+  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a, "skill"_a.none() = nb::none());
+  p.def("training_options", [](const Shelf& shelf, const Derived& derived, const costing::Heuristics& rates, const Text& skill) {
     Arena arena;
     nb::list out;
     for (const auto& option : costing::training_options(derived, *shelf.info, rates, intern(skill)))
       out.append(from_value(costing::as_dict(option, arena)));
     return out;
   });
-  p.def("method_materials", [](const World& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived,
-                               const Text& skill, const Text& task, const Root& at) {
+  p.def("method_materials", [](const Shelf& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived,
+                               const Text& skill, const Text& task) {
     Arena arena;
     const Dict& held = dict_arg(unlocked, arena);
     Value out;
     {
       const nb::gil_scoped_release free;
-      const auto rates = priced(shelf, prices, state, held, derived, at);
-      if (const auto found = costing::method_materials(prices.pricer->reference, state, derived, rates.heuristics, intern(skill), intern(task)))
+      const auto rates = priced(shelf, prices, state, held, derived);
+      if (const auto found = costing::method_materials(*prices.reference, state, derived, rates->heuristics, intern(skill), intern(task)))
         out = step_dict(*found, true, arena);
     }
     return from_value(out);
-  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a, "skill"_a, "task"_a, root);
-  p.def("item_routes", [](const World& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived,
-                          const Text& item, const Root& at) {
+  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a, "skill"_a, "task"_a);
+  p.def("item_routes", [](const Shelf& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived,
+                          const Text& item) {
     Arena arena;
     const Dict& held = dict_arg(unlocked, arena);
     List* rows = arena.list();
     {
       const nb::gil_scoped_release free;
-      costing::DrillDown walk(prices.pricer->reference, state, derived, priced(shelf, prices, state, held, derived, at).heuristics);
+      costing::DrillDown walk(*prices.reference, state, derived, priced(shelf, prices, state, held, derived)->heuristics);
       for (const costing::ItemRoute& found : walk.routes(intern(item)))
         rows->push_back(Obj(arena)("route", text_value(found.route))("provider", name_value(found.provider))(
             "hours", Value::real(found.priced->hours))("detail", text_value(found.priced->text())));
     }
     return from_value(Value::of(rows));
-  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a, "item"_a, root);
-  p.def("route_materials", [](const World& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived,
-                              const Text& item, const Text& route, const Text& provider, const Root& at) {
+  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a, "item"_a);
+  p.def("route_materials", [](const Shelf& shelf, const Prices& prices, const MapState& state, nb::handle unlocked, const Derived& derived,
+                              const Text& item, const Text& route, const Text& provider) {
     Arena arena;
     const Dict& held = dict_arg(unlocked, arena);
     Value out;
     {
       const nb::gil_scoped_release free;
-      costing::DrillDown walk(prices.pricer->reference, state, derived, priced(shelf, prices, state, held, derived, at).heuristics);
+      costing::DrillDown walk(*prices.reference, state, derived, priced(shelf, prices, state, held, derived)->heuristics);
       if (const auto found = walk.step(intern(item), route, intern(provider))) out = step_dict(*found, false, arena);
     }
     return from_value(out);
-  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a, "item"_a, "route"_a, "provider"_a, root);
+  }, "shelf"_a, "prices"_a, "state"_a, "unlocked"_a, "derived"_a, "item"_a, "route"_a, "provider"_a);
   // What one roll of a run cost, itemised.
-  p.def("roll_cost", [](const World& shelf, const Prices& prices, nb::handle payload, const std::vector<std::vector<Text>>& held,
-                        const std::vector<Text>& ending, const Root& at) {
+  p.def("roll_cost", [](const Shelf& shelf, const Prices& prices, nb::handle payload, const std::vector<std::vector<Text>>& held,
+                        const std::vector<Text>& ending) {
     Arena arena;
     const Dict& base = dict_arg(payload, arena);
     const auto opened = [](const std::vector<Text>& chunks) {
@@ -362,14 +355,14 @@ inline void bind_panels(nb::module_& m) {
     Value answer;
     {
       const nb::gil_scoped_release free;
-      answer = costing::as_dict(runs::price_detail(shelf, *prices.pricer, base, steps, opened(ending), at), arena);
+      answer = costing::as_dict(runs::price_detail(shelf, prices.reference, base, steps, opened(ending), shelf.answers), arena);
     }
     return from_value(answer);
-  }, "shelf"_a, "prices"_a, "payload"_a, "held"_a, "ending"_a, root);
+  }, "shelf"_a, "prices"_a, "payload"_a, "held"_a, "ending"_a);
 
   // --- one number, for the box that edits it ---
 
-  p.def("wait_hours", [](const World& shelf, const costing::Heuristics& rates, const MapState& state, const Derived& derived,
+  p.def("wait_hours", [](const Shelf& shelf, const costing::Heuristics& rates, const MapState& state, const Derived& derived,
                          const Text& master, const Text& task) -> std::optional<double> {
     const costing::SkillLevels goals = costing::goal_levels(state, derived, costing::infer_levels(state));
     const int* combat = goals.find(intern("Combat"));

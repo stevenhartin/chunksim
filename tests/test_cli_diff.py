@@ -1,6 +1,6 @@
 """Tests for `cli/diff`: two maps, both directions.
 
-`project`, `cached_map`, `simulatable` and `derived_entries` come from
+`project`, `cached_map` and `simulatable` come from
 `conftest.py`, so the cache under test is a temporary one rather than the
 project's own.
 """
@@ -135,25 +135,3 @@ def test_diff_without_a_cached_map_exits_one(
 ) -> None:
     assert main(["diff", "--map1", "a", "--map2", "b"]) == 1
     assert "no cached data for map 'a'" in capsys.readouterr().err
-
-
-def test_diff_derives_each_side_and_keeps_both(
-    project: Path,
-    derived_entries: Callable[[Path], list[Path]],
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Two maps are two derivations, each kept as any other command keeps one."""
-    _cache_two_maps(
-        monkeypatch,
-        {"chunks": {"unlocked": {"101": True}}},
-        {"chunks": {"unlocked": {"102": True}}},
-        _DIFF_CHUNKINFO,
-    )
-
-    assert main(["diff", "--map1", "a", "--map2", "b"]) == 0
-    assert len(derived_entries(project)) == 2
-
-    assert main(["sections", "--map", "a"]) == 0
-    assert main(["sections", "--map", "b"]) == 0
-    assert len(derived_entries(project)) == 2

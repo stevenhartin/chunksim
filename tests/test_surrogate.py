@@ -86,7 +86,6 @@ def test_a_surrogate_batch_stops_every_run_where_the_exact_one_does(
     """
     from engine.runs.batch import run_batch
     from engine.store.cache import data_root, read_cache
-    from engine.store.derived_cache import CacheBehaviour
 
     envelope = read_cache("fray", root=data_root())
     payload = envelope["data"]
@@ -95,14 +94,13 @@ def test_a_surrogate_batch_stops_every_run_where_the_exact_one_does(
     for label, fraction in (("exact", None), ("surrogate", 0.2)):
         root = tmp_path / label
         (root / "cache" / "maps").mkdir(parents=True)
-        (root / "cache" / "derived").mkdir(parents=True)
         (root / "src").mkdir()
         for link in ("cache/reference", "cache/maps/fetched", "pyproject.toml", "src/chunksim"):
             (root / link).symlink_to(data_root() / link)
         batch = run_batch(
             name=f"surrogate-oracle-{label}", payload=payload, base_map="fray",
             rolls=8, runs=40, jobs=4, seed=20260829, root=root,
-            cache_behaviour=CacheBehaviour.ALL, stop_over_hours=25.0, surrogate=fraction,
+            stop_over_hours=25.0, surrogate=fraction,
         )
         rows: dict[int, tuple[Any, Any, Any]] = {}
         for result in batch.runs:

@@ -1,6 +1,6 @@
 """Tests for `cli/search`: the world-wide index behind `chunksim search`.
 
-`project`, `cached_map`, `simulatable` and `derived_entries` come from
+`project`, `cached_map` and `simulatable` come from
 `conftest.py`, so the cache under test is a temporary one rather than the
 project's own.
 """

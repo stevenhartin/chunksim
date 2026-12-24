@@ -138,21 +138,18 @@ Each of the first three has already caused a real bug.
   `chunkinfo.activeTasks` holds ~49 UI-facing answers against the ~2,700 valid tasks this project
   computes, and the payload has no sections, sources or validity branches at all. That is exactly
   what makes those few entries oracles. `completedChallenges` is the player's ticked list, an
-  *input*. What `cache/derived/` avoids is computing the derivation *twice*, which is the real
-  version of this optimisation.
+  *input*.
 - **The pure layer runs on several threads at once, so there is no module-level mutable state anywhere** —
   no function-local `static` that is written, no memo at namespace scope, no globals; `MapState`/`Derived`
   are const once built. `chunksim simulate --jobs N` and pricing a run's steps both depend on it, and a cache
-  added to a "pure" module is a data race. `cache/derived/` is content-keyed, so
-  two threads racing on one key write identical bytes and the atomic rename makes either winner
-  correct.
+  added to a "pure" module is a data race.
 
   **The rule is about *module* scope, and caching within one call is how the hot paths are fast.**
   Four shapes are sanctioned, in increasing scope: a member of an object
   built per call and passed down (`costing/item_walk`'s `Memo`); a map captured by a lambda
   (`estimate::material_seconds`); a previous result passed in *and* returned, never stored
-  (`dps_bridge::Fights`); and content-keyed disk (`store/derived_cache`). All four die with
-  the call or travel as data, so no other thread can reach one. The test is not "is there a dict" but
+  (`dps_bridge::Fights`); and an object a server owns, locked and keyed by content (`runs/recent`). The
+  first three die with the call or travel as data, so no other thread can reach one. The test is not "is there a dict" but
   "could two threads see different contents" — and where a memo outlives a request, as the GUI's
   `ReferenceBlobs` does, it must be validated against what it caches rather than merely remembered.
 
@@ -276,7 +273,7 @@ anywhere in the directory; this file names only the eight.
 |---|---|
 | `model/` | Upstream's data as typed, tolerant accessors, the Firebase wire codec, and the two exact vocabularies — drop-rate strings and the XP curve. **Imports from no other subpackage**, so it is the one to read first and then stop thinking about. |
 | `remote/` | Every outbound call, and every wikitext parser reading what comes back. **`api` is the only module in the project that opens an outbound connection** — one directory to grep for `urlopen` rather than an honour system. |
-| `store/` | Every disk touch: `cache/`'s layout and envelope, the content-keyed derived cache, and this install's own metadata. Holds the one **upward** edge in the layering, because a store of results has to know their shape. |
+| `store/` | Every disk touch: `cache/`'s layout and envelope, and this install's own metadata. **No derivation is stored**: one takes ~45 ms, so commands work it out every time and only the GUI remembers a few, in memory (`runs/recent`). |
 | `derive/` | The derivation chain and everything that walks or diffs it. **No module-level mutable state** — `--jobs N` runs them on threads sharing one export, and a cache here is a data race. |
 | `costing/` | Derivation -> hours: the rate layers, the item walk, and the per-skill models. **`dps_bridge.cpp` is the only file that may use `osrs-dps`**, and it must stay optional. |
 | `runs/` | What a run is: a base state, its rolls, its replay. **A run is self-contained** — stepping one needs no base map, no export and no `derive`. There are **two kinds of run and they price differently**: a roll simulation on the state it ends in, a grind on each roll's own — `timeline.stamp`'s `basis` is what keeps a stored series from being read, or repriced, as the other. A grind **rolls on while idle threads price what it has rolled**, then settles the rolls strictly in order and throws away any past its end - so "`--jobs` never changes a result" is kept by that ordering and is not a given. A grind batch can also **price most rolls from a table learned from its own first runs** (`runs/surrogate`, `--surrogate FRACTION`): a chunk's cost is a property of the base map, so the table is per batch and never offline, and a roll is guessed only where every sample of that chunk lands on one side of the stopping limit - the stopping *decision* stays the exact path's. Guessed rolls are flagged `provisional_added` and never teach the table. |
@@ -315,7 +312,7 @@ Python 3.14.7, mypy, pip (no uv). Run `make check` before each commit — it bui
 runs the suite, in that order, so what is tested is what ships.
 
 **Zero *required* runtime dependencies, deliberately** — `pyproject.toml` has an empty
-`dependencies`, so the GUI's Python gets the stdlib and nothing else. The C++ links zstd, libcurl and
+`dependencies`, so the GUI's Python gets the stdlib and nothing else. The C++ links libcurl and
 PCRE2 (lookbehind is used, so not RE2) and a new one is a decision.
 
 **[`osrs-dps`](https://github.com/stevenhartin/osrs-dps), the combat calculator, must stay optional.** It is
@@ -351,9 +348,8 @@ chunksim unlock   --chunk ID [--cache-map NAME]        # what one candidate chun
 chunksim diff --map1 A --map2 B [BRANCH] [--limit N]   # symmetric comparison of two cached maps
 chunksim neighbours [--limit N]                        # chunks eligible to unlock next
 chunksim simulate --rolls N [--seed S] [--cache-map NAME] [--runs R] [--jobs J]
-              [--cache-behaviour all|extremities|none] [--no-carry-areas] [--surrogate FRACTION]
+              [--no-carry-areas] [--surrogate FRACTION]
 chunksim maps [list [--runs]] | maps rm NAME... [--include-fetched] | maps clean [--include-fetched]
-chunksim derived [list [--verbose]] | derived clean [--older-than DAYS] [--all]
 chunksim search   QUERY [--type T ...] [--limit N]
 python -m chunksim ...    # same CLI without the console script
 chunksim-gui [--map ID] [--compare ID] [--port N] [--host H] [--allow-host H] [--keep-alive]
@@ -374,9 +370,8 @@ Env vars: `CHUNKSIM_CACHE` (the directory `cache/` is made under), `CHUNKSIM_CHU
 than defaulting one, which is why it sets `infer_map=False` and why `cli/app.main` has a hook for
 that. See *Reading the coverage report* above.
 
-**Flag conventions, so each means one thing everywhere.** `--export-json PATH` (or `-` for stdout) and
-`--recompute` are carried by the nine *derivation* subcommands and nothing else (`--export-json` also
-by `maps list`), not by the five I/O ones. `--limit` defaults to `None` — full output, so piping just
+**Flag conventions, so each means one thing everywhere.** `--export-json PATH` (or `-` for stdout)
+is carried by the nine *derivation* subcommands and `maps list`, not by the other I/O ones. `--limit` defaults to `None` — full output, so piping just
 works — except for `search`, where it is `10`. **`--map ID` is carried by every subcommand that reads a
 cached map**, so the usage lines above name it only where the map *is* the point; `chunksim diff` is the
 one taking two, hence `--map1`/`--map2`, and it reports **both directions**, which `chunksim unlock`
@@ -395,7 +390,6 @@ cache/maps/simulated/<batch>/…     # rolled by `chunksim simulate`
 cache/maps/edited/<batch>/…        # made by hand: `chunksim unlock --cache-map`, or the GUI
 cache/reference/                   # chunkinfo, tasks_map, tile_version, update
                                    # (the wiki blobs live in src/chunksim/heuristics/)
-cache/derived/                     # pipeline.derive + dps_bridge.enrich results, keyed by content
 cache/overrides/<map_id>.json      # heuristic corrections belonging to one map
 cache/players/<map_id>.json        # the account a map is linked to, and any xp set by hand
 cache/assets/                      # section masks, skill icons, CA tier icons
@@ -420,8 +414,7 @@ player file at creation (`cache.copy_player`, never overwriting) and removing a 
 it — a name is reclaimable, and a re-rolled batch inheriting the deleted one's account is a map
 priced against a person nothing on screen names. **A run reads its batch's player file** rather than
 one per run directory, so linking an account on a batch relinks all forty of its futures at once;
-`cache.player_source` is the one place that chain is walked, and `derived_cache.pricing_digests`
-walks it too or a fresh link serves back the answer computed at the floor.
+`cache.player_source` is the one place that chain is walked.
 **Where `cache/` itself lands is `data_root`'s answer, and it is three answers in order**:
 `CHUNKSIM_CACHE` if set; else the checkout you are standing in; else the user's own data directory
 (`%LOCALAPPDATA%\chunksim`, `~/Library/Application Support/chunksim`, `~/.local/share/chunksim`).
@@ -464,7 +457,6 @@ dict's order decides ties here, so that is not a nicety.
   the languages do differently - compensated `sum`, half-even `round`, `repr`, MT19937 with Python's own
   seeding. A stored run replays from its seed, so none of these may drift.
 - **`--jobs` is threads sharing one read-only export.**
-- **`cache/derived/` entries are `.bin.zst`.** A `.pkl.zst` beside them is an older install's, and ignored.
 - **The combat calculator is linked at build time.** `osrs-dps` has a C++ library in its `cpp/`; CMake links
   a checkout beside this one where it finds one (`OSRS_DPS_DIR` names another, `CHUNKSIM_WITH_DPS=OFF`
   refuses), and a build without it prices fights from the scrape.
@@ -477,7 +469,7 @@ make engine                   # after a C++ edit; also what `make check` does fi
 pipx install --force .        # a copy on PATH
 ```
 
-**The build needs a C++23 compiler, zstd, libcurl and PCRE2, and the tests GCC 16**; `scikit-build-core` fetches CMake and Ninja
+**The build needs a C++23 compiler, libcurl and PCRE2, and the tests GCC 16**; `scikit-build-core` fetches CMake and Ninja
 where the machine has none. A Python or `gui/resources/` edit is live immediately, since `RESOURCE_DIR` is
 `__file__`-relative and resolves into the checkout. **A C++ edit is live after `make engine`**, which
 rebuilds the extension in the source tree and copies the program over `.venv/bin/chunksim`. `tools/bench.py --against OLD` times
@@ -523,7 +515,7 @@ two steps were run under `wine cmd`; the rest needs a real Windows box. **`%Prog
 read outside every parenthesised block on purpose** — the brackets in its *value* close an `if` block
 early, which is how a batch file that reads correctly fails only on the machines that have it set.
 
-**It needs MSVC and vcpkg** (`VCPKG_ROOT`; `vcpkg.json` names the three libraries), and `build.bat` checks
+**It needs MSVC and vcpkg** (`VCPKG_ROOT`; `vcpkg.json` names the two libraries), and `build.bat` checks
 for both up front. Everything is linked statically, so no DLL ships and none can be missing.
 
 **`chunksim.exe` stands alone in the install root; the interpreter is there for the GUI.** Embeddable
@@ -629,9 +621,8 @@ a green `.venv/bin/pytest` as a change being verified.
   `override` must take the `no_ambient_chunkinfo` fixture, or it reads the developer's own.
 - **A stale engine refuses to run.** See *Installing* above; `make engine` clears it.
 - **`conftest.py` holds what more than one file needs and nothing else** — the markers, `project`,
-  `cached_map`, `simulatable`, `derived_entries`, `no_ambient_chunkinfo`, and the **session-scoped**
-  `real_export`/`real_state`/`real_derived`, which share one `pipeline.derive` across the oracles and
-  never use `cached_derive`, so the oracles stay a cache-free signal. Anything used by one file stays
+  `cached_map`, `simulatable`, `no_ambient_chunkinfo`, and the **session-scoped**
+  `real_export`/`real_state`/`real_derived`, which share one `pipeline.derive` across the oracles. Anything used by one file stays
   in that file: conftest is depended on by every test, which is the blast radius all of this is trying
   to shrink. `tests/` is not a package, so a test file cannot import from `conftest.py` — which is why
   the gates are markers and the shared setup is fixtures.

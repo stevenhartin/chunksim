@@ -144,8 +144,8 @@ bool alnum(char c) { return digit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c
 
 bool is_run_name(std::string_view text) { return text.starts_with(kRunPrefix) && named_like(text.substr(4), digit); }
 
-// `[0-9a-f]{16,64}\.[a-z0-9.]{1,12}`
-bool is_derived_key(std::string_view key) {
+// The name of a derivation this once kept on disk: `[0-9a-f]{16,64}\.[a-z0-9.]{1,12}`
+bool is_stored_answer(std::string_view key) {
   const std::size_t dot = key.find('.');
   if (dot == std::string_view::npos || dot < 16 || dot > 64) return false;
   const std::string_view suffix = key.substr(dot + 1);
@@ -374,6 +374,15 @@ std::vector<std::string> migrate_layout(const Root& root) {
     }
     std::error_code ignored;
     fs::remove(legacy, ignored);
+  }
+  // **Derivations are no longer stored**, and nothing else would ever clear away
+  // the hundreds of megabytes an older version left. Only what that version wrote
+  // goes, so a directory with anything else in it stays where it is.
+  if (const fs::path stored = base / "derived"; is_dir(stored)) {
+    std::error_code ignored;
+    for (const fs::path& entry : entries_of(stored))
+      if (is_file(entry) && is_stored_answer(text_of(entry.filename()))) fs::remove(entry, ignored);
+    fs::remove(stored, ignored);
   }
   std::set<std::string> known;
   for (const auto& [before, after] : kMoves) {
@@ -799,45 +808,6 @@ std::uintmax_t map_size(std::string_view map_id, const Root& root) {
   } catch (const fs::filesystem_error&) {
     return 0;
   }
-}
-
-fs::path derived_root(const Root& root) { return cache_root(root) / "derived"; }
-fs::path derived_path(std::string_view key, const Root& root) {
-  if (!is_derived_key(key)) throw Miss("invalid derived-cache key " + shown(key));
-  return derived_root(root) / path_of(key);
-}
-std::optional<std::string> read_derived(std::string_view key, const Root& root) {
-  const fs::path path = derived_path(key, root);
-  auto blob = slurp(path);
-  // The time says when an entry was last *used*, which is what pruning goes by.
-  std::error_code ignored;
-  if (blob) fs::last_write_time(path, fs::file_time_type::clock::now(), ignored);
-  return blob;
-}
-fs::path write_derived(std::string_view key, std::string_view blob, const Root& root) {
-  return replace_file(derived_path(key, root), blob);
-}
-std::vector<DerivedEntry> list_derived(const Root& root) {
-  std::vector<DerivedEntry> found;
-  if (!is_dir(derived_root(root))) return found;
-  for (const auto& entry : fs::directory_iterator(derived_root(root))) {
-    std::string key = text_of(entry.path().filename());
-    if (!entry.is_regular_file() || !is_derived_key(key)) continue;
-    const auto when = std::chrono::file_clock::to_sys(entry.last_write_time()).time_since_epoch();
-    found.push_back({std::move(key), entry.file_size(), std::chrono::duration<double>(when).count()});
-  }
-  std::ranges::stable_sort(found, {}, &DerivedEntry::accessed_at);
-  return found;
-}
-std::vector<DerivedEntry> prune_derived(const Root& root, std::optional<double> max_age_days) {
-  std::vector<DerivedEntry> removed;
-  const double now = now_seconds();
-  for (DerivedEntry& entry : list_derived(root)) {
-    if (max_age_days && entry.accessed_at >= now - *max_age_days * 86400.0) continue;
-    std::error_code failed;
-    if (fs::remove(derived_path(entry.key, root), failed)) removed.push_back(std::move(entry));
-  }
-  return removed;
 }
 
 fs::path chunkinfo_source(const std::optional<fs::path>& override, const Root& root) {

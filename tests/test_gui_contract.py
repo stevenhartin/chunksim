@@ -378,9 +378,6 @@ def test_removing_maps_asks_first() -> None:
 
     assert "function confirmAction(" in js
     assert js.count("await confirmAction(") >= 2       # one map, and all of them
-    # The derived cache is pure recomputation, so it is *not* gated.
-    prune = re.search(r'getElementById\("prune"\)\.onclick.*?;', js, re.DOTALL)
-    assert prune is not None and "confirmAction" not in prune.group(0)
 
 def test_the_page_asks_the_server_which_build_it_is() -> None:
     """**Baking the stamp into `app.js` would answer the wrong question.**

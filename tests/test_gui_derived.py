@@ -860,3 +860,26 @@ def test_mahogany_plank_traces_to_the_sawmill() -> None:
     assert "process" in routes[0]["detail"].lower()
     assert routes[0]["hours"] > 0
     assert routes == sorted(routes, key=lambda r: r["hours"])
+
+
+def test_a_map_is_worked_out_once_until_something_about_it_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """**One tab after another asks about the same world**, and nothing on disk
+    remembers it for them any more. A map that changed is another question, and
+    a new export forgets the lot."""
+    export = {"chunks": {LUMBRIDGE: {"Monster": {"Duck": 1}}, "12851": {"Monster": {"Rat": 1}}}}
+    _write_map(tmp_path, "fray", [LUMBRIDGE])
+    ctx = _derived_ctx(tmp_path, monkeypatch, export)
+
+    first = ctx.derivations.load("fray")
+    assert ctx.derivations.load("fray").derived is first.derived
+
+    _write_map(tmp_path, "fray", [LUMBRIDGE, "12851"])
+    moved = ctx.derivations.load("fray")
+    assert moved.derived is not first.derived
+    assert set(moved.branches["expanded_chunks"]) == {LUMBRIDGE, "12851"}
+
+    ctx.derivations.reset()
+    assert ctx.derivations.load("fray").derived is not moved.derived
+    assert not (tmp_path / "cache" / "derived").exists()

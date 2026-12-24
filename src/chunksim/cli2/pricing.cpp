@@ -16,17 +16,11 @@ void RatesAhead::meet(const World& world) {
 }
 std::shared_ptr<const costing::Reference> RatesAhead::get() { return joined_.get(); }
 
-PricedMap price_map(const Loaded& loaded, const Dict& unlocked, const Derived& derived, RatesAhead& rates, bool refresh) {
+PricedMap price_map(const Loaded& loaded, const Derived& derived, RatesAhead& rates) {
   PricedMap out;
   out.reference = rates.get();
-  const derived_cache::Keys keys(loaded.state(), loaded.world.digests);
-  out.pricing = derived_cache::enrich(
-      [&] {
-        runs::Pool pool(std::min(runs::available_cores(), 8u));  // past which there is too little for each to do
-        costing::PricedState priced = costing::priced_heuristics(*out.reference, loaded.state(), derived, {}, pool.spread());
-        return derived_cache::Pricing{std::move(priced.heuristics), std::move(priced.coverage)};
-      },
-      keys.enrichment(unlocked, derived_cache::pricing_digests({}, rates.map_id)), {.refresh = refresh});
+  runs::Pool pool(std::min(runs::available_cores(), 8u));  // past which there is too little for each to do
+  out.pricing = costing::priced_heuristics(*out.reference, loaded.state(), derived, {}, pool.spread());
   return out;
 }
 

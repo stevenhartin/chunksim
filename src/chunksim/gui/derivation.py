@@ -21,9 +21,12 @@ rule is about `simulate --jobs` running it in worker processes, and none of
 this is on that path. The cache lives on a `Context` instance, not in a module
 global, so two servers in one process would not share it.
 
-Derivations themselves go through the engine's own cache of them, the same
-on-disk one every subcommand uses, so a panel opened here is warm if you have
-already run `chunksim tasks` and vice versa.
+**The last few derivations and prices are held with it**, by the engine
+(`runs/recent`), so opening one tab after another works a map out once: about
+45ms to derive and as long again to price, against 2ms for what is
+already in hand. They are filed under what they were computed from rather than
+under the map's name, so a `chunksim fetch` or a ticked task needs nobody to
+notice it. Nothing is written to disk, and they go when the export does.
 """
 
 from __future__ import annotations
@@ -170,10 +173,10 @@ class DerivedState:
         found: tuple[float, float] | None = _panels.requirement(self.state, self.derived, skill, name)
         return found
 
-    def ask(self, question: Any, *args: Any, root: Path | None, prices: Any = None) -> Any:
+    def ask(self, question: Any, *args: Any, prices: Any = None) -> Any:
         """Put one of the engine's panel questions to this map."""
         given = (self.export.shelf,) if prices is None else (self.export.shelf, prices)
-        return question(*given, self.state, self.unlocked, self.derived, *args, root=root)
+        return question(*given, self.state, self.unlocked, self.derived, *args)
 
 
 class Derivations:
@@ -209,11 +212,11 @@ class Derivations:
 
     def _shelf(self, data: dict[str, Any]) -> Any:
         names = cache.read_blob(cache.TASKS_MAP_BLOB_NAME, self._root)["data"]
-        return _panels.Shelf(data, names, *self.digests())
+        return _panels.Shelf(data, names)
 
     def digests(self) -> tuple[str, str]:
-        """Content hashes of the export and the tasks map, which key every stored
-        derivation. Hashed rather than parsed, so a caller comparing a stamp
+        """Content hashes of the export and the tasks map, which date a run's
+        stored hours. Hashed rather than parsed, so a caller comparing a stamp
         does not load either."""
         with self._lock:
             if self._digests is None:
@@ -231,8 +234,7 @@ class Derivations:
         `reset`; `heuristics/overrides.json` is a checked-in file someone
         edits by hand, and the loop that makes it worth editing is save, then
         reload the tab. A plain memo would serve the old numbers until the
-        server restarted, and - worse - its digests key the enrichment cache,
-        so a stale copy would file fresh numbers under a pre-edit key.
+        server restarted.
 
         So it is validated, not just remembered: a handful of `stat` calls
         per access against re-reading 2.5MB. See `cache.reference_stamp`.
@@ -262,7 +264,7 @@ class Derivations:
         with self._lock:
             found = self.layers(map_id)
             if map_id not in self._prices:
-                self._prices[map_id] = _panels.Prices(shelf, found, self._root, map_id)
+                self._prices[map_id] = _panels.Prices(shelf, found)
             return self._prices[map_id]
 
     def forget_reference(self) -> None:
@@ -286,19 +288,18 @@ class Derivations:
             self._prices.clear()
 
     def base(self, payload: Mapping[str, Any]) -> DerivedState:
-        """A raw payload parsed and derived, through the same on-disk cache.
+        """A raw payload parsed and derived, or remembered.
 
         For a run's *base*, which is a payload stored inside `batch.json` and
         deliberately not a map anyone can name - a name is a pointer that can
-        dangle and the payload is the thing. It is very often already in
-        `cache/derived/`, because the simulation derived it to roll from.
+        dangle and the payload is the thing.
         """
         return self._derived("", payload)
 
     def _derived(self, map_id: str, payload: Mapping[str, Any]) -> DerivedState:
         export = self.export()
         state, unlocked = _panels.load_map(export.shelf, payload)
-        derived = _panels.derive(export.shelf, state, unlocked, root=self._root)
+        derived = _panels.derive(export.shelf, state, unlocked)
         return DerivedState(map_id, export, state, unlocked, derived)
 
     def load_step(self, map_id: str, step: int) -> DerivedState:
@@ -309,9 +310,8 @@ class Derivations:
         by its id, so redrawing the world after each roll is a 36KB read,
         where a panel needs a derivation and following a drag at ~0.8s each
         would have cost the strip the whole reason it is instant. What
-        changed is the cache - `--cache-behaviour all` is the default and a
-        run stores every intermediate state it passes through, so a step is
-        a ~3ms read from `cache/derived/`. What is left to avoid is asking
+        changed is the engine: a step is ~50ms now, and nothing at all for one
+        you stepped over a moment ago. What is left to avoid is asking
         per drag frame, which is the page's business, not this one's.
 
         **From the run's base payload, with the ticked half committed.**
@@ -333,14 +333,6 @@ class Derivations:
         makes the last step's panel identical to `load(map_id)`'s - asserted
         rather than assumed, in `tests/test_gui_derivation.py`.
 
-        **The cost that buys is a first look, not every look.** That state
-        hashes differently from the one the run rolled with, so a step is not
-        already in `cache/derived/` from the simulation: ~0.6s the first time
-        and ~3ms after, self-warming as you step. Rolling the simulation from
-        the committed state would make even the first free and is deliberately
-        not done here - it would change what every run stores, for a gain only
-        this route sees.
-
         A run with no recorded base falls back to its own payload, which
         `cache.read_base_payload` already documents as slower and not
         different.
@@ -358,15 +350,15 @@ class Derivations:
             _panels.load_map(export.shelf, payload if payload is not None else envelope["data"])[0]
         )
         unlocked = {chunk_id: True for chunk_id in sorted(steps[step].unlocked)}
-        derived = _panels.derive(export.shelf, state, unlocked, root=self._root)
+        derived = _panels.derive(export.shelf, state, unlocked)
         return DerivedState(map_id, export, state, unlocked, derived, step)
 
     def load(self, map_id: str) -> DerivedState:
         """Parse and derive one map.
 
-        Not memoised per map on purpose. The engine already caches the
-        expensive half on disk, keyed by everything that could change it, so a
-        second call is ~0.15s; a memo here would instead have to notice a
+        Not memoised per map on purpose. The engine remembers the expensive
+        half by everything that could change it, so a second call reads the
+        map and is told the rest; a memo here would instead have to notice a
         `chunksim fetch` landing under it, which is the invalidation problem this
         server exists without.
         """

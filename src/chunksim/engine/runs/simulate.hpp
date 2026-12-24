@@ -26,9 +26,9 @@
 // get folded back into an earlier record. See `unlock` for why that is the
 // agreed semantics rather than an approximation.
 //
-// Which of a run's derived states get cached is `derived_cache`'s call, not
-// this module's: `StateCache` is the seam, and this module only says whether a
-// state is the one it started from, passed through, or finished on.
+// **A run keeps none of the states it passes through.** Each is worked out from
+// the one before in some 30 ms, and `on_state` shows them to whoever wants more
+// than the ledger.
 //
 // `simulated_payload` turns a finished ledger back into a *map payload*, so a
 // simulated future can be cached and read by every other subcommand (see
@@ -45,7 +45,6 @@
 #include "derive/neighbours.hpp"
 #include "derive/unlock.hpp"
 #include "model/pycompat.hpp"
-#include "store/derived_cache.hpp"
 
 namespace chunksim::runs {
 
@@ -85,20 +84,19 @@ struct RolledState {
 // One sequence of rolls, taken a step at a time.
 class Roller {
  public:
-  // `cache` unset derives everything and stores nothing.
+  // `opening` is the world it starts in, once somebody has worked it out.
   Roller(const MapState& state, const SectionGraph& graph, const Dict& unlocked, py::Random random,
-         derived_cache::RollCache* cache, bool carry_areas);
+         std::shared_ptr<const Derived> opening, bool carry_areas);
   std::optional<UnlockRecord> roll();  // nothing where no chunk can be rolled
   const RolledState& now() const { return now_; }
   // End the run after its first `kept` rolls, at `at`: check the carried answer
-  // against a cold one, then store what waited on that.
-  void finish(std::size_t kept, const RolledState& at);
+  // against a cold one.
+  void finish(std::size_t kept, const RolledState& at) const;
 
  private:
   const MapState& state_;
   const SectionGraph& graph_;
   py::Random random_;
-  derived_cache::RollCache* cache_;
   bool carry_;
   int order_ = 0;
   RolledState now_;
@@ -108,7 +106,7 @@ struct SimulateOptions {
   int rolls = 0;
   std::uint64_t seed = 0;
   bool carry_areas = true;
-  derived_cache::RollCache* cache = nullptr;
+  std::shared_ptr<const Derived> opening;  // where it starts, already derived
   std::function<void(int, const RolledState&)> on_state;  // the start is 0
   std::function<void(int, Sym)> on_roll;
   std::function<bool()> should_stop;
@@ -116,14 +114,6 @@ struct SimulateOptions {
 // Simulate up to `rolls` chunk unlocks from `unlocked`, stopping early
 // if the roll pool is ever empty. Each record's delta is computed against
 // the state immediately before that roll and never recomputed afterwards.
-//
-// Every derived state is offered to `cache` (see `StateCache`); with none
-// supplied nothing is stored and this is a plain sequence of `derive` calls.
-// The finishing state is offered *separately*, after the loop, because
-// whether a roll is the last one is not knowable when it is derived: the run
-// ends either at `rolls` or the first time the pool comes up empty, and the
-// second of those is only visible one iteration later. Deriving it twice to
-// find out would cost a second per run, which is the whole saving.
 //
 // `on_roll` is told each roll as it lands, which is what a progress bar
 // wants: a run's cost is its rolls, so `2/3 runs` on a 3x100 job is three

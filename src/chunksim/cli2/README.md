@@ -59,5 +59,3 @@ by the GUI too, it belongs in `engine/`.
   `--cache-map` is an error, since there would be nowhere to put the others.
 - `maps` - what is cached, and removing it. Nested because two of its three verbs destroy something. A run
   somebody stopped says so here and is an ordinary map in every other respect.
-- `derived` - what cached derivations cost. An entry is never *wrong*, only unreachable once its inputs
-  move, so `clean` is about disk.

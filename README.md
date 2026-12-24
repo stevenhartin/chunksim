@@ -386,7 +386,7 @@ a number.
 
 - Python 3.14 or later, for the GUI and to install with
 - `pip`
-- To install from source: a C++23 compiler (GCC 14, Clang 18 or MSVC 2022, or later), zstd, libcurl and
+- To install from source: a C++23 compiler (GCC 14, Clang 18 or MSVC 2022, or later), libcurl and
   PCRE2 with their headers. CMake and Ninja are fetched if you have none.
 - To run the tests: GCC 16, which is the first with C++26 reflection. Its first build takes a few minutes.
 
@@ -486,7 +486,7 @@ pip install chunksim-<version>-cp314-cp314-<platform>.whl
 ```
 
 A wheel holds a native program, so it installs on the same platform and Python version it was built
-on. The target needs Python 3.14 and the zstd, libcurl and PCRE2 *libraries*, which most Linux
+on. The target needs Python 3.14 and the libcurl and PCRE2 *libraries*, which most Linux
 distributions already have; option A needs the whole build toolchain above.
 
 ## Usage (once `chunksim` is installed)
@@ -988,27 +988,9 @@ maps are your own work and nothing can recompute them.
    If you'd rather point at a chunk-info export you already have on disk instead of fetching it,
    pass `--chunkinfo PATH` to any of those commands, or set the `CHUNKSIM_CHUNKINFO` environment variable.
 
-   Working out what's valid takes about a second, so the answer is cached under `cache/derived/` and
-   reused until something it depended on changes — your map, the chunk-info export, or the chunks
-   you asked about. A repeat command takes about a tenth of a second, and because the cache is keyed
-   on those inputs rather than on the command, `chunksim sections` reuses what `chunksim tasks` just worked
-   out. Nothing needs invalidating by hand: a `chunksim fetch` simply produces a different answer to
-   "what did this depend on". Pass `--recompute` to any of those commands to ignore the cache and
-   redo the work, `chunksim derived` to see what's stored, and `chunksim derived clean` to drop entries you
-   haven't used in a fortnight (`--all` for the lot). Deleting them only ever costs recomputation.
-
-   The same cache holds the other slow thing, if your build has the combat calculator: recomputing every kill
-   rate from your map's own gear takes about two thirds of a second, and dwarfs the estimate it
-   feeds — so that gets stored too, and `chunksim estimate` drops from 1.7s to 0.2s on a repeat. It is
-   keyed on the rates, your `src/chunksim/heuristics/overrides.json` *and* the calculator's own source, so
-   editing an override or upgrading `osrs-dps` recomputes rather than quietly serving you the old
-   number.
-
-   A simulation derives a state per roll, and by default all of them are kept — so re-running a
-   seeded batch takes about a quarter of a second instead of eight, at roughly 118 KiB per state.
-   `chunksim simulate --cache-behaviour extremities` keeps only the state each run starts from and the
-   one it ends on (that last one being what the saved simulated map holds, so reading the map back is
-   immediate), and `--cache-behaviour none` keeps nothing at all.
+   Nothing is stored between commands: what's valid is worked out afresh each time, in about a tenth
+   of a second, so an answer can't be out of date. If you're upgrading, the old `cache/derived/`
+   folder is cleared away the first time you run this version.
 
 5. **Keep a possible future and work against it**, instead of just reading the summary:
 
@@ -1055,10 +1037,6 @@ straddle the threshold, goes to the exact walk, and every exact roll teaches the
 proceeds. Guessed rolls are flagged `provisional_added` in the run's timeline. The table is built
 from this batch alone: a chunk's cost is a property of the base map - its rules, its account's
 levels, what it already holds - so nothing is cached across batches.
-
-   Its intermediate states are held rather than written until that check passes, so a carried run
-   ends up caching every roll like a cold one — it just does it a moment later, and a run that
-   diverges writes nothing at all.
 
    A run also **prices its own timeline** when it finishes, on exactly the basis the Estimate tab
    uses, so the hours are right the moment the simulation ends rather than after you press a button.

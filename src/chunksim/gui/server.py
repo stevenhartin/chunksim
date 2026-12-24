@@ -572,18 +572,6 @@ def handle_request(
             # which is how the two would come to disagree.
             return _json(settings.sanitise({}, cache.read_gui_settings(ctx.root)))
 
-        if path == "/api/derived":
-            return _json(
-                [
-                    {
-                        "key": cached.key,
-                        "size": cached.size,
-                        "accessed_at": cached.accessed_at.isoformat(),
-                    }
-                    for cached in cache.list_derived(ctx.root)
-                ]
-            )
-
         if path == "/api/roll":
             map_id = _first(query, "map")
             raw = _first(query, "step")

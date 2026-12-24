@@ -17,7 +17,7 @@ check: engine
 	$(VENV)/pytest
 
 ## engine: build the C++ - the `chunksim` program and the GUI's binding (incremental)
-#   Needs CMake, Ninja, a C++23 compiler, zstd, libcurl, PCRE2 and the `dev`
+#   Needs CMake, Ninja, a C++23 compiler, libcurl, PCRE2 and the `dev`
 #   extra's nanobind. Links the combat calculator where a checkout of `osrs-dps`
 #   sits beside this one. The program is copied over the installed one, so the
 #   `chunksim` in the venv is always the one just built.

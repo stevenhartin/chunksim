@@ -6,15 +6,6 @@
 // CLI passed `pinned_slayer` to `dps_bridge.enrich` and the GUI did not, so the
 // same map priced differently depending on which app you asked.
 //
-// **And the divergence would not have stayed on screen.** `enrichment_key` hashes
-// `PricingDigests{rates, overrides, library}`, where `overrides` is a digest of
-// the *file* `heuristics/overrides.json` - identical for both apps. Nothing in the
-// key records whether the pins inside that file were actually applied, so the two
-// apps computed the same key and stored different values under it in a shared
-// `cache/derived/`, last writer winning. Opening the Estimate tab could change
-// what `chunksim estimate` printed for the same map, and the wrong number is a
-// perfectly plausible one.
-//
 // It was latent rather than live: `heuristics/overrides.json` ships with `slayer`
 // and `monsters` both empty, so the two agreed until someone used the file for
 // what it is checked in for. Fixing the drift by unifying the code is what stops

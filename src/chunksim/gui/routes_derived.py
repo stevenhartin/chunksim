@@ -1,8 +1,8 @@
 """The expensive path: routes that need a derivation, and say so.
 
 `/api/{chunk,sections,diff,unlock,estimate,tasks}` and their payload builders.
-Every one of these loads a `ChunkInfo` (~0.1s) and derives (~0.8s cold, ~3ms
-from `cache/derived/`), which is exactly the cost `routes_view.py` exists to
+Every one of these needs the export (~50ms, once) and a derivation (~45ms, or
+~2ms for a world asked about lately), which is exactly the cost `routes_view.py` exists to
 avoid paying by accident.
 
 `/api/diff` is the one route allowed to be slow: it derives *both* sides,
@@ -299,8 +299,8 @@ def _full_diff(map1: str, map2: str, ctx: Context) -> dict[str, Any]:
     *chunks* in microseconds with `diff_names`, which is why it does not call
     this - but "what did those chunks actually give me" is a question about
     sections, tasks, sources and BiS, and there is no way to it that does not
-    derive both sides. Both go through the stored derivations, so the second look at
-    a pair either side has been derived against is ~0.3s.
+    derive both sides. Both are remembered for a while, so a second look at a
+    pair is a few milliseconds.
 
     `counts` is spelled out because a tuple is a JSON array and `[3, 1]` is not
     readable at the other end.
@@ -321,7 +321,7 @@ def _full_diff(map1: str, map2: str, ctx: Context) -> dict[str, Any]:
 
 def _unlock_preview(state: DerivedState, chunk_id: str, ctx: Context) -> dict[str, Any]:
     """What unlocking `chunk_id` would add. Two derivations, so ~0.3s warm."""
-    preview: dict[str, Any] = state.ask(_panels.unlock, chunk_id, root=ctx.root).as_dict()
+    preview: dict[str, Any] = state.ask(_panels.unlock, chunk_id).as_dict()
     return preview
 
 
@@ -341,7 +341,7 @@ def _training_payload(
     prices = ctx.derivations.reference(state.map_id)
     return {
         "map_id": state.map_id,
-        **state.ask(_panels.training, skill, root=ctx.root, prices=prices),
+        **state.ask(_panels.training, skill, prices=prices),
     }
 
 
@@ -358,7 +358,7 @@ def _training_method_payload(
     than an error.
     """
     prices = ctx.derivations.reference(state.map_id)
-    tree = state.ask(_panels.method_materials, skill, task, root=ctx.root, prices=prices)
+    tree = state.ask(_panels.method_materials, skill, task, prices=prices)
     return {
         "map_id": state.map_id,
         "skill": skill,
@@ -381,7 +381,7 @@ def _item_sources_payload(state: DerivedState, ctx: Context, item: str) -> dict[
     that round trip miss the challenge it names.
     """
     prices = ctx.derivations.reference(state.map_id)
-    routes = state.ask(_panels.item_routes, item, root=ctx.root, prices=prices)
+    routes = state.ask(_panels.item_routes, item, prices=prices)
     return {"map_id": state.map_id, "item": item, "routes": routes}
 
 
@@ -401,7 +401,7 @@ def _material_step_payload(
     export challenge, and `app.js` formats that for display - see `plain()`.
     """
     prices = ctx.derivations.reference(state.map_id)
-    step = state.ask(_panels.route_materials, item, route, provider, root=ctx.root, prices=prices)
+    step = state.ask(_panels.route_materials, item, route, provider, prices=prices)
     return {
         "map_id": state.map_id,
         "item": item,
@@ -424,4 +424,4 @@ def _estimate_payload(state: DerivedState, ctx: Context) -> dict[str, Any]:
     # **The map's own corrections, which is why this takes the map id.** They are
     # one of the layers `reference` lays, and `chunksim estimate` lays the same.
     prices = ctx.derivations.reference(state.map_id)
-    return {"map_id": state.map_id, **state.ask(_panels.estimate, root=ctx.root, prices=prices)}
+    return {"map_id": state.map_id, **state.ask(_panels.estimate, prices=prices)}
