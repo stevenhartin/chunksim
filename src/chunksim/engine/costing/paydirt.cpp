@@ -102,6 +102,13 @@ OMap<double> ore_chances(int level) {
   return found;
 }
 
+// The chance one pay-dirt washes to `ore` at `level`.
+double ore_chance(Sym ore, int level) {
+  const OMap<double> chances = ore_chances(level);
+  const double* chance = chances.find(ore);
+  return chance == nullptr ? 0.0 : *chance;
+}
+
 // `{challenge: seconds}` for each `Obtain ... from pay-dirt`.
 //
 // One ore costs however long a pay-dirt takes, divided by the chance that
@@ -112,10 +119,8 @@ OMap<double> ore_chances(int level) {
 OMap<double> action_seconds(double paydirt_seconds, int level) {
   OMap<double> out;
   if (paydirt_seconds <= 0) return out;
-  const OMap<double> chances = ore_chances(level);
   for (const auto& [ore, task] : kObtain)
-    if (const double* chance = chances.find(ore); chance != nullptr && *chance > 0.0)
-      out[intern(task)] = paydirt_seconds / *chance;
+    if (const double chance = ore_chance(ore, level); chance > 0.0) out[intern(task)] = paydirt_seconds / chance;
   return out;
 }
 

@@ -180,6 +180,8 @@ constexpr const char* kGrandTask = "Steal from the ~|Grand Hallowed Coffin|~";
 constexpr int kCoffinLevel = 66;
 constexpr int kGrandLevel = 84;
 
+int level_for(int floor) { return kFloors.at(floor).level; }
+
 // The mean tick-perfect time for one floor, in seconds.
 double floor_seconds(int floor) {
   const std::vector<double>& times = kFloorTimes.at(floor);
@@ -193,10 +195,10 @@ double floor_seconds(int floor) {
 // census `chunksim training` runs with no map infers no level at all, and a
 // model comparing `1 < 52` there reports a genuinely priced method as
 // unpriced. Upstream already states the gate, once, per floor.
-int deepest_floor(const Nested& valid) {
+int deepest_floor(const Dict& reachable) {
   int deepest = 0;
   for (const auto& [floor, task] : kTasks)
-    if (offered(valid, kSkill, task)) deepest = floor;
+    if (reachable.contains(intern(task))) deepest = floor;
   return deepest;
 }
 
@@ -207,7 +209,7 @@ int deepest_floor(const Nested& valid) {
 // as a whole carries `BETWEEN_LAPS_SECONDS`, the return to the lobby.
 //
 // **Only the floor time is inflated by `MISTAKE_FACTOR`** - see its note.
-double lap_seconds(int floors, bool looting) {
+double lap_seconds(int floors, bool looting = false) {
   const double overhead = kBetweenFloorsTicks + (looting ? kCoffinDetourTicks * kCoffinsPerFloor : 0.0);
   std::vector<double> parts;
   for (int floor = 1; floor <= floors; ++floor)
@@ -215,27 +217,36 @@ double lap_seconds(int floors, bool looting) {
   return kBetweenLapsSeconds + py::sum(parts);
 }
 
-// Agility experience an hour, running laps that end on `floors`.
-double agility_rate(int floors) {
+// What one lap ending on `floors` pays: every floor on the way counts.
+double agility_xp(int floors) {
   std::vector<double> parts;
   for (int floor = 1; floor <= floors; ++floor) parts.push_back(kFloors.at(floor).experience);
-  const double seconds = lap_seconds(floors, false);
-  return seconds > 0 ? py::sum(parts) * 3600.0 / seconds : 0.0;
+  return py::sum(parts);
 }
+
+// Agility experience an hour, running laps that end on `floors`.
+double agility_rate(int floors) {
+  const double seconds = lap_seconds(floors);
+  return seconds > 0 ? agility_xp(floors) * 3600.0 / seconds : 0.0;
+}
+
+// What one coffin attempt is worth at `level`, the locks that hold included.
+double coffin_xp(int level) { return kCoffinXp * success_at(level, kCoffinCurve); }
 
 // Thieving experience an hour looting coffins on a lap of `floors`.
 //
 // `coffins` is how many a lap opens, defaulting to one per floor reached -
 // the Grand Hallowed Coffin passes `1.0`, being one per lap however deep the
 // lap goes.
-double thieving_rate(int level, int floors, double coffins) {
+double thieving_rate(int level, int floors, std::optional<double> coffins = {}) {
   if (floors <= 0) return 0.0;
   const double seconds = lap_seconds(floors, true);
-  return seconds > 0 ? coffins * (kCoffinXp * success_at(level, kCoffinCurve)) * 3600.0 / seconds : 0.0;
+  const double taken = coffins ? *coffins : floors * kCoffinsPerFloor;
+  return seconds > 0 ? taken * coffin_xp(level) * 3600.0 / seconds : 0.0;
 }
 
 // One band per level the coffin's own curve is worth re-reading at.
-void banded(Offers& out, const char* task, int opens, int floors, double coffins) {
+void banded(Offers& out, const char* task, int opens, int floors, std::optional<double> coffins = {}) {
   for (const int level : levels_from(opens))
     if (const double rate = thieving_rate(level, floors, coffins); rate > 0)
       out.add(kThieving, "Hallowed Sepulchre (coffins)", rate, level, guess(), task);
@@ -250,12 +261,12 @@ void banded(Offers& out, const char* task, int opens, int floors, double coffins
 // `deepest_floor` for why that is upstream's gate rather than a level.
 Methods methods(const Nested& valid) {
   Offers out;
-  const int floors = deepest_floor(valid);
+  const int floors = deepest_floor(sub(valid, intern(kSkill)));
   for (const auto& [floor, task] : kTasks)
     if (offered(valid, kSkill, task))
       out.add(kSkill, "Hallowed Sepulchre (floor " + std::to_string(floor) + ")", agility_rate(floor),
-              kFloors.at(floor).level, guess(), task);
-  if (offered(valid, kThieving, kCoffinTask)) banded(out, kCoffinTask, kCoffinLevel, floors, floors * kCoffinsPerFloor);
+              level_for(floor), guess(), task);
+  if (offered(valid, kThieving, kCoffinTask)) banded(out, kCoffinTask, kCoffinLevel, floors);
   if (offered(valid, kThieving, kGrandTask) && floors >= 5) banded(out, kGrandTask, kGrandLevel, floors, 1.0);
   return std::move(out.found);
 }

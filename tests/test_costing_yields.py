@@ -4,18 +4,26 @@ from __future__ import annotations
 
 from typing import Any
 
-from chunksim.costing import yields
-from chunksim.costing.gathering import GATHERING_MATCH
+from engine.costing import yields
+from engine.costing.gathering import GATHERING_MATCH
+from engine.costing.heuristics import Heuristics, Rate
+from engine.model.chunkinfo import ChunkInfo
 
 
-class _Info:
-    def __init__(self, challenges: dict[str, Any], skill_items: dict[str, Any]) -> None:
-        self.challenges = challenges
-        self.data = {"skillItems": skill_items}
+def _info(challenges: dict[str, Any], skill_items: dict[str, Any]) -> ChunkInfo:
+    return ChunkInfo({"challenges": challenges, "skillItems": skill_items})
 
 
-def _granite() -> _Info:
-    return _Info(
+def _paced(seconds: dict[str, float], match: str = GATHERING_MATCH) -> Heuristics:
+    """What times each action, and who said so."""
+    rate = Rate(value=1.0, source="computed", match=match)
+    return Heuristics(
+        action_seconds=seconds, training={task: {"Mining": rate} for task in seconds}
+    )
+
+
+def _granite() -> ChunkInfo:
+    return _info(
         {"Mining": {"Mine ~|granite|~": {"Output": "Granite", "Primary": True}}},
         {"Mining": {"Granite": {
             "Granite (500g)": {"1": "20.7/100"},
@@ -31,8 +39,7 @@ _SHARES = {"Granite (500g)": 0.207, "Granite (2kg)": 0.2215, "Granite (5kg)": 0.
 def _costs(match: str = GATHERING_MATCH, seconds: float = 7.1) -> dict[str, float]:
     return yields.costs(
         _granite(),
-        {"Mine ~|granite|~": seconds},
-        lambda task, skill: match,
+        _paced({"Mine ~|granite|~": seconds}, match),
         lambda activity, member: _SHARES.get(member, 0.0),
     )
 
@@ -57,8 +64,7 @@ def test_a_find_is_below_the_boundary_and_left_alone() -> None:
     sits between 8.33% and 19.92%, which is where `ORDINARY_SHARE` is."""
     found = yields.costs(
         _granite(),
-        {"Mine ~|granite|~": 7.1},
-        lambda task, skill: GATHERING_MATCH,
+        _paced({"Mine ~|granite|~": 7.1}),
         lambda activity, member: 0.05,
     )
 
@@ -70,8 +76,7 @@ def test_an_always_member_needs_no_help() -> None:
     """The certainty gate lets it through already."""
     found = yields.costs(
         _granite(),
-        {"Mine ~|granite|~": 7.1},
-        lambda task, skill: GATHERING_MATCH,
+        _paced({"Mine ~|granite|~": 7.1}),
         lambda activity, member: 1.0,
     )
 
@@ -82,7 +87,8 @@ def test_an_untimed_action_yields_nothing() -> None:
     """No pace is no cost - the whole point is that the action's own duration
     is already known."""
     found = yields.costs(
-        _granite(), {}, lambda task, skill: GATHERING_MATCH,
+        _granite(),
+        Heuristics(training=_paced({"Mine ~|granite|~": 7.1}).training),
         lambda activity, member: 0.25,
     )
 
@@ -92,7 +98,7 @@ def test_an_untimed_action_yields_nothing() -> None:
 def test_the_cheapest_wins_a_tie() -> None:
     """One item can be a yield of two actions, and a lower cost is a better
     route to it - the `min` `_item_hours` takes over routes."""
-    info = _Info(
+    info = _info(
         {"Mining": {
             "Mine ~|a|~": {"Output": "A"},
             "Mine ~|b|~": {"Output": "B"},
@@ -105,8 +111,7 @@ def test_the_cheapest_wins_a_tie() -> None:
 
     found = yields.costs(
         info,
-        {"Mine ~|a|~": 40.0, "Mine ~|b|~": 10.0},
-        lambda task, skill: GATHERING_MATCH,
+        _paced({"Mine ~|a|~": 40.0, "Mine ~|b|~": 10.0}),
         lambda activity, member: 0.25,
     )
 

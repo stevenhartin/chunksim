@@ -137,6 +137,16 @@ constexpr double kHerbExperience = 50.0;
 
 
 
+double rate_at(const Garden& garden) { return garden.juice_per_hour * garden.experience; }
+// The laps behind a stated yield: one sq'irk each.
+double laps_per_hour(const Garden& garden) { return garden.juice_per_hour * garden.sqirks_per_juice; }
+// The herbs, picked in whichever garden is lapped fastest.
+double farming_rate() {
+  double laps = 0;
+  for (const auto& [_, garden] : kGardens) laps = std::max(laps, laps_per_hour(garden));
+  return laps * kHerbExperience;
+}
+
 }  // namespace
 
 // `{skill: (...)}` for whichever gardens a map can reach.
@@ -146,15 +156,11 @@ constexpr double kHerbExperience = 50.0;
 // the herbs pay the same in every garden.
 Methods methods(const Nested& valid) {
   Offers out;
-  double laps = 0;
-  for (const auto& [name, garden] : kGardens) {  // written in level order
-    laps = std::max(laps, garden.juice_per_hour * garden.sqirks_per_juice);
+  for (const auto& [name, garden] : kGardens)  // written in level order
     if (offered(valid, kSkill, garden.task))
-      out.add(kSkill, "Sorceress's Garden (" + str(name) + ")", garden.juice_per_hour * garden.experience, garden.level,
-              confirmed(), garden.task);
-  }
+      out.add(kSkill, "Sorceress's Garden (" + str(name) + ")", rate_at(garden), garden.level, confirmed(), garden.task);
   if (offered(valid, kFarmingSkill, kHerbTask))
-    out.add(kFarmingSkill, "Sorceress's Garden (herbs)", laps * kHerbExperience, 1, confirmed(), kHerbTask);
+    out.add(kFarmingSkill, "Sorceress's Garden (herbs)", farming_rate(), 1, confirmed(), kHerbTask);
   return std::move(out.found);
 }
 

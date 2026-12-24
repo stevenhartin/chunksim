@@ -94,6 +94,10 @@ constexpr double kStandingMaxPerHour = 4600.0;
 
 
 
+double experience_per_repair(int level) { return kExperiencePerLevel * level; }
+
+double xp_per_hour(int level) { return experience_per_repair(level) * kRepairsPerHour; }
+
 }  // namespace
 
 // `{"Smithing": bands}` where the map can reach the Motherlode Mine.
@@ -106,7 +110,7 @@ Methods methods(const Nested& valid) {
   Offers out;
   if (offered(valid, kSkill, kTask))
     for (const int level : levels_from(1))
-      out.add(kSkill, kActivity, kExperiencePerLevel * level * kRepairsPerHour, level, modelled(), kTask);
+      out.add(kSkill, kActivity, xp_per_hour(level), level, modelled(), kTask);
   return std::move(out.found);
 }
 

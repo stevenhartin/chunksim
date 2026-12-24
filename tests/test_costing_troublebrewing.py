@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import troublebrewing as tb
-from chunksim.costing.gathering import GUESS, Tables
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import troublebrewing as tb
+from engine.costing.gathering import GUESS, Tables
+from engine.model.chunkinfo import ChunkInfo
 
 _TABLES = Tables(
     curves={
@@ -84,7 +84,7 @@ def test_a_ceiling_quoted_as_a_rate_is_still_a_guess() -> None:
 
 
 def test_no_tables_price_nothing() -> None:
-    assert tb.methods(None, _INFO, _VALID, _AXES, 99) == {}
+    assert tb.methods(Tables(), _INFO, _VALID, _AXES, 99) == {}
 
 
 def test_a_map_that_cannot_reach_it_gets_nothing() -> None:

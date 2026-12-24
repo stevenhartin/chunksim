@@ -93,7 +93,10 @@ const std::vector<Lap> kLaps = {
   {"Run recommended route", 140.0, 165.0},
   {"Walk recommended route", 165.0, 195.0},
   {"Unplanned scramble", 180.0, 229.0},
-};
+};// The recommended route, run, and at its slow end.
+const Lap kPricedLap = kLaps.front();
+const double kLapSeconds = kPricedLap.slow;
+
 // "With more effort, times as fast as 1:45 can be achieved" - the ceiling,
 // recorded and not spent. See the module docstring.
 constexpr double kOptimalSeconds = 105.0;
@@ -123,16 +126,19 @@ double experience_for(double seconds) {
   return std::max(0.0, kMaxExperience - kDecayExperience * std::floor((seconds - kFullMarksSeconds) / kDecaySeconds));
 }
 
+double rate_for(double lap_seconds, double reset_seconds = kResetSeconds) {
+  const double cycle = lap_seconds + reset_seconds;
+  return cycle <= 0 ? 0.0 : experience_for(lap_seconds) * kSecondsPerHour / cycle;
+}
+
+double xp_per_hour() { return rate_for(kLapSeconds); }
+
 }  // namespace
 
 // `{"Agility": (...)}` where a map can reach the course.
 Methods methods(const Nested& valid) {
   Offers out;
-  if (offered(valid, kSkill, kTask)) {
-    const double lap = kLaps.front().slow;  // the recommended route, run
-    out.add(kSkill, "Werewolf Skullball", experience_for(lap) * kSecondsPerHour / (lap + kResetSeconds), kOpensAt,
-            guess(), kTask);
-  }
+  if (offered(valid, kSkill, kTask)) out.add(kSkill, "Werewolf Skullball", xp_per_hour(), kOpensAt, guess(), kTask);
   return std::move(out.found);
 }
 

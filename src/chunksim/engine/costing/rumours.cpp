@@ -52,6 +52,9 @@ constexpr int kLevelBonus = 5;
 // them all.
 constexpr double kRumoursPerHour = 12.0;
 
+// What one rumour pays, off the wiki's own formula.
+double experience_at(int level, double modifier) { return (level + kLevelBonus) * modifier; }
+
 
 
 }  // namespace
@@ -71,7 +74,7 @@ Methods methods(const Nested& valid) {
     for (int word = 0; word < 2; ++word) rest.remove_prefix(rest.find(' ') + 1);
     const std::string method = std::string(rest.substr(0, rest.find(' '))) + " rumour";
     for (const int level : levels_from(opens))
-      out.add("Hunter", method, (level + kLevelBonus) * modifier * kRumoursPerHour, level, guess(), task);
+      out.add("Hunter", method, experience_at(level, modifier) * kRumoursPerHour, level, guess(), task);
   }
   return std::move(out.found);
 }

@@ -76,6 +76,8 @@ constexpr const char* kSkill = "Thieving";
 
 
 
+double rate_at(int level) { return level < kOpensAt ? 0.0 : units_at(kExperiencePerHour, level); }
+
 }  // namespace
 
 // `{"Thieving": (...)}` where a map can reach the activity.
@@ -85,8 +87,8 @@ constexpr const char* kSkill = "Thieving";
 Methods methods(const Nested& valid) {
   Offers out;
   if (offered(valid, kSkill, kTask))
-    for (const auto& [level, paid] : kExperiencePerHour)
-      out.add(kSkill, "Stealing valuables", paid, level, confirmed(), kTask);
+    for (const auto& [level, _] : kExperiencePerHour)
+      out.add(kSkill, "Stealing valuables", rate_at(level), level, confirmed(), kTask);
   return std::move(out.found);
 }
 

@@ -122,7 +122,7 @@ Methods methods(const Nested& valid, const Collect&);
 }
 namespace mess { Methods methods(const Nested& valid); }
 namespace nagua { Methods methods(const Nested& valid, const Heuristics&); }
-namespace ourania { Methods methods(const Nested& valid, const Collect&); }
+namespace ourania { Methods methods(const Nested& valid, const Collect& = {}); }
 namespace paydirt { OMap<double> timed(const OMap<double>& gathering_seconds, int mining); }
 namespace pickpocket {
 Methods methods(const ChunkInfo&, const Nested& valid, const OMap<Pickpocket>& curves);
@@ -169,16 +169,19 @@ OMap<double> item_seconds();
 }
 namespace toymouse { Methods methods(const Nested& valid); }
 namespace trawler {
-Methods methods(const Nested& valid, const Collect&);
-OMap<Sym> refused(const Nested& valid);
+Methods methods(const Nested& valid, const Collect& = {});
+OMap<Sym> refused(const Nested& valid, const Collect& = {});
 }
 namespace troublebrewing {
 Methods methods(const Tables&, const ChunkInfo&, const Nested& valid, const SourceTable& available, int woodcutting);
 }
 namespace valetotems {
-Methods methods(const Nested& valid, const SkillLevels&, const Collect&);
+Methods methods(const Nested& valid, const SkillLevels&, const Collect& = {});
+// The Fletching level the minigame opens at, and upstream's own "can this map play".
+inline constexpr int kOpensAt = 20;
+inline constexpr const char* kFletchingTask = "Participate in ~|Vale Totems|~ for Fletching xp";
 // What each totem this level can make is offered, and the seconds it takes.
-std::vector<std::pair<double, double>> offerings(const Nested& valid, const SkillLevels&, const Collect&);
+std::vector<std::pair<double, double>> offerings(int fletching, const Collect&);
 }
 namespace valuables { Methods methods(const Nested& valid); }
 namespace wallsafe { Methods methods(const Nested& valid); }

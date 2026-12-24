@@ -265,14 +265,19 @@ void shortcut_keys(const std::string& object, std::vector<std::string>& out) {
   std::ranges::move(keys, std::back_inserter(out));
 }
 
-double shortcut_rate(const ShortcutInfo& info) {
-  constexpr double kAttemptSeconds = 8.0 * 0.6;  // see `costing/shortcuts.cpp`
-  double paid = info.experience;
-  if (info.low && info.high) {
-    const double chance = costing::gathering::success_chance(info.level, *info.low, *info.high);
-    paid = chance * info.experience + (1.0 - chance) * info.fail_experience;
-  }
-  return paid * 3600.0 / kAttemptSeconds;
+// One shortcut attempt; see `costing/shortcuts.cpp`.
+constexpr double kShortcutTicks = 8.0;
+constexpr double kAttemptSeconds = kShortcutTicks * 0.6;
+
+// What one attempt pays at `level`, the failures weighed in where a curve charts them.
+double expected_experience(const ShortcutInfo& info, int level) {
+  if (!info.low || !info.high) return info.experience;
+  const double chance = costing::gathering::success_chance(level, *info.low, *info.high);
+  return chance * info.experience + (1.0 - chance) * info.fail_experience;
+}
+
+double shortcut_rate(const ShortcutInfo& info, int level) {
+  return expected_experience(info, level) * 3600.0 / kAttemptSeconds;
 }
 
 void add_shortcuts(const ChunkInfo& info, const std::vector<ShortcutInfo>& shortcuts, Training& rated) {
@@ -302,7 +307,7 @@ void add_shortcuts(const ChunkInfo& info, const std::vector<ShortcutInfo>& short
         for (const ShortcutInfo* version : held->second)
           if (found == nullptr && version->level == level->num()) found = version;
     if (found == nullptr || found->experience <= 0) continue;
-    if (const double rate = shortcut_rate(*found); rate > 0) rated[intern(task)][intern("Agility")] = rate_of(rate, "computed:shortcut", "modelled");
+    if (const double rate = shortcut_rate(*found, found->level); rate > 0) rated[intern(task)][intern("Agility")] = rate_of(rate, "computed:shortcut", "modelled");
   }
 }
 

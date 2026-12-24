@@ -90,6 +90,8 @@ namespace chunksim::costing {
 namespace oneoff {
 // `{task: why}` for every challenge exempt from being priced.
 const OMap<const char*>& reasons();
+// Why this one is, or `""` for a challenge that is not.
+std::string reason(Sym task);
 }  // namespace oneoff
 
 namespace coverage {

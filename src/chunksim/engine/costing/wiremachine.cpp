@@ -83,6 +83,12 @@ constexpr double kTicksPerHour = 6000.0;
 
 
 
+double steal_chance(int level) { return success_at(level, kCurve); }
+
+double xp_per_hour(int level) { return kTicksPerHour / kCycleTicks * steal_chance(level) * kExperience; }
+
+std::vector<int> steps_for(int level = kLevel) { return levels_from(level); }
+
 }  // namespace
 
 // `{skill: bands}` if the map can reach the machine, else `{}`.
@@ -90,9 +96,8 @@ Methods methods(const ChunkInfo& info, const Nested& valid) {
   Offers out;
   for (const Challenge* c : primary_tasks(info, valid, kSkill))
     if (std::ranges::contains(names_in(*c, "Objects"), intern(kObject)))
-      for (const int step : levels_from(kLevel))
-        out.add(kSkill, kActivity, kTicksPerHour / kCycleTicks * success_at(step, kCurve) * kExperience, step,
-                modelled(), str(c->name));
+      for (const int step : steps_for())
+        out.add(kSkill, kActivity, xp_per_hour(step), step, modelled(), str(c->name));
   return std::move(out.found);
 }
 

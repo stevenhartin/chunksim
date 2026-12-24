@@ -252,6 +252,18 @@ double rift_essence_experience(int level) {
   return std::min(std::max(level / kRiftEssenceDivisor, kRiftEssenceMin), kRiftEssenceMax);
 }
 
+double rift_rate() { return kRiftFragmentCap * kRiftGamesPerHour * kRiftFragmentExperience; }
+double rift_essence_rate(int level) { return rift_fragments_per_hour() * rift_essence_experience(level); }
+
+// What an hour of trekking buys, which the Ramble doubles.
+double tome_rate(const Dict& completed_quests) {
+  return completed_quests.contains(intern(kRambleQuest)) ? kTomeRamblePerHour : kTomePerHour;
+}
+
+double moss_lizard_cook_per_hour() { return kMossLizardCookXp * 3600.0 / (kMossLizardCookTicks * kTickSeconds); }
+// The trapping behind one cooked lizard, per experience it pays.
+double moss_lizard_cook_seconds_per_xp() { return 3600.0 / kMossLizardPerHour / kMossLizardCookXp; }
+
 // `floor(0.9 x level)`, capped at ninety. Exact, not fitted.
 double moss_lizard_experience(int level) { return std::min(std::floor(kMossLizardShare * level), kMossLizardCap); }
 
@@ -264,14 +276,14 @@ double moss_lizard_experience(int level) { return std::min(std::floor(kMossLizar
 // lizard` no route and the item walk cannot price one.
 OMap<double> moss_lizard_cook_material_seconds_per_xp(const Nested& valid) {
   OMap<double> out;
-  if (moss_lizard_cookable(valid)) out[intern(kMossLizardCookTask)] = 3600.0 / kMossLizardPerHour / kMossLizardCookXp;
+  if (moss_lizard_cookable(valid)) out[intern(kMossLizardCookTask)] = moss_lizard_cook_seconds_per_xp();
   return out;
 }
 
 // `{skill: (...)}` for whichever of these a map can reach.
 Methods methods(const Nested& valid, const Tables& tables, const Dict& completed_quests) {
   Offers out;
-  const double tome = completed_quests.contains(intern(kRambleQuest)) ? kTomeRamblePerHour : kTomePerHour;
+  const double tome = tome_rate(completed_quests);
   for (const auto& [skill, tasks] : valid) {
     if (not_a_skill(skill)) continue;
     for (const auto& [task, _] : tasks)
@@ -281,12 +293,10 @@ Methods methods(const Nested& valid, const Tables& tables, const Dict& completed
       }
   }
   if (offered(valid, "Mining", kRiftTask))
-    out.add("Mining", "Guardians of the Rift", kRiftFragmentCap * kRiftGamesPerHour * kRiftFragmentExperience, 1,
-            guess(), kRiftTask);
+    out.add("Mining", "Guardians of the Rift", rift_rate(), 1, guess(), kRiftTask);
   if (offered(valid, "Crafting", kRiftEssenceTask))
     for (const int level : levels_from(1))
-      out.add("Crafting", "Guardians of the Rift", rift_fragments_per_hour() * rift_essence_experience(level), level,
-              guess(), kRiftEssenceTask);
+      out.add("Crafting", "Guardians of the Rift", rift_essence_rate(level), level, guess(), kRiftEssenceTask);
   if (offered(valid, "Fishing", kTrawlerTask))
     out.add("Fishing", "Fishing Trawler", kTrawlerPerHour, kTrawlerOpens, guess(), kTrawlerTask);
   for (const int level : levels_from(kLanternOpens))
@@ -298,8 +308,7 @@ Methods methods(const Nested& valid, const Tables& tables, const Dict& completed
       if (const double paid = moss_lizard_experience(level); paid > 0)
         out.add("Hunter", "moss lizard", paid * kMossLizardPerHour, level, guess(), kMossLizardTask);
   if (moss_lizard_cookable(valid))
-    out.add("Cooking", "moss lizard", kMossLizardCookXp * 3600.0 / (kMossLizardCookTicks * kTickSeconds),
-            kMossLizardCookLevel, guess(), kMossLizardCookTask);
+    out.add("Cooking", "moss lizard", moss_lizard_cook_per_hour(), kMossLizardCookLevel, guess(), kMossLizardCookTask);
   for (const auto& [skill, tasks] : valid) {
     if (not_a_skill(skill) || kTroubleBrewingModelled.contains(skill)) continue;
     for (const auto& [task, _] : tasks)

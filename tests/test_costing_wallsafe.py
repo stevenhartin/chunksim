@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import wallsafe as ws
-from chunksim.costing.gathering import CONFIRMED, success_chance
+from engine.costing import wallsafe as ws
+from engine.costing.gathering import CONFIRMED, success_chance
 
 _VALID: dict[str, dict[str, object]] = {"Thieving": {ws.TASK: {}}}
 
@@ -116,13 +116,13 @@ class TestBands:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "wallsafe.methods(" in source
+        assert "wallsafe::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(ws.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(ws.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`wallsafe.py`" in listing
+        assert "`wallsafe`" in listing

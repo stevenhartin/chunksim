@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import sorceress as sg
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import sorceress as sg
+from engine.model.chunkinfo import ChunkInfo
 
 
 class TestTheLapTimeAgreesWithTheYield:
@@ -21,7 +21,8 @@ class TestTheLapTimeAgreesWithTheYield:
     @pytest.mark.parametrize("name", sorted(sg.GARDENS))
     def test_one_sqirk_a_lap_reproduces_the_stated_yield(self, name: str) -> None:
         garden = sg.GARDENS[name]
-        assert sg.derived_juice_per_hour(garden) == pytest.approx(
+        derived = 3600.0 / garden.lap_seconds / garden.sqirks_per_juice
+        assert derived == pytest.approx(
             garden.juice_per_hour, abs=0.8
         )
 
@@ -126,16 +127,16 @@ class TestReachability:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "sorceress.methods(" in source
+        assert "sorceress::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(sg.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(sg.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`sorceress.py`" in listing
+        assert "`sorceress`" in listing
 
 
 class TestTheFarmingHalfIsTheSameLap:
@@ -207,10 +208,10 @@ class TestTheFarmingHalfIsTheSameLap:
 
 class TestTheFarmingHalfIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "sorceress.methods(" in source
+        assert "sorceress::methods" in source
 
     @pytest.mark.real_export
     def test_upstream_carries_one_herb_challenge_at_level_one(

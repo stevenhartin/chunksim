@@ -103,14 +103,21 @@ const std::vector<Totem> kTotems = {
   Totem{"Magic logs", 80, 156.1, 619.8, 90.0},
   Totem{"Redwood logs", 90, 221.3, 725.5, 105.0},
 };
-// The Fletching level the minigame itself opens at, and the lowest totem's.
-constexpr int kOpensAt = 20;
 const Lut<const char*> kTasks = {
-  {"Fletching", "Participate in ~|Vale Totems|~ for Fletching xp"},
+  {"Fletching", kFletchingTask},
   {"Construction", "Participate in ~|Vale Totems|~ for Construction xp"},
 };
 // What the band is called wherever a rate is shown.
 constexpr const char* kMethod = "Vale Totems";
+
+// One totem's share of an hour, and the logs it eats; nothing where they have no route.
+std::optional<double> seconds_per_totem(const Totem& totem, const Collect& collect) {
+  const double playing = 3600.0 / kTotemsPerHour;
+  if (!collect) return playing;
+  const auto logs = collect(intern(totem.log), kLogsPerTotem);
+  if (!logs) return std::nullopt;
+  return playing + *logs;
+}
 
 // `_affordable`, exported for `costing/valeoffering.py`.
 //
@@ -121,13 +128,8 @@ std::vector<std::pair<const Totem*, double>> affordable(int level, const Collect
   std::vector<std::pair<const Totem*, double>> found;
   for (const Totem& totem : kTotems) {
     if (totem.requirement > level) continue;
-    double seconds = 3600.0 / kTotemsPerHour;
-    if (collect) {
-      const auto logs = collect(intern(totem.log), kLogsPerTotem);
-      if (!logs) continue;
-      seconds += *logs;
-    }
-    if (seconds > 0) found.emplace_back(&totem, seconds);
+    if (const auto seconds = seconds_per_totem(totem, collect); seconds && *seconds > 0)
+      found.emplace_back(&totem, *seconds);
   }
   return found;
 }
@@ -137,11 +139,20 @@ std::vector<std::pair<const Totem*, double>> affordable(int level, const Collect
 // **Best after the logs are charged**, which is not always the highest tier:
 // redwood pays fifteen times oak and costs far more chopping, so which wins
 // is a property of the map rather than of the minigame.
-double fletching_rate(int level, const Collect& collect) {
+double fletching_rate(int level, const Collect& collect = {}) {
   double best = 0.0;
   for (const auto& [totem, seconds] : affordable(level, collect))
     best = std::max(best, totem->fletching_xp() * 3600.0 / seconds);
   return best;
+}
+
+// Construction an hour, on the *cheapest* totem `fletching` allows: a build
+// pays the same whatever it is made of.
+double construction_rate(int construction, int fletching, const Collect& collect = {}) {
+  double cheapest = 0.0;
+  for (const auto& [_, seconds] : affordable(fletching, collect))
+    if (cheapest == 0.0 || seconds < cheapest) cheapest = seconds;
+  return cheapest <= 0 ? 0.0 : kConstructionXpPerLevel * construction * 3600.0 / cheapest;
 }
 
 }  // namespace
@@ -160,21 +171,16 @@ Methods methods(const Nested& valid, const SkillLevels& levels, const Collect& c
     if (const double rate = fletching_rate(totem.requirement, collect); rate > 0)
       out.add("Fletching", kMethod, rate, totem.requirement, confirmed(), fletching);
   if (!offered(valid, "Construction", construction)) return std::move(out.found);
-  double cheapest = 0.0;
-  for (const auto& [_, seconds] : affordable(std::max(level_in(levels, "Fletching"), kOpensAt), collect))
-    if (cheapest == 0.0 || seconds < cheapest) cheapest = seconds;
-  if (cheapest > 0)
-    for (const int step : levels_from(1))
-      out.add("Construction", kMethod, kConstructionXpPerLevel * step * 3600.0 / cheapest, step, confirmed(),
-              construction);
+  const int held = std::max(level_in(levels, "Fletching"), kOpensAt);
+  for (const int step : levels_from(1))
+    if (const double rate = construction_rate(step, held, collect); rate > 0)
+      out.add("Construction", kMethod, rate, step, confirmed(), construction);
   return std::move(out.found);
 }
 
-std::vector<std::pair<double, double>> offerings(const Nested& valid, const SkillLevels& levels,
-                                                 const Collect& collect) {
+std::vector<std::pair<double, double>> offerings(int level, const Collect& collect) {
   std::vector<std::pair<double, double>> out;
-  if (!offered(valid, "Fletching", *kTasks.find(intern("Fletching")))) return out;
-  for (const auto& [totem, seconds] : affordable(std::max(level_in(levels, "Fletching"), kOpensAt), collect))
+  for (const auto& [totem, seconds] : affordable(level, collect))
     out.emplace_back(totem->offerings, seconds);
   return out;
 }

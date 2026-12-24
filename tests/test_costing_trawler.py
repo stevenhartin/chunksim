@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import trawler
+from engine.costing import trawler
 
 
 class TestTheBudgetIsThePublishedCap:

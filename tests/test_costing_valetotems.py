@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import valetotems as vale
+from engine.costing import valetotems as vale
 
 
 #: `Vale Totems/Strategies`' "Base Totem XP and Offerings" - the per-totem and

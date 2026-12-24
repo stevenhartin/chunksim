@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import mess
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import mess
+from engine.model.chunkinfo import ChunkInfo
 
 
 def _valid() -> dict[str, dict[str, object]]:
@@ -39,7 +39,7 @@ class TestTheTwoPublishedColumnsCheckEachOther:
         something a player could do - about twenty a hour here, which is three
         minutes for fourteen pies including the cupboards and the world hop."""
         for food in mess.FOODS:
-            assert 15.0 < food.inventories_per_hour < 45.0, food.name
+            assert 15.0 < food.xp_per_hour / food.inventory_experience < 45.0, food.name
 
 
 class TestWhichFigureIsSpent:
@@ -130,13 +130,13 @@ class TestNoMaterialCost:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "mess.methods(" in source
+        assert "mess::methods(" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(mess.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(mess.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`mess.py`" in listing
+        assert "`mess`" in listing

@@ -92,10 +92,9 @@ std::vector<std::string> join_keys(const Challenge& challenge) {
   return keys;
 }
 // The skills the calculators list materials for, by name.
-constexpr const char* kProductionSkills[] = {"Construction", "Cooking",  "Crafting",  "Firemaking",
+const std::set<std::string_view> kProductionSkills = {"Construction", "Cooking",  "Crafting",  "Firemaking",
                                              "Fletching",    "Herblore", "Runecraft", "Smithing"};
 
-}  // namespace
 
 // `{task: MaterialCost}` for every reachable primary method that joins.
 //
@@ -107,9 +106,10 @@ constexpr const char* kProductionSkills[] = {"Construction", "Cooking",  "Crafti
 // `priced_materials` would drop it anyway (no items, no seconds), but leaving
 // it out here keeps the returned map a statement about methods that really do
 // cost something, which is what a coverage count of it means.
-OMap<MaterialCost> calculator_costs(const ChunkInfo& info, const Nested& valid, const Tables& tables) {
+OMap<MaterialCost> calculator_costs(const ChunkInfo& info, const Nested& valid, const Tables& tables,
+                                    const std::set<std::string_view>& skills) {
   OMap<MaterialCost> costs;
-  for (const char* skill : kProductionSkills) {
+  for (const std::string_view skill : skills) {
     const auto* rows = tables.materials.find(intern(skill));
     if (rows == nullptr || rows->empty()) continue;
     for (const Challenge* challenge : primary_tasks(info, valid, skill))
@@ -125,6 +125,12 @@ OMap<MaterialCost> calculator_costs(const ChunkInfo& info, const Nested& valid, 
       }
   }
   return costs;
+}
+
+}  // namespace
+
+OMap<MaterialCost> calculator_costs(const ChunkInfo& info, const Nested& valid, const Tables& tables) {
+  return calculator_costs(info, valid, tables, kProductionSkills);
 }
 
 }  // namespace chunksim::costing::production

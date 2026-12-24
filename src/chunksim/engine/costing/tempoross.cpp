@@ -195,9 +195,10 @@ constexpr double kTinyTemporChancePerRoll = 1.0 / 8000.0;
 constexpr double kPermitsPerGame = 15.5;
 
 // What one harpoon pays at `level`, or `0.0` if it cannot be used yet.
-double harpoon_rate(const Harpoon& harpoon, int level) {
-  if (level < harpoon.level || level < harpoon.rates.front().first) return 0.0;
-  return units_at(harpoon.rates, level);
+double harpoon_rate(Sym name, int level) {
+  const Harpoon* harpoon = kRates.find(name);
+  if (harpoon == nullptr || level < harpoon->level || level < harpoon->rates.front().first) return 0.0;
+  return units_at(harpoon->rates, level);
 }
 
 // The reachable harpoon paying most at `level`, and what it pays.
@@ -212,9 +213,13 @@ std::pair<std::string, double> best_harpoon(int level, const SourceTable& availa
     if (available.contains(name)) names.push_back(str(name));
   std::ranges::sort(names);
   for (const std::string& name : names)
-    if (const double rate = harpoon_rate(*kRates.find(intern(name)), level); rate > best.second) best = {name, rate};
+    if (const double rate = harpoon_rate(intern(name), level); rate > best.second) best = {name, rate};
   return best;
 }
+
+double cooking_xp_per_hour() { return kGamesPerHour * kFishPerGame * kCookingExperience; }
+
+double construction_xp_per_hour(int level) { return kRepairXpPerLevel * level * kRepairsPerGame * kGamesPerHour; }
 
 }  // namespace
 
@@ -244,8 +249,7 @@ Methods methods(const Nested& valid, const SourceTable& available) {
 Methods cooking_methods(const Nested& valid) {
   Offers out;
   if (offered(valid, kCookingSkill, kCookingTask))
-    out.add(kCookingSkill, kCookingActivity, kGamesPerHour * kFishPerGame * kCookingExperience, kCookingOpensAt,
-            confirmed(), kCookingTask);
+    out.add(kCookingSkill, kCookingActivity, cooking_xp_per_hour(), kCookingOpensAt, confirmed(), kCookingTask);
   return std::move(out.found);
 }
 
@@ -265,8 +269,8 @@ Methods construction_methods(const Nested& valid) {
   Offers out;
   if (offered(valid, kConstructionSkill, kConstructionTask))
     for (const int level : levels_from(1))
-      out.add(kConstructionSkill, kConstructionActivity, kRepairXpPerLevel * level * kRepairsPerGame * kGamesPerHour,
-              level, guess(), kConstructionTask);
+      out.add(kConstructionSkill, kConstructionActivity, construction_xp_per_hour(level), level, guess(),
+              kConstructionTask);
   return std::move(out.found);
 }
 

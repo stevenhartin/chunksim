@@ -106,6 +106,27 @@ constexpr int kOpensAt = 1;
 
 
 
+// The chance one attempt lands a log, on the best axe held that `level` can
+// swing. **The same series `gathering.rate_at` would spend.**
+double chop_chance(const Tables& tables, const ChunkInfo& info, int level, const SourceTable& available) {
+  const auto* curves = tables.curve(kCurve);
+  const Sym axe = gathering::best_tool(info, intern(kAxeFamily), level, gathering::lowered(available));
+  if (curves == nullptr || curves->empty() || axe == kNoSym || str(axe).empty()) return 0.0;
+  const auto& series = gathering::tool_curve(*curves, *gathering::profiles().find(intern("Woodcutting")), axe);
+  return success_chance(level, series.low, series.high);
+}
+
+// Logs landed in an hour of playing, the hops between trees included.
+double logs_per_hour(double chance) {
+  if (chance <= 0) return 0.0;
+  const double seconds = kChopTicks * kTickSeconds / chance + kDepleteChance * kHopSeconds;
+  return kGamesPerHour * kGameMinutes * 60.0 / seconds;
+}
+
+double xp_per_hour(const Tables& tables, const ChunkInfo& info, int level, const SourceTable& available) {
+  return logs_per_hour(chop_chance(tables, info, level, available)) * kBarkExperience;
+}
+
 }  // namespace
 
 // `{"Cooking": band}` where a map can reach Trouble Brewing and an axe.
@@ -119,14 +140,8 @@ Methods methods(const Tables& tables, const ChunkInfo& info, const Nested& valid
                 int woodcutting) {
   Offers out;
   if (!offered(valid, kSkill, kTask)) return {};
-  const auto* curves = tables.curve(kCurve);
-  const Sym axe = gathering::best_tool(info, intern(kAxeFamily), woodcutting, gathering::lowered(available));
-  if (curves == nullptr || curves->empty() || axe == kNoSym || str(axe).empty()) return {};
-  const auto& series = gathering::tool_curve(*curves, *gathering::profiles().find(intern("Woodcutting")), axe);
-  const double chance = success_chance(woodcutting, series.low, series.high);
-  if (chance <= 0) return {};
-  const double seconds = kChopTicks * kTickSeconds / chance + kDepleteChance * kHopSeconds;
-  out.add(kSkill, kActivity, kGamesPerHour * kGameMinutes * 60.0 / seconds * kBarkExperience, kOpensAt, guess(), kTask);
+  if (const double rate = xp_per_hour(tables, info, woodcutting, available); rate > 0)
+    out.add(kSkill, kActivity, rate, kOpensAt, guess(), kTask);
   return std::move(out.found);
 }
 

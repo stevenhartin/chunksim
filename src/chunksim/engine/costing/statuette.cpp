@@ -70,6 +70,10 @@ constexpr const char* kActivity = "blessed bone statuette";
 
 
 
+double statuettes_per_hour(double valuables) { return valuables * kStatuettesPerValuable; }
+
+double xp_per_hour(double valuables = kValuablesPerHour.low) { return statuettes_per_hour(valuables) * kExperience; }
+
 }  // namespace
 
 // `{"Crafting": (band,)}` where a map can play the minigame.
@@ -81,7 +85,7 @@ constexpr const char* kActivity = "blessed bone statuette";
 Methods methods(const Nested& valid) {
   Offers out;
   if (offered(valid, kSkill, kTask) && offered(valid, kGateSkill, kGateTask))
-    out.add(kSkill, kActivity, kValuablesPerHour.low * kStatuettesPerValuable * kExperience, kOpensAt, confirmed(), kTask);
+    out.add(kSkill, kActivity, xp_per_hour(), kOpensAt, confirmed(), kTask);
   return std::move(out.found);
 }
 

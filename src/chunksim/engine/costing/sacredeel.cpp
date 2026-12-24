@@ -90,6 +90,20 @@ const std::vector<std::pair<int, int>> kScaleTiers = {
 // than a band.
 constexpr int kMaxLevel = 99;
 
+// Scales one dissection averages, or `0` below the first tier.
+int scales(int cooking) {
+  int found = 0;
+  for (const auto& [opens, count] : kScaleTiers)
+    if (cooking >= opens) found = count;
+  return found;
+}
+
+// Cooking experience one eel pays, scales included.
+double experience(int cooking) {
+  const int count = scales(cooking);
+  return count == 0 ? 0.0 : kBaseExperience + kExperiencePerScale * count;
+}
+
 // Sacred eels landed in an hour at `fishing_level`.
 //
 // `0.0` when the tables carry no curve for the fish, which is the same
@@ -100,6 +114,10 @@ double catches_per_hour(const Tables& tables, int fishing) {
   const double chance =
       success_chance(std::max(fishing, kFishingRequirement), curves->front().low, curves->front().high);
   return chance * 3600.0 / (kRollTicks * kTickSeconds);
+}
+
+double xp_per_hour(const Tables& tables, int fishing, int cooking) {
+  return catches_per_hour(tables, fishing) * experience(cooking);
 }
 
 }  // namespace
@@ -113,9 +131,9 @@ Methods methods(const Tables& tables, const ChunkInfo& info, const Nested& valid
   Offers out;
   const Challenge* challenge = info.challenge(intern(kSkill), intern(kTask));
   if (challenge == nullptr || !challenge->primary || !offered(valid, kSkill, kTask)) return {};
-  for (const auto& [opens, scales] : kScaleTiers) {
+  for (const auto& [opens, _] : kScaleTiers) {
     if (opens > kMaxLevel) continue;
-    const double rate = catches_per_hour(tables, fishing) * (kBaseExperience + kExperiencePerScale * scales);
+    const double rate = xp_per_hour(tables, fishing, opens);
     if (rate > 0) out.add(kSkill, kActivity, rate, opens, modelled(), kTask);
   }
   return std::move(out.found);

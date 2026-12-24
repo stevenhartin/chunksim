@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import sepulchre as sp
-from chunksim.costing.gathering import GUESS
+from engine.costing import sepulchre as sp
+from engine.costing.gathering import GUESS
 
 #: Every floor's challenge, as a map that reaches all of them.
 _ALL: dict[str, dict[str, object]] = {
@@ -245,13 +245,13 @@ class TestReachability:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "sepulchre.methods(" in source
+        assert "sepulchre::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(sp.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(sp.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`sepulchre.py`" in listing
+        assert "`sepulchre`" in listing

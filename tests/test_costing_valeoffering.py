@@ -7,7 +7,7 @@ from typing import Callable
 
 import pytest
 
-from chunksim.costing import valeoffering as vo, valetotems as vt
+from engine.costing import valeoffering as vo, valetotems as vt
 
 _VALID: dict[str, dict[str, object]] = {
     "Fletching": {vt.TASKS["Fletching"]: {}}
@@ -114,13 +114,13 @@ class TestReachability:
 
 class TestItIsWiredIn:
     def test_the_walk_reads_it(self) -> None:
-        from chunksim.costing import estimate
+        from engine.costing import estimate
 
         source = pathlib.Path(estimate.__file__).read_text(encoding="utf-8")
-        assert "valeoffering.costs(" in source
+        assert "valeoffering::costs(" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(vo.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(vo.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`valeoffering.py`" in listing
+        assert "`valeoffering`" in listing

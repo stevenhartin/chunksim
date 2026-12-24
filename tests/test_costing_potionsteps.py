@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import potionsteps, recipe_rates
-from chunksim.remote.recipes import Material, Recipe
+from engine.costing import potionsteps, recipe_rates
+from engine.remote.recipes import Material, Recipe
 
 
 def _recipe(output: str, ticks: int | None, *materials: str) -> Recipe:
@@ -77,7 +77,7 @@ class TestItIsMergedIn:
         import pathlib
 
         source = pathlib.Path(recipe_rates.__file__).read_text(encoding="utf-8")
-        assert "potionsteps.stated_ticks(recipes)" in source
+        assert "potionsteps::stated_ticks(*recipes_" in source
 
 
 @pytest.mark.real_export
@@ -87,11 +87,12 @@ class TestAgainstTheRealCorpus:
         `Recipe.timed` keeps its figure and this module goes quiet on its own -
         but if a *second* mix loses its duration, the modal claim needs
         re-checking rather than silently covering two."""
-        from chunksim.costing import inputs
+        from engine.costing.inputs import recipes_from
+        from engine.store import cache
 
-        blobs = inputs.load_reference()
+        recipes = recipes_from(cache.read_blob(cache.RECIPES_BLOB_NAME)["data"])
         mixes = [
-            r for r in (blobs.recipes.get("Herblore") or ())
+            r for r in (recipes.get("Herblore") or ())
             if "mix(" in r.output.lower()
         ]
         assert len(mixes) > 20
@@ -99,11 +100,12 @@ class TestAgainstTheRealCorpus:
         assert blank in ([], [potionsteps.UNTIMED_MIX]), blank
 
     def test_the_serum_still_has_a_timed_and_an_untimed_recipe(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing.inputs import recipes_from
+        from engine.store import cache
 
-        blobs = inputs.load_reference()
+        recipes = recipes_from(cache.read_blob(cache.RECIPES_BLOB_NAME)["data"])
         rows = [
-            r for r in (blobs.recipes.get("Herblore") or ())
+            r for r in (recipes.get("Herblore") or ())
             if r.output == "Sanfew serum(3)"
         ]
         assert len(rows) == 2
@@ -120,7 +122,7 @@ class TestTheLilyRename:
         prices at nothing, because the only source is Tombs of Amascut loot
         and this project does not price a raid's table - but the name half is
         fixed and testable, and the drop half is not this entry's to fix."""
-        from chunksim.store import cache
+        from engine.store import cache
 
         raw = cache.read_chunkinfo()
         challenge = raw["challenges"]["Herblore"]["Mix a ~|menaphite remedy|~"]

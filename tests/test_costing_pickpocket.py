@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import pickpocket
-from chunksim.costing.gathering import success_chance
-from chunksim.store import cache
+from engine.costing import pickpocket
+from engine.costing.gathering import success_chance
+from engine.costing.heuristics import Rate
+from engine.store import cache
 
 #: The Knight of Ardougne, which is the NPC every published figure is about.
 KNIGHT_XP = 84.3
@@ -74,7 +75,7 @@ def test_the_flat_cycle_this_replaces_was_fast_on_every_npc_it_can_check() -> No
     every NPC at every level. Measured against the plain curve at each NPC's own
     opening level it is fast on all of them, by up to 3.6x.
     """
-    from chunksim.costing.heuristics import PICKPOCKET_CYCLE_SECONDS
+    from engine.costing.heuristics import PICKPOCKET_CYCLE_SECONDS
 
     charted = cache.read_blob(cache.WIKI_RATES_BLOB_NAME)["data"]["pickpockets"]
     assert len(charted) > 20
@@ -160,9 +161,8 @@ def test_the_npc_is_joined_through_the_exports_own_npcs_branch() -> None:
     assert pickpocket._charted({"NPCs": ["Nobody"], "Primary": True}, CURVES) is None
 
 
-class _Rate:
-    def __init__(self, source: str) -> None:
-        self.source = source
+def _rate(source: str) -> Rate:
+    return Rate(value=1.0, source=source)
 
 
 def test_an_uncharted_pickpocket_loses_its_flat_rate() -> None:
@@ -170,8 +170,8 @@ def test_an_uncharted_pickpocket_loses_its_flat_rate() -> None:
     away rather than left as the conservative option."""
     challenges = _challenges()
     training = {
-        "Pickpocket a ~|cave goblin|~": {"Thieving": _Rate("wiki:pickpockets")},
-        "Pickpocket a ~|knight of Ardougne|~": {"Thieving": _Rate("wiki:pickpockets")},
+        "Pickpocket a ~|cave goblin|~": {"Thieving": _rate("wiki:pickpockets")},
+        "Pickpocket a ~|knight of Ardougne|~": {"Thieving": _rate("wiki:pickpockets")},
     }
 
     kept = pickpocket.refuse_uncharted(
@@ -186,12 +186,12 @@ def test_a_money_making_guide_and_a_hand_pin_both_survive() -> None:
     """Only the flat-cycle source is taken away. A guide about one NPC is a
     different claim, and `overrides.json` is the top of the layering."""
     challenges = _challenges()
-    guided = {"Pickpocket a ~|cave goblin|~": {"Thieving": _Rate("mmg:Some guide")}}
+    guided = {"Pickpocket a ~|cave goblin|~": {"Thieving": _rate("mmg:Some guide")}}
     valid: dict[str, dict[str, object]] = dict.fromkeys(challenges, {})
 
     assert pickpocket.refuse_uncharted(guided, CURVES, challenges, valid) == guided
 
-    flat = {"Pickpocket a ~|cave goblin|~": {"Thieving": _Rate("wiki:pickpockets")}}
+    flat = {"Pickpocket a ~|cave goblin|~": {"Thieving": _rate("wiki:pickpockets")}}
     pinned = frozenset({"Pickpocket a ~|cave goblin|~"})
     assert pickpocket.refuse_uncharted(flat, CURVES, challenges, valid, pinned) == flat
 
@@ -201,8 +201,8 @@ def test_another_skill_on_the_same_task_is_left_alone() -> None:
     challenges = _challenges()
     training = {
         "Pickpocket a ~|cave goblin|~": {
-            "Thieving": _Rate("wiki:pickpockets"),
-            "Strength": _Rate("wiki:something"),
+            "Thieving": _rate("wiki:pickpockets"),
+            "Strength": _rate("wiki:something"),
         }
     }
 
@@ -236,7 +236,7 @@ def test_what_it_takes_away_is_reported_as_a_decision() -> None:
     rate goes; reported as `unpriced` that reads as a gap somebody should close.
     See `coverage.REFUSED`."""
     challenges = _challenges()
-    training = {"Pickpocket a ~|cave goblin|~": {"Thieving": _Rate("wiki:pickpockets")}}
+    training = {"Pickpocket a ~|cave goblin|~": {"Thieving": _rate("wiki:pickpockets")}}
     refused: dict[str, str] = {}
 
     pickpocket.refuse_uncharted(
@@ -251,7 +251,7 @@ def test_a_charted_npc_is_not_reported_as_refused() -> None:
     """Nothing was taken away from it, so there is nothing to explain."""
     challenges = _challenges()
     training = {
-        "Pickpocket a ~|knight of Ardougne|~": {"Thieving": _Rate("wiki:pickpockets")}
+        "Pickpocket a ~|knight of Ardougne|~": {"Thieving": _rate("wiki:pickpockets")}
     }
     refused: dict[str, str] = {}
 

@@ -82,6 +82,12 @@ constexpr const char* kActivity = "Toy mouse";
 
 
 
+double catch_chance(int level) { return success_chance(level, kChartLow, kChartHigh); }
+
+double xp_per_hour(int level, double ticks = kCatchTicks) {
+  return ticks <= 0 ? 0.0 : kExperience * catch_chance(level) * kTicksPerHour / ticks;
+}
+
 }  // namespace
 
 // `{"Agility": bands}` where a map can reach a toy mouse.
@@ -94,8 +100,7 @@ Methods methods(const Nested& valid) {
   Offers out;
   if (offered(valid, kSkill, kTask))
     for (const int level : levels_from(kOpensAt))
-      out.add(kSkill, kActivity, kExperience * success_chance(level, kChartLow, kChartHigh) * kTicksPerHour / kCatchTicks,
-              level, guess(), kTask);
+      out.add(kSkill, kActivity, xp_per_hour(level), level, guess(), kTask);
   return std::move(out.found);
 }
 

@@ -210,6 +210,11 @@ double strength_per_game(int thieving_level, int strength_level) {
 // How many five-minute games an hour holds, overhead included.
 double games_per_hour() { return 3600.0 / (kGameSeconds + kOverheadSeconds); }
 
+double strength_rate(int thieving_level, int strength_level) {
+  return strength_per_game(thieving_level, strength_level) * games_per_hour();
+}
+double thieving_rate(int level) { return thieving_per_game(level) * games_per_hour(); }
+
 }  // namespace
 
 // `{skill: (...)}` for whichever rooms a map can reach.
@@ -224,11 +229,11 @@ Methods methods(const Nested& valid, int strength) {
     if (!offered(valid, "Thieving", task)) continue;
     deepest = room;
     const int level = kRooms.at(room).level;
-    if (const double rate = thieving_per_game(level) * games_per_hour(); rate > 0)
+    if (const double rate = thieving_rate(level); rate > 0)
       out.add("Thieving", "Pyramid Plunder (room " + std::to_string(room) + ")", rate, level, confirmed(), task);
   }
   if (deepest == 0) return {};
-  if (const double paid = strength_per_game(kRooms.at(deepest).level, strength) * games_per_hour(); paid > 0)
+  if (const double paid = strength_rate(kRooms.at(deepest).level, strength); paid > 0)
     out.add("Strength", "Pyramid Plunder sarcophagi", paid, std::nullopt, confirmed(), "");
   return std::move(out.found);
 }

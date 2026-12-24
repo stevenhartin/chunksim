@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import toymouse as tm
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import toymouse as tm
+from engine.model.chunkinfo import ChunkInfo
 
 
 class TestTheChartReproducesJagexsOwnFigures:
@@ -98,7 +98,7 @@ class TestTheBands:
         assert rates[-1] / rates[0] > 4.0
 
     def test_every_band_is_a_guess(self) -> None:
-        from chunksim.costing.gathering import GUESS
+        from engine.costing.gathering import GUESS
 
         assert {b.match for b in tm.methods(self._VALID)["Agility"]} == {GUESS}
 
@@ -113,16 +113,16 @@ class TestTheBands:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "toymouse.methods(" in source
+        assert "toymouse::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(tm.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(tm.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`toymouse.py`" in listing
+        assert "`toymouse`" in listing
 
     @pytest.mark.real_export
     def test_upstream_holds_the_toy_rather_than_spending_it(

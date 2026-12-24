@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import wintertodt
+from engine.costing import wintertodt
 
 
 class TestTheWikisOwnTable:

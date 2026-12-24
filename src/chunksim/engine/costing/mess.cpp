@@ -82,6 +82,9 @@ struct Food {
   Ends realistic;
   double perfect = 0;
   std::optional<int> no_burn_level;
+
+  // The low end of the realistic band: see the comment at the top.
+  double xp_per_hour() const { return realistic.low; }
 };
 
 constexpr const char* kSkill = "Cooking";
@@ -147,7 +150,7 @@ Methods methods(const Nested& valid) {
   Offers out;
   for (const Food& food : kFoods)
     if (offered(valid, kSkill, food.task))
-      out.add(kSkill, food.name, food.realistic.low, food.level, confirmed(), food.task);
+      out.add(kSkill, food.name, food.xp_per_hour(), food.level, confirmed(), food.task);
   return std::move(out.found);
 }
 

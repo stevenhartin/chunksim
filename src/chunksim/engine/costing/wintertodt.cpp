@@ -193,11 +193,21 @@ constexpr double kPhoenixChancePerRoll = 1.0 / 5000.0;
 // 500-point game earns exactly this many.
 constexpr double kRollsPerGame = 2.0;
 
-// Experience an hour of world-hopped Wintertodt pays `skill` at `level`.
-double rate_at(std::string_view skill, const Action& action, int level) {
-  double paid = kKindlingPerGame * action.multiplier * level;
+// What one world-hopped game pays `skill`, the subdual included.
+double experience_per_game(std::string_view skill, int level) {
+  const Action* action = kActions.find(intern(skill));
+  double paid = action == nullptr ? 0.0 : kKindlingPerGame * action->multiplier * level;
   if (skill == kSubdualSkill) paid += kSubdualMultiplier * level;
-  return paid * kGamesPerHour;
+  return paid;
+}
+
+// Experience an hour of world-hopped Wintertodt pays `skill` at `level`.
+double rate_at(std::string_view skill, int level) { return experience_per_game(skill, level) * kGamesPerHour; }
+
+// What the solo regime pays `skill`, on the Firemaking level the map holds.
+double solo_rate_at(std::string_view skill, int firemaking) {
+  const double* per_level = kSoloPerFiremakingLevel.find(intern(skill));
+  return (per_level == nullptr ? 0.0 : *per_level) * std::max(firemaking, kOpensAt);
 }
 
 }  // namespace
@@ -212,7 +222,7 @@ Methods methods(const Nested& valid) {
     const Action& action = *kActions.find(intern(skill));
     if (!offered(valid, skill, action.task)) continue;
     for (const int level : levels_from(1))
-      if (const double rate = rate_at(skill, action, level); rate > 0)
+      if (const double rate = rate_at(skill, level); rate > 0)
         out.add(skill, kMethod, rate, level, confirmed(), action.task);
   }
   return std::move(out.found);
@@ -232,9 +242,8 @@ Methods solo_methods(const Nested& valid, int firemaking) {
   if (!offered(valid, "Firemaking", kAccessTask)) return {};
   for (const auto& [skill, task] : kSoloTasks) {  // one entry, so no order to keep
     if (!offered(valid, str(skill), task)) continue;
-    const double* per_level = kSoloPerFiremakingLevel.find(skill);
-    const double rate = (per_level == nullptr ? 0.0 : *per_level) * std::max(firemaking, kOpensAt);
-    if (rate > 0) out.add(str(skill), kSoloMethod, rate, std::nullopt, confirmed(), task);
+    if (const double rate = solo_rate_at(str(skill), firemaking); rate > 0)
+      out.add(str(skill), kSoloMethod, rate, std::nullopt, confirmed(), task);
   }
   return std::move(out.found);
 }

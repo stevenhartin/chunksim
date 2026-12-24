@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import stated
-from chunksim.costing.gathering import GUESS, Tables
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import stated
+from engine.costing.gathering import GUESS, Tables
+from engine.model.chunkinfo import ChunkInfo
 
 INFO = ChunkInfo({"challenges": {}})
 
@@ -104,10 +104,10 @@ class TestTheMossLizardCook:
     def test_it_is_wired_in(self) -> None:
         import pathlib
 
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "stated.moss_lizard_cook_material_seconds_per_xp(" in source
+        assert "stated::moss_lizard_cook_material_seconds_per_xp(" in source
 
 
 class TestTheLanternBandLandsOnBothSquid:
@@ -209,7 +209,7 @@ class TestTheRiftsCraftingHalf:
         pay."""
         import pathlib
 
-        from chunksim.costing import gotr
+        from engine.costing import gotr
 
         source = pathlib.Path(stated.__file__).read_text(encoding="utf-8")
         assert "calibrated, not modelled" in source

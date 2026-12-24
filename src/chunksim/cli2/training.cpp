@@ -176,8 +176,7 @@ void print_blockers(const Statuses& statuses) {
 void print_row(const MethodStatus& row, const std::string& indent = "  ") {
   std::string source = row.source;
   if (row.status == Status::OneOff) {
-    const char* const* why = costing::oneoff::reasons().find(row.task);
-    source = why != nullptr ? *why : "";
+    source = costing::oneoff::reason(row.task);
   } else if (quiet(row.status) && row.status != Status::Refused) {
     source = row.blocked_by.empty() ? "" : "needs " + row.blocked_by;
   }

@@ -90,12 +90,26 @@ constexpr double kTicksPerHour = 6000.0;
 // check it is; never spent as a rate, because it assumes no failures.
 constexpr double kMaxPerHour = 52500.0;
 
+// The chance one automatic attempt opens the safe.
+double attempt_chance(int level) { return success_at(level, kCurve); }
+
+// The chance a whole run ends in a crack rather than a trap: see the comment
+// at the top on why two failures and not one end it.
+double run_chance(int level) {
+  const double chance = attempt_chance(level);
+  return chance > 0 ? 2.0 * chance / (1.0 + chance) : 0.0;
+}
+
+// What a run costs, the click on the next safe included.
+double run_ticks(int level) {
+  const double chance = attempt_chance(level);
+  return chance <= 0 ? 0.0 : kReclickTicks + kAttemptTicks * (2.0 / (1.0 + chance));
+}
+
 // Thieving experience an hour cracking lobby safes at `level`.
 double xp_per_hour(int level) {
-  const double chance = success_at(level, kCurve);
-  if (chance <= 0) return 0.0;
-  const double ticks = kReclickTicks + kAttemptTicks * (2.0 / (1.0 + chance));
-  return kExperience * (2.0 * chance / (1.0 + chance)) * kTicksPerHour / ticks;
+  const double ticks = run_ticks(level);
+  return ticks <= 0 ? 0.0 : kExperience * run_chance(level) * kTicksPerHour / ticks;
 }
 
 }  // namespace
