@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import aerial
-from chunksim.costing.gathering import Tables
+from engine.costing import aerial
+from engine.costing.gathering import Tables
 
 FISH = (
     ("Bluegill", 43, 11.5, 35, 16.5),

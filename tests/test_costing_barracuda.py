@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import barracuda
-from chunksim.derive.task_names import strip_task_markup
-from chunksim.store import cache
+from engine.costing import barracuda
+from engine.derive.task_names import strip_task_markup
+from engine.store import cache
 
 
 def _scraped() -> dict[str, float]:

@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import leechfin
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import leechfin
+from engine.model.chunkinfo import ChunkInfo
 
 
 def _valid() -> dict[str, dict[str, object]]:
@@ -71,17 +71,17 @@ class TestTheBand:
 
 class TestItIsWiredIn:
     def test_inputs_calls_both_halves(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "leechfin.methods(" in source
-        assert "leechfin.material_seconds_per_xp(" in source
+        assert "leechfin::methods(" in source
+        assert "leechfin::material_seconds_per_xp(" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(leechfin.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(leechfin.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`leechfin.py`" in listing
+        assert "`leechfin`" in listing
 
     @pytest.mark.real_export
     def test_upstream_names_a_loot_table_and_eats_the_fish(

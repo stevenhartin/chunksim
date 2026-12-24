@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from chunksim.costing import fishcutting
-from chunksim.remote.recipes import Material, Recipe
+from engine.costing import fishcutting
+from engine.remote.recipes import Material, Recipe
 
 
 def _recipe(

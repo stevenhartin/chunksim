@@ -109,6 +109,33 @@ double key_drop_chance(double combat_level) {
   return denominator > 0 ? 1.0 / denominator : 0.0;
 }
 
+// One key's worth of slaying, plus opening the chest with it - nothing where
+// nothing prices a key at all.
+std::optional<double> effective_seconds(double rate_per_hour) {
+  if (rate_per_hour <= 0) return std::nullopt;
+  return 3600.0 / rate_per_hour + kOpenSeconds;
+}
+
+// Whether `monster` is one the wiki means by "requires a certain Slayer level
+// to kill": `slayer_monsters`'s own membership, keyed by a bare name or by
+// `name#variant`.
+bool requires_slayer_level(const ChunkInfo& info, std::string_view monster) {
+  return std::ranges::any_of(info.slayer_monsters(), [&](const auto& entry) {
+    const std::string_view key = str(entry.first);
+    return py::strip(key.substr(0, key.find('#'))) == monster;
+  });
+}
+
+// One kill's key chance for `monster`, or nothing where the wiki states no
+// combat level for it at all.
+std::optional<double> monster_key_chance(const ChunkInfo& info, const Heuristics& heuristics, Sym monster,
+                                         const KeyChance& chance_at) {
+  const MonsterStats* stats = heuristics.monster_stats.find(monster);
+  if (stats == nullptr || stats->combat_level <= 0) return std::nullopt;
+  const double chance = chance_at(stats->combat_level);
+  return requires_slayer_level(info, str(monster)) ? chance * kSlayerMonsterBonus : chance;
+}
+
 }  // namespace
 
 // Expected Larran's keys per hour slaying for `master`.
@@ -120,17 +147,8 @@ double key_drop_chance(double combat_level) {
 // - see the module docstring on why it is not folded into the per-kill
 // average instead.
 double keys_per_hour(const slayer::MasterRate& master, const ChunkInfo& info, const Heuristics& heuristics,
-                     const SourceTable& reachable_monsters, double (*chance_at)(double)) {
+                     const SourceTable& reachable_monsters, const KeyChance& chance_at) {
   if (master.average_hours() <= 0) return 0.0;
-  std::unordered_set<Sym> wants_level;  // a monster with a Slayer requirement drops one more often
-  for (const auto& [key, _] : info.slayer_monsters())
-    wants_level.insert(intern(py::strip(std::string_view(str(key)).substr(0, str(key).find('#')))));
-  const auto monster_chance = [&](Sym monster) -> std::optional<double> {
-    const MonsterStats* stats = heuristics.monster_stats.find(monster);
-    if (stats == nullptr || stats->combat_level <= 0) return std::nullopt;
-    const double chance = chance_at(stats->combat_level);
-    return wants_level.contains(monster) ? chance * kSlayerMonsterBonus : chance;
-  };
   const auto task_chance = [&](Sym task) {
     std::vector<Sym> names;
     for (const Sym monster : slayer::task_monsters(info, task))
@@ -141,7 +159,7 @@ double keys_per_hour(const slayer::MasterRate& master, const ChunkInfo& info, co
       names = {modelled->first};
     std::vector<double> chances;
     for (const Sym name : names)
-      if (const auto chance = monster_chance(name)) chances.push_back(*chance);
+      if (const auto chance = monster_key_chance(info, heuristics, name, chance_at)) chances.push_back(*chance);
     return chances.empty() ? 0.0 : py::sum(chances) / static_cast<double>(chances.size());
   };
   std::vector<double> weights;
@@ -158,8 +176,8 @@ double keys_per_hour(const slayer::MasterRate& master, const ChunkInfo& info, co
 void price(Heuristics& heuristics, const slayer::MasterRate* master, const ChunkInfo& info,
            const SourceTable& reachable_monsters) {
   if (master == nullptr) return;
-  const double keys = keys_per_hour(*master, info, heuristics, reachable_monsters, key_drop_chance);
-  const double value = keys > 0 ? 3600.0 / (3600.0 / keys + kOpenSeconds) : 0.0;
+  const auto total = effective_seconds(keys_per_hour(*master, info, heuristics, reachable_monsters, key_drop_chance));
+  const double value = total ? 3600.0 / *total : 0.0;
   const Rate rate{value, intern("derived:Larran's key"), intern("keyed")};
   heuristics.monsters[intern(kSmallChest)] = rate;
   heuristics.monsters[intern(kBigChest)] = rate;

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import herbiboar
-from chunksim.costing.gathering import Tables
+from engine.costing import herbiboar
+from engine.costing.gathering import Tables
 
 TABLES = Tables(herbiboar_xp={80: 1950.0, 90: 2250.0, 99: 2461.0})
 VALID = {"Hunter": {herbiboar.HERBIBOAR_TASK: True}}
@@ -48,7 +48,7 @@ class TestMethods:
     def test_it_stays_out_of_the_node_model(self) -> None:
         # There is no chance, no interval and no tool here, so nothing about
         # herbiboar belongs in a `SkillProfile`.
-        from chunksim.costing.gathering import PROFILES
+        from engine.costing.gathering import PROFILES
 
         profile = PROFILES["Hunter"]
         assert "herbiboar" not in profile.fixed_chances

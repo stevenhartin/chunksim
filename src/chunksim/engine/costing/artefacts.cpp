@@ -58,7 +58,23 @@ constexpr int kOpensAt = 49;
 constexpr const char* kTask = "Steal artefacts for ~|Captain Khaled|~";
 constexpr const char* kSkill = "Thieving";
 
+// Runs an hour, over a house assigned uniformly at random.
+//
+// The mean of the six rather than the best of them: you are told which house
+// to rob. That is the whole reason this reproduces the published column - a
+// model that let you pick the north house every time would read 60 an hour.
+double artefacts_per_hour(const std::vector<double>& house_seconds = kHouseSeconds) {
+  if (house_seconds.empty()) return 0.0;
+  return 3600.0 / (py::sum(house_seconds) / static_cast<double>(house_seconds.size()));
+}
 
+// What one artefact pays end to end: the lock, then the hand-in.
+double experience_per_artefact(int level) { return kLockpickExperience + kDeliveryPerLevel * level; }
+
+// Thieving experience an hour at `level`, or `0.0` below the gate.
+double rate_at(int level, const std::vector<double>& house_seconds = kHouseSeconds) {
+  return level < kOpensAt ? 0.0 : experience_per_artefact(level) * artefacts_per_hour(house_seconds);
+}
 
 }  // namespace
 
@@ -69,10 +85,8 @@ constexpr const char* kSkill = "Thieving";
 Methods methods(const Nested& valid) {
   Offers out;
   if (!offered(valid, kSkill, kTask)) return {};
-  const double per_hour = 3600.0 / (py::sum(kHouseSeconds) / static_cast<double>(kHouseSeconds.size()));
   for (const int level : levels_from(kOpensAt))
-    out.add(kSkill, "Stealing artefacts", (kLockpickExperience + kDeliveryPerLevel * level) * per_hour, level,
-            confirmed(), kTask);
+    out.add(kSkill, "Stealing artefacts", rate_at(level), level, confirmed(), kTask);
   return std::move(out.found);
 }
 

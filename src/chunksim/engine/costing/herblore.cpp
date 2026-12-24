@@ -51,7 +51,16 @@ constexpr double kCleanTicks = 18.0 / 28.0;
 // The prefix upstream and the wiki both give an uncleaned herb.
 constexpr const char* kGrimyPrefix = "grimy ";
 
-
+// `{output: ticks}` for every herb-cleaning recipe the wiki left untimed.
+//
+// Only the untimed ones: a recipe that states a tick cost keeps it, so this
+// can never overwrite a published figure with a stated one.
+void cleaning_ticks(const std::vector<RecipeRow>& recipes, OMap<double>& found) {
+  for (const RecipeRow& recipe : recipes)
+    if (!recipe.timed() && recipe.materials.size() == 1 &&
+        py::lower(str(recipe.materials.front().name)).starts_with(kGrimyPrefix))
+      found[recipe.output] = kCleanTicks;
+}
 
 }  // namespace
 
@@ -61,10 +70,7 @@ constexpr const char* kGrimyPrefix = "grimy ";
 // skills are deliberately absent: an untimed recipe elsewhere is a gap to
 // look at, not one to fill with a Herblore constant.
 void stated_ticks(const Recipes& recipes, OMap<double>& found) {
-  for (const RecipeRow& recipe : rows_of(recipes, "Herblore"))
-    if (!recipe.timed() && recipe.materials.size() == 1 &&
-        py::lower(str(recipe.materials.front().name)).starts_with(kGrimyPrefix))
-      found[recipe.output] = kCleanTicks;
+  cleaning_ticks(rows_of(recipes, "Herblore"), found);
 }
 
 }  // namespace chunksim::costing::herblore

@@ -6,9 +6,9 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import barricade
-from chunksim.costing.gathering import GUESS
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import barricade
+from engine.costing.gathering import GUESS
+from engine.model.chunkinfo import ChunkInfo
 
 _VALID: dict[str, dict[str, object]] = {"Crafting": {barricade.TASK: {}}}
 
@@ -79,15 +79,15 @@ class TestUpstreamStillCarriesIt:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "barricade.methods(" in source
+        assert "barricade::methods(" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
         listing = (
             pathlib.Path(barricade.__file__)
-            .with_name("__init__.py")
+            .with_name("README.md")
             .read_text(encoding="utf-8")
         )
-        assert "`barricade.py`" in listing
+        assert "`barricade`" in listing

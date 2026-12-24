@@ -107,6 +107,8 @@ double ores_per_blast() {
   return per_ore <= 0 ? 0.0 : (kAnchorExperiencePerHour - digging) / per_ore / kBlastsPerHour;
 }
 
+double ores_per_hour() { return kBlastsPerHour * ores_per_blast(); }
+
 }  // namespace
 
 // `{challenge: seconds}` for each `Obtain ... from blasted ore`.
@@ -116,7 +118,7 @@ double ores_per_blast() {
 // keeps it off the four-tick default.
 OMap<double> action_seconds(int mining) {
   OMap<double> out;
-  const double per_hour = kBlastsPerHour * ores_per_blast();
+  const double per_hour = ores_per_hour();
   if (per_hour <= 0) return out;
   const OMap<double> got = shares(mining);
   for (const auto& [ore, task] : kObtain)

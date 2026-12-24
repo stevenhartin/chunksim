@@ -128,12 +128,11 @@ double resource_share(const Dict& table) {
   return counts.empty() ? 0.0 : std::ranges::max_element(counts, {}, &std::pair<double, int>::second)->first;
 }
 
-}  // namespace
-
-// `{item: seconds}` to merge into `_Walk.yield_seconds`, or empty.
-OMap<double> costs(const ChunkInfo& info, const Nested& valid) {
+// Seconds per `ITEM`, over the cheapest rumour tier this map can run.
+std::optional<double> seconds_for(const ChunkInfo& info, const Nested& valid,
+                                  double rumours_per_hour = rumours::rumours_per_hour()) {
   const Dict& tables = mapping(info.skill_items(), "Nonskill");
-  const double per_rumour = 3600.0 / rumours::rumours_per_hour();
+  const double per_rumour = 3600.0 / rumours_per_hour;
   std::optional<double> best;
   for (const Sack& sack : kSacks) {
     if (!offered(valid, "Hunter", sack.task)) continue;
@@ -151,8 +150,15 @@ OMap<double> costs(const ChunkInfo& info, const Nested& valid) {
       if (!best || seconds < *best) best = seconds;
     }
   }
+  return best;
+}
+
+}  // namespace
+
+// `{item: seconds}` to merge into `_Walk.yield_seconds`, or empty.
+OMap<double> costs(const ChunkInfo& info, const Nested& valid) {
   OMap<double> found;
-  if (best) found[intern(kItem)] = *best;
+  if (const auto seconds = seconds_for(info, valid)) found[intern(kItem)] = *seconds;
   return found;
 }
 

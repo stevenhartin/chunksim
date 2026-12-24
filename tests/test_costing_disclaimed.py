@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from chunksim.costing import disclaimed
-from chunksim.costing.heuristics import Rate
+from engine.costing import disclaimed
+from engine.costing.heuristics import Rate
 
 
 def test_the_one_entry_is_the_stranglewood() -> None:

@@ -113,9 +113,15 @@ double grubs_per_open(int level) {
 }
 
 // Ticks one successful open costs, including its share of a grub drop.
-double open_ticks(int level) {
-  const double chance = success_at(level, kCurve);
+double open_ticks(int level, Ends curve = kCurve) {
+  const double chance = success_at(level, curve);
   return chance <= 0 ? 0.0 : kAttemptTicks / chance + kDropTicks * grubs_per_open(level) / kGrubCap;
+}
+
+// Thieving experience an hour in the thieving room at `level`.
+double xp_per_hour(int level, Ends curve = kCurve) {
+  const double ticks = open_ticks(level, curve);
+  return ticks > 0 ? kExperience * kTicksPerHour / ticks : 0.0;
 }
 
 }  // namespace
@@ -127,10 +133,7 @@ double open_ticks(int level) {
 Methods methods(const Nested& valid) {
   Offers out;
   if (offered(valid, kSkill, kTask))
-    for (const int level : levels_from(1)) {
-      const double ticks = open_ticks(level);
-      out.add(kSkill, kActivity, ticks > 0 ? kExperience * kTicksPerHour / ticks : 0.0, level, guess(), kTask);
-    }
+    for (const int level : levels_from(1)) out.add(kSkill, kActivity, xp_per_hour(level), level, guess(), kTask);
   return std::move(out.found);
 }
 

@@ -90,7 +90,9 @@ const Lut<const char*> kStandardTablets = {
 std::string spell(std::string_view task) {
   std::string words = strip_task_markup(task);
   if (words.starts_with(kCastPrefix)) words.erase(0, std::string_view(kCastPrefix).size());
-  return std::string(py::strip(words));
+  std::string title(py::strip(words));
+  if (!title.empty() && title[0] >= 'a' && title[0] <= 'z') title[0] += 'A' - 'a';
+  return title;
 }
 
 }  // namespace

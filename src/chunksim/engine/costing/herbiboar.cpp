@@ -41,7 +41,15 @@ constexpr double kCatchesPerHour = 60.0;
 // covers that a player can actually be at for this activity.
 constexpr int kHerbiboarOpens = 80;
 
-
+// What one herbiboar pays at `level`, or `0.0` off the end of the table.
+//
+// The table is exhaustive between 74 and 99, so this is a lookup rather than an
+// interpolation - inventing a value between two published ones would be a guess
+// wearing a citation.
+double experience_at(const gathering::ByLevel<double>& table, int level) {
+  const auto found = table.find(level);
+  return found == table.end() ? 0.0 : found->second;
+}
 
 }  // namespace
 
@@ -54,8 +62,8 @@ Methods methods(const Tables& tables, const Nested& valid) {
   Offers out;
   if (!offered(valid, "Hunter", kHerbiboarTask)) return {};
   for (const int level : levels_from(kHerbiboarOpens))
-    if (const auto paid = tables.herbiboar_xp.find(level); paid != tables.herbiboar_xp.end() && paid->second > 0)
-      out.add("Hunter", "herbiboar", paid->second * kCatchesPerHour, level, modelled(), kHerbiboarTask);
+    if (const double paid = experience_at(tables.herbiboar_xp, level); paid > 0)
+      out.add("Hunter", "herbiboar", paid * kCatchesPerHour, level, modelled(), kHerbiboarTask);
   return std::move(out.found);
 }
 

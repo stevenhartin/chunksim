@@ -130,12 +130,34 @@ const std::vector<Target> kTargets = {
   }(),
 };
 
-// Thieving experience an hour blackjacking `target` at `level`.
-double xp_per_hour(const Target& target, int level) {
-  const double chance = success_at(level, target.curve);
-  const double ticks = chance <= 0 ? 0.0 : kActionTicks / chance + kActionTicks * kPocketsPerKnockout;
-  return ticks <= 0 ? 0.0 : (target.knockout + kPocketsPerKnockout * target.experience) * kTicksPerHour / ticks;
+// The chance one blackjack swing puts the target down.
+double knockout_chance(const Target& target, int level) { return success_at(level, target.curve); }
+
+// Ticks one knockout-and-two-pockets cycle costs on average.
+//
+// A failed swing costs another swing and nothing else: the page's own advice
+// is to "keep trying to knock them out again", which is what avoids the stun
+// an awake pickpocket would take.
+double cycle_ticks(double chance) {
+  return chance <= 0 ? 0.0 : kActionTicks / chance + kActionTicks * kPocketsPerKnockout;
 }
+double cycle_ticks(const Target& target, int level) { return cycle_ticks(knockout_chance(target, level)); }
+
+// What one cycle pays: the knockout, where it pays, and two pockets.
+double cycle_experience(const Target& target) { return target.knockout + kPocketsPerKnockout * target.experience; }
+
+double paid_over(const Target& target, double ticks) {
+  return ticks <= 0 ? 0.0 : cycle_experience(target) * kTicksPerHour / ticks;
+}
+
+// Thieving experience an hour blackjacking `target` at `level`.
+double xp_per_hour(const Target& target, int level) { return paid_over(target, cycle_ticks(target, level)); }
+
+// What the target pays with a knockout that never misses.
+//
+// The thug's is 275,000, which is the page's own stated maximum - the check
+// that the cycle is the right shape before any chance is applied to it.
+[[maybe_unused]] double ceiling(const Target& target) { return paid_over(target, cycle_ticks(1.0)); }
 
 }  // namespace
 

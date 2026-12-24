@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import herbs
-from chunksim.costing.farming import HERBS_PER_SEED
+from engine.costing import herbs
+from engine.costing.farming import HERBS_PER_SEED
 
 
 def test_a_run_is_setup_plus_a_minute_a_patch() -> None:
@@ -48,9 +48,9 @@ def test_the_drop_table_is_pooled_not_asked_for_one_herb() -> None:
     kph = {"Chaos druid": 300.0, "Goblin": 100.0}
 
     best = herbs.pooled_rate(
-        ["Chaos druid", "Goblin"],
+        {"Chaos druid": True, "Goblin": True},
         ["Grimy guam leaf", "Grimy ranarr weed"],
-        lambda provider, herb: yields.get((provider, herb), 0.0),
+        lambda provider, wanted: [yields.get((provider, herb), 0.0) for herb in wanted],
         lambda provider: kph.get(provider, 0.0),
     )
 
@@ -78,7 +78,13 @@ def test_every_herb_costs_the_same() -> None:
     """The consequence of pooling, stated rather than hidden: right for a
     climb where you brew whatever your herbs allow, wrong for a single goal
     that needs one ranarr."""
-    found = herbs.costs(["Grimy ranarr weed", "Grimy guam leaf", "Coins"], 4, 300.0)
+    found = herbs.costs(
+        herbs.herb_items(
+            dict.fromkeys(["Grimy ranarr weed", "Grimy guam leaf", "Coins"], {})
+        ),
+        4,
+        300.0,
+    )
 
     assert set(found) == {"Grimy ranarr weed", "Grimy guam leaf"}
     assert len(set(found.values())) == 1

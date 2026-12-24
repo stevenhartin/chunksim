@@ -142,22 +142,58 @@ struct Leg {
   int hops, experience, tasks;
   double seconds() const { return hops * kSecondsPerHop + tasks * kTaskSeconds; }
 };
-struct Offer {
+struct Task {
   int level, experience;
-  Sym board, cargo, destination;
+  Sym notice_board, cargo, destination;
 };
+
+// The scraped table as `Task`s.
+std::vector<Task> tasks_from(const Dict& blob) {
+  std::vector<Task> found;
+  if (const Value* rows = get(blob, "tasks"); rows != nullptr && rows->as_list() != nullptr)
+    for (const Value& row : *rows->list)
+      if (row.as_dict() != nullptr) {
+        const auto name = [&](const char* field) { return get(*row.dict, field)->s; };
+        const auto count = [&](const char* field) { return static_cast<int>(get(*row.dict, field)->num()); };
+        found.push_back({count("level"), count("experience"), name("notice_board"), name("cargo"), name("destination")});
+      }
+  return found;
+}
+
+// A chunk's number, or -1 for a named area.
+int number_of(Sym chunk) {
+  const std::string& name = str(chunk);
+  const bool plain = !name.empty() && name.size() < 9 && std::ranges::all_of(name, [](char c) { return c >= '0' && c <= '9'; });
+  return plain ? std::stoi(name) : -1;
+}
+
+// Every chunk a boat can be in: upstream's ocean group plus any chunk
+// declaring a `W` section, which is how a coastal chunk carries its water.
+std::unordered_set<int> navigable_chunks(const ChunkInfo& info) {
+  std::unordered_set<int> found;
+  if (const Value* ocean = get(mapping(info.data(), "rollingChunks"), "ocean")) {
+    if (ocean->as_list() != nullptr)
+      for (const Value& chunk : *ocean->list) found.insert(chunk.is_str() ? number_of(chunk.s) : -1);
+    if (ocean->as_dict() != nullptr)
+      for (const auto& [chunk, _] : *ocean->dict) found.insert(number_of(chunk));
+  }
+  for (const ChunkSections& entry : info.sections())
+    if (std::ranges::any_of(entry.sections, &SectionDef::water)) found.insert(number_of(entry.chunk));
+  found.erase(-1);
+  return found;
+}
 
 // Every sailing leg this map can run, with its best cargo.
 //
 // A task counts when its level is met, its board is a reachable board port,
 // both its ends are reachable ports, and there is a sea route between them
 // through chunks the map holds.
-std::vector<Leg> legs_for(const std::vector<Offer>& tasks, const OMap<Port>& ports, const Reach& reach,
+std::vector<Leg> legs_for(const std::vector<Task>& tasks, const OMap<Port>& ports, const Reach& reach,
                           const std::unordered_map<Sym, Hops>& distances, int level) {
   OMap<OMap<std::vector<int>>> grouped;
   std::vector<std::pair<Sym, Sym>> order;
-  for (const Offer& task : tasks) {
-    if (task.level > level || !reach.boards.contains(task.board)) continue;
+  for (const Task& task : tasks) {
+    if (task.level > level || !reach.boards.contains(task.notice_board)) continue;
     if (!reach.usable.contains(task.cargo) || !reach.usable.contains(task.destination)) continue;
     const Hops& from = distances.at(task.cargo);
     const auto hops = from.find(ports.find(task.destination)->chunk);
@@ -178,6 +214,23 @@ std::vector<Leg> legs_for(const std::vector<Offer>& tasks, const OMap<Port>& por
   return found;
 }
 
+// The leg paying the most experience a second, or nothing for no route.
+//
+// The whole optimisation - see the module docstring for why a circuit cannot
+// beat this and does not need to.
+std::optional<Leg> best_leg(const std::vector<Leg>& legs) {
+  std::optional<Leg> chosen;
+  for (const Leg& leg : legs)
+    if (leg.seconds() > 0 && (!chosen || leg.experience / leg.seconds() > chosen->experience / chosen->seconds()))
+      chosen = leg;
+  return chosen;
+}
+
+// `leg` as experience an hour.
+double rate_of(const Leg& leg) {
+  return leg.seconds() > 0 ? leg.experience * kSecondsPerHour / leg.seconds() : 0.0;
+}
+
 }  // namespace
 
 // The scraped port table.
@@ -194,23 +247,10 @@ OMap<Port> ports_from(const Dict& blob) {
 }
 
 Seas::Seas(const ChunkInfo& info, const Dict& held) {
-  std::unordered_set<int> navigable;
-  const auto number = [](Sym chunk) {
-    const std::string& name = str(chunk);
-    const bool plain = !name.empty() && name.size() < 9 && std::ranges::all_of(name, [](char c) { return c >= '0' && c <= '9'; });
-    return plain ? std::stoi(name) : -1;
-  };
-  if (const Value* ocean = get(mapping(info.data(), "rollingChunks"), "ocean")) {
-    if (ocean->as_list() != nullptr)
-      for (const Value& chunk : *ocean->list) navigable.insert(chunk.is_str() ? number(chunk.s) : -1);
-    if (ocean->as_dict() != nullptr)
-      for (const auto& [chunk, _] : *ocean->dict) navigable.insert(number(chunk));
-  }
-  for (const ChunkSections& entry : info.sections())
-    if (std::ranges::any_of(entry.sections, &SectionDef::water)) navigable.insert(number(entry.chunk));
+  const std::unordered_set<int> navigable = navigable_chunks(info);
   for (const auto& [chunk, on] : held)
     if (on.truthy())
-      if (const int at = number(chunk); at >= 0) {
+      if (const int at = number_of(chunk); at >= 0) {
         owned_.insert(at);
         if (navigable.contains(at)) open_.insert(at);
       }
@@ -255,16 +295,7 @@ Reach reachable_ports(const OMap<Port>& ports, const Nested& valid, const Seas& 
 Methods methods(const Nested& valid, const Dict& held, const ChunkInfo& info, const Dict& blob) {
   Offers out;
   if (!offered(valid, kSkill, kTask)) return {};
-  std::vector<Offer> tasks;
-  std::set<int> levels;
-  if (const Value* rows = get(blob, "tasks"); rows != nullptr && rows->as_list() != nullptr)
-    for (const Value& row : *rows->list)
-      if (row.as_dict() != nullptr) {
-        const auto name = [&](const char* field) { return get(*row.dict, field)->s; };
-        const auto count = [&](const char* field) { return static_cast<int>(get(*row.dict, field)->num()); };
-        tasks.push_back({count("level"), count("experience"), name("notice_board"), name("cargo"), name("destination")});
-        levels.insert(tasks.back().level);
-      }
+  const std::vector<Task> tasks = tasks_from(blob);
   const OMap<Port> ports = ports_from(blob);
   if (tasks.empty() || ports.empty()) return {};
   const Seas seas(info, held);
@@ -272,15 +303,14 @@ Methods methods(const Nested& valid, const Dict& held, const ChunkInfo& info, co
   if (reach.boards.size() < 2) return {};
   std::unordered_map<Sym, Hops> distances;
   for (const Sym name : reach.usable) distances[name] = seas.hops_from(ports.find(name)->chunk);
+  std::set<int> levels;
+  for (const Task& task : tasks) levels.insert(task.level);
   for (const auto& [slot, _] : kTaskSlots) levels.insert(slot);
   double best = 0.0;
   for (const int level : levels) {
-    std::optional<Leg> chosen;
-    for (const Leg& leg : legs_for(tasks, ports, reach, distances, level))
-      if (leg.seconds() > 0 && (!chosen || leg.experience / leg.seconds() > chosen->experience / chosen->seconds()))
-        chosen = leg;
+    const auto chosen = best_leg(legs_for(tasks, ports, reach, distances, level));
     if (!chosen) continue;
-    const double rate = chosen->experience * kSecondsPerHour / chosen->seconds();
+    const double rate = rate_of(*chosen);
     if (rate <= best + 1.0) continue;
     best = rate;
     out.add(kSkill, std::string(kMethod) + " (" + str(chosen->origin) + " to " + str(chosen->destination) + ")", rate,

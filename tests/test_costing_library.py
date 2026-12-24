@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import library
+from engine.costing import library
 
 
 def test_a_tome_pays_a_multiple_of_the_level_held() -> None:

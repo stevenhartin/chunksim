@@ -116,7 +116,7 @@ OMap<double> supply_per_hour(const Tables& tables) {
 
 struct Caught {
   double total = 0;
-  std::vector<double> takes;
+  OMap<double> takes;  // by impling, dearest first
 };
 // `(xp per hour, catches per hour)` at `level`, or `None` if unpriceable.
 //
@@ -152,7 +152,7 @@ std::optional<Caught> puro_puro_rate(const Tables& tables, int level, double rol
     const double available = unlimited.contains(intern(name)) ? seconds / cost : spawned == nullptr ? 0.0 : *spawned;
     const double take = std::min(available, seconds / cost);
     if (take <= 0) continue;
-    out.takes.push_back(take);
+    out.takes[intern(name)] = take;
     out.total += take * paid;
     seconds -= take * cost;
   }
@@ -184,7 +184,9 @@ gathering::Priced methods(const Tables& tables, const Nested& valid) {
   for (const int level : levels_from(kPuroPuroOpens)) {
     const auto priced = puro_puro_rate(tables, level, roll_seconds);
     if (!priced) continue;
-    const double catches = py::sum(priced->takes);
+    std::vector<double> takes;
+    for (const auto& [_, take] : priced->takes) takes.push_back(take);
+    const double catches = py::sum(takes);
     if (catches <= 0) continue;
     found.push_back({intern(kPuroPuroTask), intern("Hunter"), level, priced->total, priced->total / catches,
                      roll_seconds / (3600.0 / catches), roll_seconds, 1.0, "Puro-Puro", "Butterfly net", 0.0,

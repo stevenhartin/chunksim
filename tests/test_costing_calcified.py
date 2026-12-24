@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pathlib
 
-from chunksim.costing import calcified as ca
-from chunksim.costing.gathering import CONFIRMED
+from engine.costing import calcified as ca
+from engine.costing.gathering import CONFIRMED
 
 _VALID: dict[str, dict[str, object]] = {"Smithing": {ca.TASK: {}}}
 
@@ -53,20 +53,20 @@ class TestTheMiningThirdIsAlreadyModelled:
     def test_the_rocks_carry_a_recovered_curve(self) -> None:
         """`Pay-to-play Mining training`'s own table, read through the model -
         50,344/hr against its published 49,000 at level 99."""
-        from chunksim.costing.gathering import PROFILES
+        from engine.costing.gathering import PROFILES
 
         assert "calcified rocks" in PROFILES["Mining"].stated_curves
 
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "calcified.methods(" in source
+        assert "calcified::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(ca.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(ca.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`calcified.py`" in listing
+        assert "`calcified`" in listing

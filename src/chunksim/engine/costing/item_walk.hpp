@@ -202,8 +202,8 @@ class ItemWalk {
   // The best chance and the best yield a kill has of an item, which need not
   // be the same row's.
   std::optional<std::pair<double, double>> drop_rates(Sym monster, Sym item);
-  // What one kill yields across several items, pooled.
-  double pooled_yield(Sym monster, const std::vector<Sym>& wanted);
+  // What one kill yields of each of several items.
+  std::vector<double> pooled_yields(Sym monster, const std::vector<Sym>& wanted);
   // Every way to come by one of `item`, the quickest first - where `hours`
   // answers with the first of these alone.
   std::vector<ItemRoute> routes(Sym item);

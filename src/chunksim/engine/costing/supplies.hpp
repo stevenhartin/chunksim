@@ -11,8 +11,9 @@ namespace chunksim::costing {
 // chest's opens per hour onto `monsters`, and leaves it alone without a master.
 namespace larran {
 void price(Heuristics&, const slayer::MasterRate* master, const ChunkInfo&, const SourceTable& reachable_monsters);
+using KeyChance = std::function<double(double combat_level)>;
 double keys_per_hour(const slayer::MasterRate&, const ChunkInfo&, const Heuristics&, const SourceTable& reachable_monsters,
-                     double (*key_drop_chance)(double));
+                     const KeyChance&);
 }
 namespace brimstone {
 void price(Heuristics&, const slayer::MasterRate* master, const ChunkInfo&, const SourceTable& reachable_monsters);
@@ -22,6 +23,11 @@ namespace herbs {
 std::vector<Sym> herb_items(const SourceTable& items);  // sorted by name
 int patch_count(const std::vector<Sym>& locations, const Dict& unlocked, const Nested& sections);
 OMap<double> costs(const std::vector<Sym>& herbs, int patches, double active_per_hour);
+// What one kill of a provider yields of each of these.
+using PooledYields = std::function<std::vector<double>(Sym provider, const std::vector<Sym>& herbs)>;
+// The best `(source, herbs an hour)` over every source's whole herb table.
+std::pair<Sym, double> pooled_rate(const OMap<bool>& providers, const std::vector<Sym>& herbs, const PooledYields&,
+                                   const std::function<double(Sym provider)>& kills_per_hour);
 }
 namespace lootsack { OMap<double> costs(const ChunkInfo&, const Nested& valid); }
 namespace yields {

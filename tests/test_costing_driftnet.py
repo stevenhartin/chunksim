@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import driftnet
-from chunksim.costing.gathering import Tables
+from engine.costing import driftnet
+from engine.costing.gathering import Tables
 
 TABLES = Tables(
     drift_net={

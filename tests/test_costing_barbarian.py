@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import barbarian
-from chunksim.costing.gathering import load_tables, success_chance
-from chunksim.store import cache
+from engine.costing import barbarian
+from engine.costing.gathering import load_tables, success_chance
+from engine.store import cache
 
 
 @pytest.mark.real_cache
@@ -44,7 +44,7 @@ def test_the_cascade_matches_the_one_the_fishing_model_rolls() -> None:
     """**Same rolls, different experience column.** If these two orders ever
     diverge the ancillary rate stops describing the action the Fishing rate
     prices, and nothing else would notice."""
-    from chunksim.costing.gathering import PROFILES
+    from engine.costing.gathering import PROFILES
 
     fishing = PROFILES["Fishing"].cascades
     assert fishing, "Fishing still cascades"

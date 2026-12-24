@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import blastmine as bm
+from engine.costing import blastmine as bm
 
 
 class TestTheTwoStatedFigures:
@@ -93,7 +93,7 @@ class TestWhatAnOreCosts:
     def test_it_is_wired_into_the_gathering_seam(self) -> None:
         import pathlib
 
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "blastmine.action_seconds(" in source
+        assert "blastmine::action_seconds(" in source

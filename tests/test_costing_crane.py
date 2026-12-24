@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import crane
+from engine.costing import crane
 
 
 class TestTheCurveIsTheWikisOwn:

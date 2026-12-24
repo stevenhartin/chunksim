@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import gotr
-from chunksim.costing.gathering import CURVE_STEPS
+from engine.costing import gotr
+from engine.costing.gathering import CURVE_STEPS
 
 #: The twelve the minigame offers: `{rune: (own level, xp per guardian essence)}`.
 _RUNES = {

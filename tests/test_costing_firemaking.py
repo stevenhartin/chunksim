@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import firemaking
-from chunksim.costing.heuristics import burning_rate
+from engine.costing import firemaking
+from engine.costing.heuristics import burning_rate
+from engine.model.chunkinfo import ChunkInfo
 
 #: `Pay-to-play Firemaking training`'s own assumption for a perfect line.
 WIKI_LOGS_PER_HOUR = 1485.0
@@ -176,7 +177,7 @@ def test_a_log_the_experience_table_has_never_heard_of_is_refused() -> None:
 
 @pytest.mark.real_export
 def test_every_burning_challenge_the_export_carries_is_one_of_the_two(
-    real_export: object,
+    real_export: ChunkInfo,
 ) -> None:
     """**Both halves exist for every log and nothing else looks like one.**
 
@@ -184,7 +185,7 @@ def test_every_burning_challenge_the_export_carries_is_one_of_the_two(
     a line challenge would lose its low-level method. Sizes are not pinned -
     upstream grows - but a pair that stopped being a pair is a shape change.
     """
-    challenges = real_export.challenges["Firemaking"]  # type: ignore[attr-defined]
+    challenges = real_export.challenges["Firemaking"]
 
     lines = {name for name in challenges if name.startswith("Burn ~|") and " at a fire" not in name}
     fires = {name for name in challenges if name.endswith(" at a fire")}
@@ -192,6 +193,6 @@ def test_every_burning_challenge_the_export_carries_is_one_of_the_two(
     assert len(fires) > 10
     assert {name.removesuffix(" at a fire") for name in fires} <= lines
     for name in fires:
-        assert firemaking._is_campfire(challenges[name]), name
+        assert firemaking._is_campfire(real_export.challenge("Firemaking", name)), name
     for name in lines:
-        assert not firemaking._is_campfire(challenges[name]), name
+        assert not firemaking._is_campfire(real_export.challenge("Firemaking", name)), name

@@ -88,13 +88,20 @@ double key_drop_chance(double combat_level) {
   return denominator > 0 ? 1.0 / denominator : 0.0;
 }
 
+// One key's worth of slaying, plus opening the chest with it - nothing where
+// nothing prices a key at all.
+std::optional<double> effective_seconds(double rate_per_hour) {
+  if (rate_per_hour <= 0) return std::nullopt;
+  return 3600.0 / rate_per_hour + kOpenSeconds;
+}
+
 }  // namespace
 
 void price(Heuristics& heuristics, const slayer::MasterRate* master, const ChunkInfo& info,
            const SourceTable& reachable_monsters) {
   if (master == nullptr) return;
-  const double keys = larran::keys_per_hour(*master, info, heuristics, reachable_monsters, key_drop_chance);
-  const double value = keys > 0 ? 3600.0 / (3600.0 / keys + kOpenSeconds) : 0.0;
+  const auto total = effective_seconds(larran::keys_per_hour(*master, info, heuristics, reachable_monsters, key_drop_chance));
+  const double value = total ? 3600.0 / *total : 0.0;
   heuristics.monsters[intern(kChest)] = {value, intern("derived:Brimstone key"), intern("keyed")};
 }
 

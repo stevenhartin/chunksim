@@ -907,7 +907,7 @@ std::vector<ItemRoute> ItemWalk::routes(Sym item) { return impl_->routes(item); 
 const Priced* ItemWalk::candidate(Sym item, std::string_view route, Sym provider) {
   return impl_->candidate(item, route, provider);
 }
-double ItemWalk::pooled_yield(Sym monster, const std::vector<Sym>& wanted) {
+std::vector<double> ItemWalk::pooled_yields(Sym monster, const std::vector<Sym>& wanted) {
   std::vector<double> best(wanted.size(), 0.0);
   for (const Impl::DropRow& row : impl_->rows(monster))
     for (std::size_t i = 0; i < wanted.size(); ++i) {
@@ -921,7 +921,7 @@ double ItemWalk::pooled_yield(Sym monster, const std::vector<Sym>& wanted) {
       for (const auto& [roll, stack] : row.rolls)
         best[i] = std::max(best[i], (row.name == wanted[i] ? roll : roll * within) * stack);
     }
-  return py::sum(best);
+  return best;
 }
 
 }  // namespace chunksim::costing

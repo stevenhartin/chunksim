@@ -87,7 +87,11 @@ constexpr double kActionTicks = 1.0;
 constexpr double kSecondsPerTick = 0.6;
 constexpr double kSecondsPerHour = 3600.0;
 
-
+// Experience an hour in either skill, given what an orb costs to obtain.
+double rate_with(double orb_seconds) {
+  const double seconds = kActionTicks * kSecondsPerTick + orb_seconds;
+  return seconds > 0 ? kXpPerLamp * kSecondsPerHour / seconds : 0.0;
+}
 
 }  // namespace
 
@@ -100,7 +104,7 @@ Methods methods(const Nested& valid, const Collect& collect) {
   Offers out;
   const auto orb = collect(intern(kOrb), 1.0);
   if (!orb || *orb <= 0) return {};
-  const double rate = kXpPerLamp * kSecondsPerHour / (kActionTicks * kSecondsPerTick + *orb);
+  const double rate = rate_with(*orb);
   for (const char* skill : kSkills)
     if (offered(valid, skill, kTask)) out.add(skill, kMethod, rate, kLevel, guess(), kTask);
   return std::move(out.found);

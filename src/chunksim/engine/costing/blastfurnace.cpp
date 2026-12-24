@@ -81,12 +81,6 @@
 namespace chunksim::costing::blastfurnace {
 namespace {
 
-struct Treadmill {
-  const char *task = "", *activity = "", *skill = "";
-  int level = 1;
-  double experience_per_tick = 0, published_per_hour = 0;
-};
-
 // Ticks in an hour.
 constexpr double kTicksPerHour = 6000.0;
 constexpr double kSecondsPerTick = 0.6;
@@ -102,6 +96,12 @@ constexpr int kStoveLevel = 30;
 // the game's floor of one tick an action. **Invented** - see the module
 // docstring for why that is safe here and is not for the kindling.
 constexpr double kSpadeTicks = 2.0;
+struct Treadmill {
+  const char *task = "", *activity = "", *skill = "";
+  int level = 1;
+  double experience_per_tick = 0, published_per_hour = 0;
+  double xp_per_hour() const { return experience_per_tick * kTicksPerHour; }  // flat, at every level
+};
 const std::vector<Treadmill> kTreadmills = {
   [] {
     Treadmill p;
@@ -125,7 +125,8 @@ const std::vector<Treadmill> kTreadmills = {
   }(),
 };
 
-
+// Five experience a spadeful at the game's floor of a tick a click.
+double stove_xp_per_hour() { return kStoveXp * kTicksPerHour / kSpadeTicks; }
 
 }  // namespace
 
@@ -138,9 +139,9 @@ Methods methods(const Nested& valid) {
   Offers out;
   for (const Treadmill& mill : kTreadmills)
     if (offered(valid, mill.skill, mill.task))
-      out.add(mill.skill, mill.activity, mill.experience_per_tick * kTicksPerHour, mill.level, confirmed(), mill.task);
+      out.add(mill.skill, mill.activity, mill.xp_per_hour(), mill.level, confirmed(), mill.task);
   if (offered(valid, "Firemaking", kStoveTask))
-    out.add("Firemaking", kStoveMethod, kStoveXp * kTicksPerHour / kSpadeTicks, kStoveLevel, guess(), kStoveTask);
+    out.add("Firemaking", kStoveMethod, stove_xp_per_hour(), kStoveLevel, guess(), kStoveTask);
   return std::move(out.found);
 }
 

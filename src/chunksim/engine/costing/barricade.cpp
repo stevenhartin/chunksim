@@ -77,7 +77,12 @@ constexpr double kRepairsPerGame = 40.0;
 constexpr int kLevel = 1;
 constexpr double kMinutesPerHour = 60.0;
 
+// Games in an hour at the wiki's own two minutes.
+double games_per_hour() { return kMinutesPerHour / kGameMinutes; }
 
+// Experience an hour at `repairs` a game. An argument, so that the floor can be
+// priced beside the ceiling without either being the module's answer.
+double xp_per_hour(double repairs = kRepairsPerGame) { return repairs * kXpPerRepair * games_per_hour(); }
 
 }  // namespace
 
@@ -85,7 +90,7 @@ constexpr double kMinutesPerHour = 60.0;
 Methods methods(const Nested& valid) {
   Offers out;
   if (offered(valid, kSkill, kTask))
-    out.add(kSkill, kMethod, kRepairsPerGame * kXpPerRepair * (kMinutesPerHour / kGameMinutes), kLevel, guess(), kTask);
+    out.add(kSkill, kMethod, xp_per_hour(), kLevel, guess(), kTask);
   return std::move(out.found);
 }
 

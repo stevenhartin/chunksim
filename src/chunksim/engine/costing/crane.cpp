@@ -87,8 +87,22 @@ const std::vector<const char*> kSkills = {"Construction", "Crafting"};
 // What the band is called wherever a rate is shown.
 constexpr const char* kMethod = "Fishing Crane (world-hopped)";
 
+// The success rate at `gate_level`, which is the higher of the two skills.
+double chance(int gate_level) { return success_at(std::max(gate_level, kOpensAt), kCurve); }
+
+// Expected attempts to land one repair - a geometric mean, `1/p`.
+double attempts_per_repair(int gate_level) {
+  const double found = chance(gate_level);
+  return found > 0 ? 1.0 / found : 0.0;
+}
+
+// Nine, plus one bent for every attempt that was not the last.
+double nails_per_repair(int gate_level) {
+  return kNailsPerRepair + std::max(attempts_per_repair(gate_level) - 1.0, 0.0);
+}
+
 // Seconds of *attempting* per repair, before materials.
-double repair_seconds(double attempts) { return attempts * kAttemptTicks * kTickSeconds; }
+double repair_seconds(int gate_level) { return attempts_per_repair(gate_level) * kAttemptTicks * kTickSeconds; }
 
 // Experience an hour this pays a skill at `skill_level`.
 //
@@ -100,13 +114,11 @@ double repair_seconds(double attempts) { return attempts * kAttemptTicks * kTick
 // `material_seconds` prices the nails and planks into the cycle. Omitted, the
 // figure is the attempting alone - a ceiling, and the one this module's own
 // tests pin, since a walk is a property of a map rather than of the game.
-double rate_at(int skill_level, int gate_level, const Collect& collect) {
-  const double chance = success_at(std::max(gate_level, kOpensAt), kCurve);
-  const double attempts = chance > 0 ? 1.0 / chance : 0.0;
-  double seconds = repair_seconds(attempts);
+double rate_at(int skill_level, int gate_level, const Collect& collect = {}) {
+  double seconds = repair_seconds(gate_level);
   if (seconds <= 0) return 0.0;
   if (collect) {
-    const auto nails = collect(intern(kNailItem), kNailsPerRepair + std::max(attempts - 1.0, 0.0));
+    const auto nails = collect(intern(kNailItem), nails_per_repair(gate_level));
     const auto planks = collect(intern(kPlankItem), kPlanksPerRepair);
     if (!nails || !planks) return 0.0;
     seconds += *nails + *planks;

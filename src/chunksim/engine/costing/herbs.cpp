@@ -60,6 +60,12 @@ double herbs_per_hour(int patches, double active_per_hour) {
   return (farmed + killed) * 60.0 / kHerbCycleMinutes;
 }
 
+// Seconds one herb costs, or `0.0` when there is no way to get any.
+double seconds_per_herb(int patches, double active_per_hour) {
+  const double per_hour = herbs_per_hour(patches, active_per_hour);
+  return per_hour > 0 ? 3600.0 / per_hour : 0.0;
+}
+
 }  // namespace
 
 // Every uncleaned herb among `items`, which is what the pool is over.
@@ -97,11 +103,26 @@ int patch_count(const std::vector<Sym>& locations, const Dict& unlocked, const N
 
 // `{herb: seconds}` - one figure, applied to every herb alike.
 OMap<double> costs(const std::vector<Sym>& herbs, int patches, double active_per_hour) {
-  const double per_hour = herbs_per_hour(patches, active_per_hour);
+  const double seconds = seconds_per_herb(patches, active_per_hour);
   OMap<double> found;
-  if (per_hour > 0)
-    for (const Sym herb : herbs) found[herb] = 3600.0 / per_hour;
+  if (seconds > 0)
+    for (const Sym herb : herbs) found[herb] = seconds;
   return found;
+}
+
+// **Summed across herbs, never taken one at a time.** A chaos druid's table
+// is one roll that lands on some herb; asking it for ranarr specifically
+// prices a line of the table rather than the activity. Measured on the
+// every-rollable-chunk map the best is a little over 300 herbs an hour.
+std::pair<Sym, double> pooled_rate(const OMap<bool>& providers, const std::vector<Sym>& herbs, const PooledYields& yields_of,
+                                   const std::function<double(Sym provider)>& kills_per_hour) {
+  std::pair<Sym, double> best{kNoSym, 0.0};
+  for (const auto& [provider, _] : providers) {
+    const double rate = kills_per_hour(provider);
+    if (rate <= 0) continue;
+    if (const double found = py::sum(yields_of(provider, herbs)) * rate; found > best.second) best = {provider, found};
+  }
+  return best;
 }
 
 }  // namespace chunksim::costing::herbs

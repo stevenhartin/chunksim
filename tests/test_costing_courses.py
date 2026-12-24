@@ -6,9 +6,9 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import courses
-from chunksim.costing import courses as co
-from chunksim.costing.heuristics import ComputedMethod
+from engine.costing import courses
+from engine.costing import courses as co
+from engine.costing.heuristics import ComputedMethod
 
 
 class TestTheDerivationReproducesTheGuide:
@@ -274,16 +274,16 @@ class TestReachability:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "courses.methods(" in source
+        assert "courses::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(co.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(co.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`courses.py`" in listing
+        assert "`courses`" in listing
 
 
 class TestOneLapTwoChallenges:

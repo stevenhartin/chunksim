@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import larran
-from chunksim.costing.heuristics import Heuristics, Superior
-from chunksim.costing.slayer import MasterRate, TaskRate
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.remote.combat import MonsterStats
+from engine.costing import larran
+from engine.costing.heuristics import Heuristics, Superior
+from engine.costing.slayer import MasterRate, TaskRate
+from engine.model.chunkinfo import ChunkInfo
+from engine.remote.combat import MonsterStats
 
 
 class TestKeyDropChance:
@@ -189,7 +189,7 @@ class TestEffectiveSeconds:
 class TestPriced:
     def test_no_master_is_a_no_op(self) -> None:
         heuristics = Heuristics()
-        assert larran.priced(heuristics, None, _info(), frozenset()) is heuristics
+        assert larran.priced(heuristics, None, _info(), frozenset()) == heuristics
 
     def test_both_chests_get_the_identical_rate(self) -> None:
         info = _info(

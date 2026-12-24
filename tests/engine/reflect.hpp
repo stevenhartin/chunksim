@@ -35,6 +35,7 @@
 #include <variant>
 #include <vector>
 
+#include "costing/item_walk.hpp"
 #include "derive/challenges.hpp"
 #include "derive/sources.hpp"
 #include "model/build.hpp"
@@ -319,6 +320,13 @@ template <class T> std::shared_ptr<T> from_py(nb::handle object) {
   }
   else if constexpr (std::is_pointer_v<U>) {
     if (object.is_none()) return std::make_shared<U>(nullptr);
+    if constexpr (std::is_same_v<U, const costing::RecipeRow*>) {
+      // One row is one address: the engine asks which recipe this is, not what it says.
+      static std::unordered_map<PyObject*, std::shared_ptr<costing::RecipeRow>> rows;
+      auto& row = rows[o];
+      if (!row) row = from_py<costing::RecipeRow>(nb::borrow(object).release());
+      return std::make_shared<U>(row.get());
+    }
     auto* kept = new auto(from_py<std::remove_cv_t<std::remove_pointer_t<U>>>(object));
     return std::make_shared<U>(kept->get());
   }

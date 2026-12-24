@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pathlib
 
-from chunksim.costing import feathering as fe
-from chunksim.remote.recipes import Material, Recipe
+from engine.costing import feathering as fe
+from engine.remote.recipes import Material, Recipe
 
 
 def _recipe(output: str, materials: tuple[str, ...], ticks: int | None) -> Recipe:
@@ -71,10 +71,11 @@ class TestTwoTicksIsReadRatherThanChosen:
 
 class TestAgainstTheShippedCorpus:
     def _corpus(self) -> dict[str, tuple[Recipe, ...]]:
-        from chunksim.costing.inputs import load_reference
+        from engine.costing.inputs import recipes_from
+        from engine.store import cache
 
-        blobs = load_reference(None, None)
-        return {skill: tuple(rows) for skill, rows in blobs.recipes.items()}
+        recipes = recipes_from(cache.read_blob(cache.RECIPES_BLOB_NAME)["data"])
+        return {skill: tuple(rows) for skill, rows in recipes.items()}
 
     def test_the_four_witnesses_are_still_there(self) -> None:
         timed = {
@@ -125,13 +126,13 @@ class TestAgainstTheShippedCorpus:
 
 class TestItIsWiredIn:
     def test_the_merge_calls_it(self) -> None:
-        from chunksim.costing import recipe_rates
+        from engine.costing import recipe_rates
 
         source = pathlib.Path(recipe_rates.__file__).read_text(encoding="utf-8")
-        assert "feathering.stated_ticks(recipes)" in source
+        assert "feathering::stated_ticks(*recipes_" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(fe.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(fe.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`feathering.py`" in listing
+        assert "`feathering`" in listing

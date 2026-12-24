@@ -222,7 +222,11 @@ const Obstacle& best_obstacle(int level) {
 }
 
 // The half that derives exactly - tags plus the tickets they hand over.
-double tagging_xp_per_hour(int level) { return kTagsPerHour * tag_experience(level) + kTagsPerHour * kTicketXp; }
+double tagging_xp_per_hour(int level, bool gloves = false, bool elite = false) {
+  const double tickets = kTicketXp * (gloves ? kGlovesBonus : 1.0);
+  const double tags = kTagsPerHour * (elite ? kEliteTicketBonus : 1.0);
+  return kTagsPerHour * tag_experience(level) + tags * tickets;
+}
 
 // Seconds of each 60-second cycle spent reaching the dispenser.
 //
@@ -235,11 +239,16 @@ double travel_seconds_per_tag() {
   return (kSecondsPerHour - downtime) / kTagsPerHour;
 }
 
-// Agility experience an hour at `level`, or `0.0` below `OPENS_AT`.
-double rate_at(int level) {
-  if (level < kOpensAt) return 0.0;
+// What the obstacle crossed during the wait pays over an hour.
+double downtime_xp_per_hour(int level, bool gloves = false) {
   const double downtime = kSecondsPerHour - kTagsPerHour * travel_seconds_per_tag();
-  return tagging_xp_per_hour(level) + downtime * best_obstacle(level).xp_per_second();
+  return downtime * best_obstacle(level).xp_per_second() * (gloves ? kGlovesBonus : 1.0);
+}
+
+// Agility experience an hour at `level`, or `0.0` below `OPENS_AT`.
+double rate_at(int level, bool gloves = false, bool elite = false) {
+  if (level < kOpensAt) return 0.0;
+  return tagging_xp_per_hour(level, gloves, elite) + downtime_xp_per_hour(level, gloves);
 }
 
 // `(level, rate)` wherever the answer changes, from `OPENS_AT` to 99.
