@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import wiremachine
+from engine.costing import wiremachine
 
 
 def test_the_cycle_is_the_pages_own_ten_ticks() -> None:

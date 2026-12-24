@@ -139,6 +139,7 @@ SAME = {
 }
 # The engine takes a struct where the tests pass keywords: which one, and as what.
 GATHERED = {
+    "costing.coverage.status_of": ("in", "costing.coverage.StatusOf"),
     "derive.challenges.calc_challenges": ("in", "derive.challenges.ChallengeInputs"),
     "derive.sources.gather_chunks_info": ("in", "derive.sources.GatherInputs"),
     "store.cache.write_player": ("player", "store.cache.Player"),

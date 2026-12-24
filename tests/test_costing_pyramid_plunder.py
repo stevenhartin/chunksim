@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import pyramid_plunder as pp
-from chunksim.costing.gathering import success_chance
+from engine.costing import pyramid_plunder as pp
+from engine.costing.gathering import success_chance
 
 
 class TestTheWikisOwnTable:
@@ -194,18 +194,18 @@ class TestItIsWiredIn:
     """
 
     def test_inputs_hands_it_the_strength_level(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "pyramid_plunder.methods(" in source
+        assert "pyramid_plunder::methods(" in source
         # **The mistake the sarcophagus chart invites.** Its curve is against
         # Strength and every other level in this activity is Thieving, so
         # handing the wrong one through would read as a plausible number.
-        call = source.split("pyramid_plunder.methods(", 1)[1].split(")", 1)[0]
-        assert 'at_level.get("Strength"' in call
+        call = source.split("pyramid_plunder::methods(", 1)[1].split(")", 1)[0]
+        assert 'level_in(levels, "Strength"' in call
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
         listing = pathlib.Path(
             pp.__file__
-        ).with_name("__init__.py").read_text(encoding="utf-8")
-        assert "`pyramid_plunder.py`" in listing
+        ).with_name("README.md").read_text(encoding="utf-8")
+        assert "`pyramid_plunder`" in listing

@@ -164,7 +164,7 @@ std::vector<MethodStatus> statuses_for(const ChunkInfo& info, const Heuristics& 
         row.blocker = "input", row.blocked_by = std::move(wanted);
     std::string why = here ? said(heuristics.refused, task) : "";
     row.status = status_of(row.match, {.pinned = heuristics.pinned.contains(task), .reachable = here, .absent = absent,
-                                       .one_off = oneoff::reasons().contains(task), .refused = !why.empty()});
+                                       .one_off = !oneoff::reason(task).empty(), .refused = !why.empty()});
     if (row.status == Status::Refused) row.source = std::move(why);
     found.push_back(std::move(row));
   }

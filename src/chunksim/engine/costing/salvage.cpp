@@ -126,8 +126,10 @@ double crew_bonus(int level) {
 // **What the item walk charges the sorting challenge.** Without it a salvage
 // priced at `estimate.DEFAULT_ACTION_SECONDS` and sorting read as the
 // fastest thing in Sailing by an order of magnitude.
-double salvage_seconds(const Wreck& wreck, int level) {
-  const double per_hour = wreck.per_hour * (1.0 + crew_bonus(level));
+double salvage_seconds(Sym output, int level) {
+  const Wreck* wreck = kShipwrecks.find(output);
+  if (wreck == nullptr) return 0.0;
+  const double per_hour = wreck->per_hour * (1.0 + crew_bonus(level));
   return per_hour > 0 ? 3600.0 / per_hour : 0.0;
 }
 
@@ -144,14 +146,27 @@ Sym sorted_salvage(const Challenge& challenge) {
   return kNoSym;
 }
 
+// The levels a wreck open at `level` changes rate at: its own, and each crewmate hired after it.
+std::vector<int> steps_for(int level) {
+  std::vector<int> steps{level};
+  for (const auto& [need, _] : kCrewUnlocks)
+    if (need > level) steps.push_back(need);
+  return steps;
+}
+
+// Sailing experience an hour finding `output`, and `0.0` for what no wreck holds.
+double xp_per_hour(Sym output, int level) {
+  const Wreck* wreck = kShipwrecks.find(output);
+  return wreck == nullptr ? 0.0 : wreck->per_hour * wreck->experience * (1.0 + crew_bonus(level));
+}
+
 }  // namespace
 
 // `{task: seconds}` for finding one salvage, per wreck a map reaches.
 OMap<double> action_seconds(const ChunkInfo& info, const Nested& valid, int sailing) {
   OMap<double> out;
   for (const Challenge* c : known_tasks(info, valid, "Sailing"))
-    if (const Wreck* wreck = kShipwrecks.find(c->output))
-      if (const double seconds = salvage_seconds(*wreck, sailing); seconds > 0) out[c->name] = seconds;
+    if (const double seconds = salvage_seconds(c->output, sailing); seconds > 0) out[c->name] = seconds;
   return out;
 }
 
@@ -172,7 +187,7 @@ OMap<double> material_seconds_per_xp(const ChunkInfo& info, const Nested& valid,
   for (const Challenge* c : known_tasks(info, valid, "Sailing"))
     if (const Sym consumed = sorted_salvage(*c); consumed != kNoSym) {
       const double experience = *kSortingExperience.find(consumed);
-      const double seconds = salvage_seconds(*kShipwrecks.find(consumed), sailing);
+      const double seconds = salvage_seconds(consumed, sailing);
       if (experience > 0 && seconds > 0) out[c->name] = seconds / experience;
     }
   return out;
@@ -209,12 +224,8 @@ Methods methods(const ChunkInfo& info, const Nested& valid) {
   for (const Challenge* c : tasks) {
     const Wreck* wreck = kShipwrecks.find(c->output);
     if (wreck == nullptr) continue;
-    std::vector<int> steps{wreck->level};
-    for (const auto& [need, _] : kCrewUnlocks)
-      if (need > wreck->level) steps.push_back(need);
-    for (const int step : steps)
-      out.add("Sailing", kActivity, wreck->per_hour * wreck->experience * (1.0 + crew_bonus(step)), step, modelled(),
-              str(c->name));
+    for (const int step : steps_for(wreck->level))
+      out.add("Sailing", kActivity, xp_per_hour(c->output, step), step, modelled(), str(c->name));
   }
   for (const Challenge* c : tasks)
     if (const Sym consumed = sorted_salvage(*c); consumed != kNoSym)

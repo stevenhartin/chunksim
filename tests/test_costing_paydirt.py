@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import paydirt as pd
+from engine.costing import paydirt as pd
 
 
 class TestTheCascade:
@@ -46,7 +46,7 @@ class TestTheCascade:
         # Its series is 226/325, which is already certain at its own level-30
         # requirement - that is what makes it the catch-all rather than a
         # seventh outcome, and why the shares sum to one.
-        from chunksim.costing.gathering import success_chance
+        from engine.costing.gathering import success_chance
 
         ore, low, high, needs = pd.CASCADE[-1]
         assert ore == "Coal"
@@ -121,7 +121,7 @@ class TestTheSeamWithTheGatheringModel:
     def test_it_is_wired_into_the_gathering_seam(self) -> None:
         import pathlib
 
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "paydirt.timed(" in source
+        assert "paydirt::timed(" in source

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import salvage
+from engine.costing import salvage
 
 
 def test_a_crewmate_is_worth_d_squared_over_125() -> None:
@@ -68,7 +68,7 @@ def test_a_non_shipwreck_is_not_priced() -> None:
 def test_every_wreck_opens_where_the_export_says() -> None:
     """The levels are the `Shipwreck` table's and must stay ordered with the
     experience: a bigger wreck opens later and pays more per salvage."""
-    rows = sorted(salvage.SHIPWRECKS.values())
+    rows = sorted(tuple(wreck) for wreck in salvage.SHIPWRECKS.values())
     assert [level for level, _, _ in rows] == sorted(level for level, _, _ in rows)
     assert [xp for _, xp, _ in rows] == sorted(xp for _, xp, _ in rows)
 

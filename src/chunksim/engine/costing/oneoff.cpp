@@ -302,4 +302,9 @@ const OMap<const char*>& reasons() {
   return held;
 }
 
+std::string reason(Sym task) {
+  const char* const* why = reasons().find(task);
+  return why == nullptr ? "" : *why;
+}
+
 }  // namespace chunksim::costing::oneoff

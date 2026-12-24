@@ -51,7 +51,9 @@ const Steps kExperiencePerHour = {
   {67, 33000.0},
   {75, 42100.0},
   {88, 44700.0},
-};
+};// The first level the page rates at all.
+const int kRatedFrom = kExperiencePerHour.front().first;
+
 // Laps an hour at best, stated: "a maximum of 26 laps can be completed per
 // hour, however, this asks for high concentration." Not spent - the rates
 // above already contain it - and kept because it is what they are built on.
@@ -66,6 +68,14 @@ const std::vector<const char*> kTasks = {
 
 
 
+// Agility experience an hour at `level`, or `0.0` where nothing states one.
+double rate_at(int level) {
+  double paid = 0.0;
+  for (const auto& [opens, rate] : kExperiencePerHour)
+    if (level >= opens) paid = rate;
+  return level < kRatedFrom ? 0.0 : paid;
+}
+
 }  // namespace
 
 // `{"Agility": (...)}` where a map can reach the pyramid.
@@ -73,8 +83,8 @@ Methods methods(const Nested& valid) {
   Offers out;
   for (const char* task : kTasks)
     if (offered(valid, kSkill, task))
-      for (const auto& [level, rate] : kExperiencePerHour)
-        out.add(kSkill, "Agility Pyramid", rate, level, confirmed(), task);
+      for (const auto& [level, _] : kExperiencePerHour)
+        out.add(kSkill, "Agility Pyramid", rate_at(level), level, confirmed(), task);
   return std::move(out.found);
 }
 

@@ -89,14 +89,20 @@ constexpr const char* kReason = "no success chart, and the flat cycle runs 2x-3.
 // left alone.
 constexpr const char* kUnchartedSource = "wiki:pickpockets";
 
+// The ticks one attempt averages: the stun is paid on a failure, and a dodgy
+// necklace shrugs some of those off.
+double attempt_ticks(double chance, double stun_resist = 0.0) {
+  return kAttemptTicks + kStunTicks * (1.0 - chance) * (1.0 - stun_resist);
+}
+
 // Thieving experience an hour pickpocketing one NPC at `level`.
 //
 // `np / (10 - 8p)` successes an hour, each worth `experience`, which is the
 // page's own formula with the two ticks and the eight substituted back in.
-double xp_per_hour(const Pickpocket& npc, int level) {
-  const double chance = success_chance(level, npc.low, npc.high);
-  const double ticks = kAttemptTicks + kStunTicks * (1.0 - chance) * (1.0 - 0.0);
-  return ticks <= 0 || npc.experience <= 0 ? 0.0 : kTicksPerHour * chance / ticks * npc.experience;
+double xp_per_hour(double experience, int level, double low, double high, double stun_resist = 0.0) {
+  const double chance = success_chance(level, low, high);
+  const double ticks = attempt_ticks(chance, stun_resist);
+  return ticks <= 0 || experience <= 0 ? 0.0 : kTicksPerHour * chance / ticks * experience;
 }
 
 // The levels an NPC available from `level` changes rate at.
@@ -105,10 +111,10 @@ double xp_per_hour(const Pickpocket& npc, int level) {
 // certainty at if that is not already one of them - which is a real corner of
 // the rate rather than a tenth level, and the one the wiki names for a
 // knight.
-std::vector<int> steps_for(const Pickpocket& npc) {
-  std::vector<int> found = levels_from(npc.level);
-  for (int point = npc.level; point < 100; ++point)
-    if (success_chance(point, npc.low, npc.high) >= 1.0) {
+std::vector<int> steps_for(int level, double low, double high) {
+  std::vector<int> found = levels_from(level);
+  for (int point = level; point < 100; ++point)
+    if (success_chance(point, low, high) >= 1.0) {
       found.push_back(point);
       break;
     }
@@ -142,8 +148,9 @@ Methods methods(const ChunkInfo& info, const Nested& valid, const OMap<Pickpocke
   Offers out;
   for (const Challenge* c : primary_tasks(info, valid, kSkill))
     if (const Pickpocket* npc = charted(*c, curves))
-      for (const int step : steps_for(*npc))
-        out.add(kSkill, kActivity, xp_per_hour(*npc, step), step, modelled(), str(c->name));
+      for (const int step : steps_for(npc->level, npc->low, npc->high))
+        out.add(kSkill, kActivity, xp_per_hour(npc->experience, step, npc->low, npc->high), step, modelled(),
+                str(c->name));
   return std::move(out.found);
 }
 

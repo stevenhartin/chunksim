@@ -79,6 +79,26 @@ const Lut<double> kShares = {
 
 
 
+// How many rummages one of `item` takes, or nothing for what the table does not hold.
+std::optional<double> rummages_for(Sym item) {
+  const double* share = kShares.find(item);
+  if (share == nullptr || *share == 0) return std::nullopt;
+  return 1.0 / *share;
+}
+
+// Seconds one `item` costs, on whichever affordable totem buys it cheapest.
+std::optional<double> seconds_for(Sym item, int level, const Collect& collect) {
+  const auto rummages = rummages_for(item);
+  if (!rummages) return std::nullopt;
+  std::optional<double> best;
+  for (const auto& [offerings, seconds] : valetotems::offerings(level, collect)) {
+    if (offerings <= 0) continue;
+    const double cost = seconds * kOfferingsPerRummage * *rummages / offerings;
+    if (!best || cost < *best) best = cost;
+  }
+  return best;
+}
+
 }  // namespace
 
 // `{item: seconds}` for the rewards a map can actually rummage for.
@@ -88,18 +108,13 @@ const Lut<double> kShares = {
 // miniquest, and the derivation has already decided whether this map has
 // them.
 OMap<double> costs(const Nested& valid, const SkillLevels& levels, const Collect& collect) {
-  const auto totems = valetotems::offerings(valid, levels, collect);
   OMap<double> found;
-  for (const auto& [item, share] : kShares) {
-    const double rummages = 1.0 / share;
-    std::optional<double> best;
-    for (const auto& [offerings, seconds] : totems) {
-      if (offerings <= 0) continue;
-      const double cost = seconds * kOfferingsPerRummage * rummages / offerings;
-      if (!best || cost < *best) best = cost;
-    }
-    if (best && *best > 0) found[item] = *best;
-  }
+  if (!offered(valid, "Fletching", valetotems::kFletchingTask)) return found;
+  // Floored at the minigame's own level rather than refused below it: the
+  // challenge being valid is the statement that this map can play.
+  const int level = std::max(level_in(levels, "Fletching"), valetotems::kOpensAt);
+  for (const auto& [item, _] : kShares)
+    if (const auto seconds = seconds_for(item, level, collect); seconds && *seconds > 0) found[item] = *seconds;
   return found;
 }
 

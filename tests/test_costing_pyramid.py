@@ -6,7 +6,7 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import pyramid as py
+from engine.costing import pyramid as py
 
 
 class TestThePublishedBands:
@@ -96,13 +96,13 @@ class TestReachability:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "pyramid.methods(" in source
+        assert "pyramid::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(py.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(py.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`pyramid.py`" in listing
+        assert "`pyramid`" in listing

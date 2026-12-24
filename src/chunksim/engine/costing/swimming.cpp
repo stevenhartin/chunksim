@@ -94,6 +94,17 @@ constexpr const char* kMethod = "Underwater Agility and Thieving";
 
 
 
+// What one tear is exchanged for in `skill`, the search beside it left out.
+double experience_per_tear(Sym skill, int level) {
+  const double* paid = kPerTear.find(skill);
+  return paid == nullptr ? 0.0 : *paid * level * level;
+}
+
+double rate_at(Sym skill, int level) {
+  if (!kPerTear.contains(skill)) return 0.0;
+  return (experience_per_tear(skill, level) + kSearchExperience) * kTearsPerHour;
+}
+
 }  // namespace
 
 // `{skill: (...)}` for whichever of the two a map can reach.
@@ -104,10 +115,8 @@ Methods methods(const Nested& valid) {
   Offers out;
   for (const auto& [skill, task] : kTasks) {
     if (!offered(valid, str(skill), task)) continue;
-    const double per_tear = *kPerTear.find(skill);
     for (const int level : levels_from(1))
-      out.add(str(skill), kMethod, (per_tear * level * level + kSearchExperience) * kTearsPerHour, level, confirmed(),
-              task);
+      out.add(str(skill), kMethod, rate_at(skill, level), level, confirmed(), task);
   }
   return std::move(out.found);
 }

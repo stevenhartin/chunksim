@@ -144,7 +144,7 @@ const std::vector<Band> kBands = {
 // is what makes the published column an oracle rather than a source. Above
 // zero the mining joins the lap, where it belongs: a pouch saves running and
 // saves nothing at the rock.
-double rate_at(const Band& band, double essence_seconds) {
+double rate_at(const Band& band, double essence_seconds = 0.0) {
   const double lap = kLapSeconds + band.essence_per_lap * essence_seconds;
   if (lap <= 0) return 0.0;
   const double working = kSecondsPerHour - band.contact_seconds;

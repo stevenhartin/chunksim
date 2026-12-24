@@ -96,6 +96,24 @@ constexpr const char* kNetReason = "the chance to fix the net depends on Craftin
 
 
 
+int leaks_per_game() { return kPointCap / kLeakPoints; }
+double xp_per_game() { return leaks_per_game() * kLeakXp; }
+
+// One round, and the paste its leaks eat; nothing where the paste has no route.
+std::optional<double> seconds_per_game(const Collect& collect = {}) {
+  if (!collect) return kRoundSeconds;
+  const auto paste = collect(intern(kPasteItem), leaks_per_game());
+  if (!paste) return std::nullopt;
+  return kRoundSeconds + *paste;
+}
+
+// Construction experience an hour. The level does not enter: the cap is in
+// points, and a leak pays the same whoever fills it.
+double rate(const Collect& collect = {}) {
+  const auto seconds = seconds_per_game(collect);
+  return !seconds || *seconds <= 0 ? 0.0 : xp_per_game() * 3600.0 / *seconds;
+}
+
 }  // namespace
 
 // `{"Construction": (band,)}`, or empty where the map cannot play.
@@ -110,15 +128,8 @@ constexpr const char* kNetReason = "the chance to fix the net depends on Craftin
 Methods methods(const Nested& valid, const Collect& collect) {
   Offers out;
   if (!offered(valid, "Fishing", kGateTask) || !offered(valid, "Construction", kTask)) return {};
-  constexpr int leaks = kPointCap / kLeakPoints;
-  double seconds = kRoundSeconds;
-  if (collect) {
-    const auto paste = collect(intern(kPasteItem), leaks);
-    if (!paste) return {};
-    seconds += *paste;
-  }
-  if (const double rate = seconds <= 0 ? 0.0 : leaks * kLeakXp * 3600.0 / seconds; rate > 0)
-    out.add("Construction", kMethod, rate, std::nullopt, confirmed(), kTask);
+  if (const double found = rate(collect); found > 0)
+    out.add("Construction", kMethod, found, std::nullopt, confirmed(), kTask);
   return std::move(out.found);
 }
 
@@ -132,9 +143,9 @@ Methods methods(const Nested& valid, const Collect& collect) {
 // **Only where the leaks were priced.** A map that cannot board the trawler
 // has no decision to report and the ordinary `unpriced` is the honest answer
 // - `foundry.refused`'s gate, for its reason.
-OMap<Sym> refused(const Nested& valid) {
+OMap<Sym> refused(const Nested& valid, const Collect& collect) {
   OMap<Sym> out;
-  if (!methods(valid, {}).empty() && offered(valid, "Crafting", kNetTask)) out[intern(kNetTask)] = intern(kNetReason);
+  if (!methods(valid, collect).empty() && offered(valid, "Crafting", kNetTask)) out[intern(kNetTask)] = intern(kNetReason);
   return out;
 }
 

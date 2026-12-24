@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import rumours
-from chunksim.costing.gathering import GUESS
+from engine.costing import rumours
+from engine.costing.gathering import GUESS
 
 VALID = {"Hunter": {task: True for task, _mod, _opens in rumours.TIERS}}
 

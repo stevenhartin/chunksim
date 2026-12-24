@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from chunksim.costing import production
-from chunksim.costing.gathering import Tables
-from chunksim.costing.heuristics import MaterialCost
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import production
+from engine.costing.gathering import Tables
+from engine.costing.heuristics import MaterialCost
+from engine.model.chunkinfo import ChunkInfo
 
 
 TABLES = Tables(

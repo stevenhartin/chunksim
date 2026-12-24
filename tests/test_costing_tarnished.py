@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import tarnished as ta
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import tarnished as ta
+from engine.model.chunkinfo import ChunkInfo
 
 
 def _valid() -> dict[str, dict[str, object]]:
@@ -109,17 +109,17 @@ class TestTheBands:
 
 class TestItIsWiredIn:
     def test_inputs_calls_both_halves(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "tarnished.methods(" in source
-        assert "tarnished.material_seconds_per_xp(" in source
+        assert "tarnished::methods(" in source
+        assert "tarnished::material_seconds_per_xp(" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(ta.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(ta.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`tarnished.py`" in listing
+        assert "`tarnished`" in listing
 
     @pytest.mark.real_export
     def test_the_nine_are_upstreams_own_and_each_consumes_its_item(

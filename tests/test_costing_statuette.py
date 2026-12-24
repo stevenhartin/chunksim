@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import statuette as st
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import statuette as st
+from engine.model.chunkinfo import ChunkInfo
 
 
 def _valid() -> dict[str, dict[str, object]]:
@@ -76,16 +76,16 @@ class TestTheBand:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "statuette.methods(" in source
+        assert "statuette::methods(" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(st.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(st.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`statuette.py`" in listing
+        assert "`statuette`" in listing
 
     @pytest.mark.real_export
     def test_the_share_and_the_roll_unit_are_upstreams_own(

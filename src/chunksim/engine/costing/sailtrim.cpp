@@ -92,11 +92,17 @@
 namespace chunksim::costing::sailtrim {
 namespace {
 
+// **Published**, in `Mast and sails`' opening paragraph.
+constexpr double kTrimSeconds = 30.0;
+constexpr double kSecondsPerHour = 3600.0;
+
 struct Mast {
   const char* tier;
   const char* build_task;  // null for the wooden one a boat comes with
   double trim_experience;
   int published_level;
+
+  double xp_per_hour() const { return trim_experience * kSecondsPerHour / kTrimSeconds; }
 };
 
 // The skill a trim pays, and the one the bands are filed under.
@@ -108,9 +114,7 @@ constexpr const char* kBuildSkill = "Construction";
 // task nobody asked about reads as `unpriced` - see `costing/stated.py`'s
 // lantern harpoon for the bug that rule was written after.
 constexpr const char* kTrimTask = "Trim the ~|mast and sails|~ on your boat";
-// **Published**, in `Mast and sails`' opening paragraph.
-constexpr double kTrimSeconds = 30.0;
-constexpr double kSecondsPerHour = 3600.0;
+
 const std::vector<Mast> kMasts = {
   Mast{"wooden", {}, 10.5, 1},
   Mast{"oak", "Build an ~|oak mast and linen sails|~", 19.5, 24},
@@ -154,7 +158,7 @@ Methods methods(const Nested& valid) {
   for (const Mast& mast : kMasts)
     if (mast.build_task == nullptr || builds.contains(intern(mast.build_task)))
       out.add(kSkill, std::string("trimming ") + mast.tier + " sails",
-              mast.trim_experience * kSecondsPerHour / kTrimSeconds, level_for(mast, builds), confirmed(), kTrimTask);
+              mast.xp_per_hour(), level_for(mast, builds), confirmed(), kTrimTask);
   return std::move(out.found);
 }
 

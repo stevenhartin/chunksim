@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import coverage, oneoff
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import coverage, oneoff
+from engine.model.chunkinfo import ChunkInfo
 
 
 def test_every_entry_is_named_individually() -> None:
@@ -139,7 +139,7 @@ def test_the_pheasant_four_are_not_here_for_the_events_cadence() -> None:
     so "nothing publishes how often" would be false; and upstream puts the
     feather at `1/2` on the event's own table, a coin flip rather than a rare
     roll. What settles it is that a costume piece is not made twice."""
-    from chunksim.costing import forestry
+    from engine.costing import forestry
 
     assert forestry.EVENTS_PER_HOUR > 0
     for task in (
@@ -210,7 +210,7 @@ def test_the_god_wars_rope_is_here_and_not_among_the_refusals() -> None:
     contradiction this project cannot adjudicate. `one_off` is checked ahead
     of every priced tier, so the row reads the same whichever figure is
     right, and the reason it gives is the mechanic rather than the number."""
-    from chunksim.costing import shortcuts
+    from engine.costing import shortcuts
 
     task = "Access the rope descent to ~|Saradomin's Encampment|~"
     assert oneoff.reason(task)

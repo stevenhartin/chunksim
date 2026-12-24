@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import strut as st
-from chunksim.costing.gathering import GATHERING_MATCH, success_chance
+from engine.costing import strut as st
+from engine.costing.gathering import GATHERING_MATCH, success_chance
 
 _VALID: dict[str, dict[str, object]] = {"Smithing": {st.TASK: {}}}
 
@@ -105,13 +105,13 @@ class TestBands:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "strut.methods(" in source
+        assert "strut::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(st.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(st.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`strut.py`" in listing
+        assert "`strut`" in listing

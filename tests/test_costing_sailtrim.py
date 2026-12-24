@@ -6,9 +6,9 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import sailtrim
-from chunksim.costing.gathering import CONFIRMED
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import sailtrim
+from engine.costing.gathering import CONFIRMED
+from engine.model.chunkinfo import ChunkInfo
 
 _BY_TIER = {mast.tier: mast for mast in sailtrim.MASTS}
 
@@ -147,15 +147,15 @@ class TestNothingHereIsInvented:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "sailtrim.methods(" in source
+        assert "sailtrim::methods" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
         listing = (
             pathlib.Path(sailtrim.__file__)
-            .with_name("__init__.py")
+            .with_name("README.md")
             .read_text(encoding="utf-8")
         )
-        assert "`sailtrim.py`" in listing
+        assert "`sailtrim`" in listing

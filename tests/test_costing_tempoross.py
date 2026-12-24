@@ -6,8 +6,8 @@ import pathlib
 
 import pytest
 
-from chunksim.costing import tempoross as tp
-from chunksim.costing.gathering import GUESS
+from engine.costing import tempoross as tp
+from engine.costing.gathering import GUESS
 
 
 class TestThePublishedTable:
@@ -91,10 +91,10 @@ class TestBestByRateNotByTier:
     def test_a_harpoon_it_cannot_wield_yet_is_skipped(self) -> None:
         # A crystal harpoon in a reachable chunk is not one at level 60.
         assert tp.best_harpoon(60, self.ALL)[0] in {"Harpoon", "Barb-tail harpoon"}
-        assert tp.rate_at(60, self.ALL) == 30_000.0
+        assert tp.best_harpoon(60, self.ALL)[1] == 30_000.0
 
     def test_no_harpoon_prices_nothing(self) -> None:
-        assert tp.rate_at(99, frozenset()) == 0.0
+        assert tp.best_harpoon(99, frozenset())[1] == 0.0
         assert tp.best_harpoon(99, frozenset()) == ("", 0.0)
 
 
@@ -121,7 +121,7 @@ class TestTheGuessItReplaced:
         ) < 100_000.0
 
     def test_it_is_no_longer_a_guess(self) -> None:
-        from chunksim.costing import stated
+        from engine.costing import stated
 
         assert not hasattr(stated, "tempoross_rate")
         found = tp.methods({"Fishing": {tp.TASK: {}}}, frozenset({"Harpoon"}))
@@ -178,18 +178,19 @@ class TestReachability:
 
 class TestItIsWiredIn:
     def test_inputs_calls_it_with_the_reachable_set(self) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "tempoross.methods(" in source
-        call = source.split("tempoross.methods(", 1)[1].split(").items()", 1)[0]
-        assert "available_items" in call
+        assert "tempoross::methods(" in source
+        call = source.split("tempoross::methods(", 1)[1].split(")", 1)[0]
+        assert call == "valid, items"
+        assert "items = derived.challenges.available_items;" in source
 
     def test_the_module_is_listed_where_a_module_is_listed(self) -> None:
-        listing = pathlib.Path(tp.__file__).with_name("__init__.py").read_text(
+        listing = pathlib.Path(tp.__file__).with_name("README.md").read_text(
             encoding="utf-8"
         )
-        assert "`tempoross.py`" in listing
+        assert "`tempoross`" in listing
 
 
 class TestTheCookingRegime:

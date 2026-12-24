@@ -4,19 +4,19 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.costing.shortcuts import (
+from engine.model.chunkinfo import ChunkInfo
+from engine.costing.shortcuts import (
     ATTEMPT_SECONDS,
     SHORTCUT_TICKS,
     expected_experience,
     xp_per_hour,
 )
-from chunksim.remote.skill_tables import ShortcutInfo, parse_agility_info
+from engine.remote.skill_tables import ShortcutInfo, parse_agility_info
 
 
 def _info(**kwargs: object) -> ShortcutInfo:
     base: dict[str, object] = {"name": "Rocks", "level": 1, "experience": 10.0}
-    return ShortcutInfo(**{**base, **kwargs})  # type: ignore[arg-type]
+    return ShortcutInfo(**{**base, **kwargs})
 
 
 def test_a_shortcut_with_no_curve_cannot_fail() -> None:
@@ -113,7 +113,7 @@ def test_every_alias_names_a_real_shortcut_key() -> None:
     without anything saying so. Shape is all that can be checked without the
     live wiki - no empty strings, no self-mappings, no duplicate targets that
     are really one key written twice."""
-    from chunksim.remote.skill_tables import SHORTCUT_ALIASES
+    from engine.remote.skill_tables import SHORTCUT_ALIASES
 
     assert SHORTCUT_ALIASES, "the table is the point"
     for key, target in SHORTCUT_ALIASES.items():
@@ -137,7 +137,7 @@ class TestARefusalIsNotAGap:
     refusal from a name that never joined."""
 
     def test_every_zero_experience_shortcut_is_named(self) -> None:
-        from chunksim.costing import shortcuts
+        from engine.costing import shortcuts
 
         assert set(shortcuts.refused()) == {
             "Access the Burg de Rot fence ~|shortcut|~",
@@ -146,7 +146,7 @@ class TestARefusalIsNotAGap:
         }
 
     def test_each_says_which_page_pays_nothing(self) -> None:
-        from chunksim.costing import shortcuts
+        from engine.costing import shortcuts
 
         assert all(why.strip() for why in shortcuts.refused().values())
 
@@ -159,7 +159,7 @@ class TestARefusalIsNotAGap:
         `unpriced`. Upstream must also still call each one a `Primary`
         Agility `Shortcut`, since that is what makes it a training method
         whose absence needed explaining."""
-        from chunksim.costing import shortcuts
+        from engine.costing import shortcuts
 
         agility = real_export.challenges["Agility"]
         for task in shortcuts.refused():
@@ -173,6 +173,6 @@ class TestARefusalIsNotAGap:
         lookup, not a decision** - it is how `SHORTCUT_ALIASES`' 22 entries
         were made. Calling them refused would say "do not bother" where the
         truth is "this is still to do", so they stay `unpriced`."""
-        from chunksim.costing import shortcuts
+        from engine.costing import shortcuts
 
         assert "Access the Watchtower trellis ~|shortcut|~" not in shortcuts.refused()

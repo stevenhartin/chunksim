@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import sacredeel
-from chunksim.costing.gathering import Tables
+from engine.costing import sacredeel
+from engine.costing.gathering import Tables
 
 #: The wiki's own curve for the fish, as `chunksim gather-tables` records it.
 _TABLES = Tables(curves={"sacred eel": (("Sacred eel", 0.0, 60.0, 87, "confirmed"),)})
