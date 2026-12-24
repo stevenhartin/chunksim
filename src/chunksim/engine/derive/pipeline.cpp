@@ -227,4 +227,51 @@ LoadedMap load_map_state(const Dict& payload, std::shared_ptr<const ChunkInfo> i
   return out;
 }
 
+namespace {
+
+bool same_set(std::vector<Sym> a, std::vector<Sym> b) {
+  std::ranges::sort(a);
+  std::ranges::sort(b);
+  return a == b;
+}
+bool same(const SkillTasks& a, const SkillTasks& b) {
+  return a.active == b.active && a.primary == b.primary && same_set(a.obsolete, b.obsolete) &&
+         same_set(a.completed, b.completed);
+}
+bool same(const TaskGroup& a, const TaskGroup& b) {
+  return a.name == b.name && a.active == b.active && a.completed == b.completed;
+}
+
+template <class V>
+bool same(const OMap<V>& a, const OMap<V>& b);
+bool same(const Value& a, const Value& b) { return deep_equal(a, b); }
+template <class T>
+bool same(const T& a, const T& b) { return a == b; }
+template <class V>
+bool same(const OMap<V>& a, const OMap<V>& b) {
+  return a.size() == b.size() && std::ranges::all_of(a, [&](const auto& entry) {
+    const V* other = b.find(entry.first);
+    return other != nullptr && same(entry.second, *other);
+  });
+}
+}  // namespace
+
+bool same_answer(const Derived& a, const Derived& b) {
+  const SourceIndex &x = a.index, &y = b.index;
+  const ChallengeResult &c = a.challenges, &d = b.challenges;
+  return same(a.reachable, b.reachable) && same(a.expanded, b.expanded) && same(x.items, y.items) &&
+         same(x.objects, y.objects) && same(x.monsters, y.monsters) && same(x.npcs, y.npcs) && same(x.shops, y.shops) &&
+         same(x.drop_rates, y.drop_rates) && same(x.drop_quantities, y.drop_quantities) && same(c.valid, d.valid) &&
+         same(c.available_items, d.available_items) && same(c.available_objects, d.available_objects) &&
+         same(c.primary, d.primary) && c.slayer_trainable == d.slayer_trainable && same(a.bis.picks, b.bis.picks) &&
+         same(a.bis.tasks, b.bis.tasks) && same(a.bis.completed, b.bis.completed) && same(a.bis.active, b.bis.active) &&
+         same(a.bis.outdated, b.bis.outdated) && same(a.bis.slots, b.bis.slots) &&
+         same_set(a.bis.current_chunk, b.bis.current_chunk) && same(a.tasks, b.tasks) && same(a.injected, b.injected) &&
+         std::ranges::equal(a.other, b.other, [](const CategoryTasks& p, const CategoryTasks& q) {
+           return p.category == q.category && p.active_total == q.active_total && p.completed_total == q.completed_total &&
+                  same_set(p.current_chunk, q.current_chunk) &&
+                  std::ranges::equal(p.groups, q.groups, [](const TaskGroup& g, const TaskGroup& h) { return same(g, h); });
+         });
+}
+
 }  // namespace chunksim

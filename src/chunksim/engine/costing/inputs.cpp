@@ -38,6 +38,43 @@ Sym text_or_empty(const Dict& row, std::string_view field) {
 
 }  // namespace
 
+std::shared_ptr<const ReferenceBlobs> load_reference(const cache::Root& root, std::optional<std::string_view> map_id) {
+  auto out = std::make_shared<ReferenceBlobs>();
+  auto arena = std::make_shared<Arena>();
+  const auto blob = [&](const char* name) -> const Dict* {
+    try {
+      const cache::Document read = cache::read_blob(name, root, "run: chunksim heuristics");
+      return deep_copy(*get(*read, "data"), *arena).dict;
+    } catch (const cache::Miss&) {
+      return nullptr;
+    }
+  };
+  const auto held = [](const Dict* found) { return found != nullptr ? found : &kEmptyDict; };
+  const Dict* scraped = blob(cache::kWikiRatesBlob);
+  out->scraped_found = scraped != nullptr;
+  out->scraped = held(scraped);
+  out->overrides = deep_copy(Value::of(cache::read_overrides(root).data), *arena).dict;
+  if (map_id) {
+    const cache::Document own = cache::read_map_overrides(*map_id, root);
+    out->overrides = merge(*out->overrides, *deep_copy(Value::of(own.data), *arena).dict, *arena);
+    if (const auto player = cache::read_player(*map_id, root)) {
+      out->linked_experience = player->linked;
+      out->set_experience = player->set;
+      out->rsn = intern(player->rsn);
+    }
+  }
+  if (const Dict* recipes = blob(cache::kRecipesBlob)) out->recipes = recipes_from(*recipes);
+  out->aliases = hand_aliases();
+  if (const Dict* renamed = blob(cache::kAliasesBlob))
+    for (const auto& [alias, target] : *renamed)
+      if (target.is_str()) out->aliases[alias] = target.s;
+  out->gathering = gathering::load_tables(*cache::read_gathering(root));
+  out->courier = held(blob(cache::kCourierBlob));
+  out->bounty = held(blob(cache::kBountyBlob));
+  out->arena = std::move(arena);
+  return out;
+}
+
 SkillLevels ReferenceBlobs::levels() const {
   SkillLevels out;
   for (const auto& [skill, level] : mapping(*overrides, "levels"))

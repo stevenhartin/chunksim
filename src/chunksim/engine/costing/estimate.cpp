@@ -137,7 +137,7 @@ Reference::Reference(std::shared_ptr<const ChunkInfo> export_info, std::shared_p
 }
 
 Setup set_up(const Reference& reference, const MapState& state, const Derived& derived, Heuristics heuristics,
-             const SkillLevels& level_overrides, OMap<std::pair<Sym, double>> made_experience) {
+             const SkillLevels& level_overrides, OMap<std::pair<Sym, double>> made_experience, bool with_recipes) {
   const ChunkInfo& info = *reference.info;
   const Nested& valid = derived.challenges.valid;
   const SourceTable& reachable = derived.index.monsters;
@@ -162,7 +162,7 @@ Setup set_up(const Reference& reference, const MapState& state, const Derived& d
 
   w.world = reference.world;
   w.by_lower = reference.by_lower;
-  w.recipes = reference.recipes_by_output;
+  if (with_recipes) w.recipes = reference.recipes_by_output;
   w.superior_table = reference.superior_table;
   w.currency_per_hour = heuristics.currency_per_hour;
   w.action_seconds = heuristics.action_seconds;
@@ -738,9 +738,21 @@ std::vector<SourceTotal> EstimateResult::sources_in(std::string_view bucket) con
   return out;
 }
 
+WantedNames wanted_names(const Reference& reference, const Derived& derived, const Heuristics& heuristics) {
+  auto inputs = std::make_shared<WalkInputs>();
+  inputs->world = reference.world;
+  inputs->by_lower = reference.by_lower;
+  ItemWalk naming(std::move(inputs), make_memo());  // only for how it spells an item
+  WantedNames out;
+  for (const auto& [item, _] : required_items(reference, naming, derived)) out.items.push_back(item);
+  for (const TaskEstimate& quest : quest_tasks(derived, heuristics)) out.quests.push_back(quest.task);
+  std::ranges::sort(out.quests);
+  return out;
+}
+
 EstimateResult estimate(const Reference& reference, const MapState& state, const Derived& derived,
-                        const Heuristics& heuristics, const SkillLevels& level_overrides) {
-  Setup setup = set_up(reference, state, derived, heuristics, level_overrides);
+                        const Heuristics& heuristics, const SkillLevels& level_overrides, bool with_recipes) {
+  Setup setup = set_up(reference, state, derived, heuristics, level_overrides, {}, with_recipes);
   const ChunkInfo& info = *reference.info;
   EstimateResult out;
   out.tasks = quest_tasks(derived, heuristics);

@@ -12,7 +12,10 @@
 
 #include "binding/convert.hpp"
 #include "model/json.hpp"
+#include "model/sha256.hpp"
+#include "model/summary.hpp"
 #include "binding/costing.hpp"
+#include "binding/runs.hpp"
 #include "binding/derive.hpp"
 #include "binding/walk.hpp"
 #include "model/pycompat.hpp"
@@ -130,6 +133,9 @@ NB_MODULE(_engine, m) {
 
   bind_derive(m);
   binding::bind_costing(m);
+  bind_runs(m);
+  nb::exception<cache::Miss>(m, "CacheMissError");
+  nb::exception<runs::CarryDiverged>(m, "CarryDivergedError");
 
   nb::class_<World>(m, "World");
   nb::class_<WalkInputs>(m, "WalkInputs");
@@ -161,7 +167,11 @@ NB_MODULE(_engine, m) {
   nb::module_ py_ = m.def_submodule("pycompat", "Python's own numeric answers, for the fuzz tests");
   py_.def("parse_float", &py::parse_float);
   py_.def("parse_int", &py::parse_int);
-  py_.def("repr", &py::repr);
+  py_.def("repr", [](double v) { return py::repr(v); });
+  py_.def("repr_text", [](const std::string& t) { return py::repr(std::string_view(t)); });
+  py_.def("sha256", [](nb::bytes b) { return sha256({b.c_str(), b.size()}); });
+  py_.def("stamp_of", &stamp_of);
+  py_.def("parse_stamp", [](const std::string& t) { return parse_stamp(t); });
   py_.def("repr_grouped", &py::repr_grouped);
   py_.def("int_grouped", &py::int_grouped);
   py_.def("fixed", &py::fixed, "value"_a, "digits"_a, "grouped"_a = false);

@@ -30,6 +30,7 @@
 #include "costing/item_walk.hpp"
 #include "costing/levels.hpp"
 #include "costing/recipe_rates.hpp"
+#include "store/cache.hpp"
 
 namespace chunksim::costing {
 
@@ -102,6 +103,10 @@ struct ReferenceBlobs {
 
 // `load_recipes` over bytes already read.
 Recipes recipes_from(const Dict& blob);
+// Every layer, read from disk: the shipped scrapes, the corrections over them,
+// and where `map_id` is given that map's own corrections and linked account.
+std::shared_ptr<const ReferenceBlobs> load_reference(const cache::Root& root = {},
+                                                     std::optional<std::string_view> map_id = {});
 
 // The level to count each skill from, across all three layers.
 //

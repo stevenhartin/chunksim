@@ -132,6 +132,8 @@ struct LoadedMap {
 };
 LoadedMap load_map_state(const Dict& payload, std::shared_ptr<const ChunkInfo> info, const OMap<Sym>* tasks_map);
 
+// The same answer, whatever order either was built in.
+bool same_answer(const Derived& a, const Derived& b);
 bool slayer_unblocked(const MapState& state, const Dict& unlocked);
 
 }  // namespace chunksim

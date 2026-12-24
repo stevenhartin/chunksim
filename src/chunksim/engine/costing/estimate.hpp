@@ -254,7 +254,8 @@ struct Setup {
   std::optional<slayer::MasterRate> slayer;
 };
 Setup set_up(const Reference& reference, const MapState& state, const Derived& derived, Heuristics heuristics,
-             const SkillLevels& level_overrides, OMap<std::pair<Sym, double>> made_experience = {});
+             const SkillLevels& level_overrides, OMap<std::pair<Sym, double>> made_experience = {},
+             bool with_recipes = true);
 
 // What a method's materials cost, off one walk.
 class MaterialWalk {
@@ -412,6 +413,16 @@ struct EstimateResult {
 
 // Estimate the outstanding active work. See the module docstring first.
 EstimateResult estimate(const Reference& reference, const MapState& state, const Derived& derived,
-                        const Heuristics& heuristics, const SkillLevels& level_overrides);
+                        const Heuristics& heuristics, const SkillLevels& level_overrides, bool with_recipes = true);
+
+// What an estimate of this state would be asked to price: the items its
+// active tasks need, and its quests. Two states that want the same things
+// differ by nothing a run's step could cost. **Kills are not among them** - a
+// task wanting only something dead changes neither set.
+struct WantedNames {
+  std::vector<std::string> items, quests;  // sorted
+  bool operator==(const WantedNames&) const = default;
+};
+WantedNames wanted_names(const Reference& reference, const Derived& derived, const Heuristics& heuristics);
 
 }  // namespace chunksim::costing

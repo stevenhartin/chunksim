@@ -38,6 +38,12 @@ double sum(std::span<const double> values);
 std::string lower(std::string_view text);
 // `bytes.decode("utf-8", "replace")`.
 std::string utf8_replace(std::string_view bytes);
+// `len(text)`, and `f"{text:<width}"` and `f"{text:>width}"`: by code point, not by byte.
+std::size_t length(std::string_view text);
+std::string ljust(std::string text, std::size_t width);
+std::string rjust(std::string text, std::size_t width);
+// `repr(text)` for a `str`.
+std::string repr(std::string_view text);
 std::string_view strip(std::string_view text);
 std::string replace_all(std::string_view text, std::string_view from, std::string_view to);
 

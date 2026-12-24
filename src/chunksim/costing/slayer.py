@@ -533,22 +533,27 @@ def task_monsters(chunk_info: ChunkInfo, task: str) -> set[str]:
     needs the location gate should read the entry's own `Chunks` requirement,
     which is what `_is_reachable` already does.
     """
+    return set(_listed_monsters(chunk_info, task))
+
+
+def _listed_monsters(chunk_info: ChunkInfo, task: str) -> list[str]:
+    """`task_monsters` in the export's own order, which is what a tie falls to."""
     if not normalise(task):
-        return set()
+        return []
     tasks = chunk_info.slayer_tasks
     entry = tasks.get(task)
     if entry is None:
         # Konar's `<Category> - <Place>`, reduced to its category.
         entry = tasks.get(task.split(" - ", 1)[0])
     if isinstance(entry, dict):
-        return {monster for monster in entry if isinstance(monster, str)}
+        return [monster for monster in entry if isinstance(monster, str)]
     # Nothing named it. Fall back to the old word match rather than claiming
     # the task has no monsters, which would read as "unreachable".
-    return {
+    return [
         monster
         for monster in chunk_info.slayer_monsters
         if _words_match(task, monster)
-    }
+    ]
 
 
 def best_modelled_candidate(
@@ -563,9 +568,17 @@ def best_modelled_candidate(
     `(name, kills_per_hour)` rather than the bare rate, because a caller
     explaining *why* the number moved (the knob dialog) needs to say which
     monster it moved for.
+
+    **Of two that tie, the export's first wins.** This walked a set once, so
+    which one won changed with the process's hash seed - and the two need not
+    be worth the same: `larran.py` reads the winner's combat level, and a tie
+    on Krystilia's list moved a whole estimate by 15 hours between two runs of
+    one command.
     """
     best: tuple[str, float] | None = None
-    for monster in task_monsters(chunk_info, task) & reachable_monsters:
+    for monster in _listed_monsters(chunk_info, task):
+        if monster not in reachable_monsters:
+            continue
         rate = heuristics.kills_per_hour(monster)
         if rate.source != "dps" or rate.value <= 0:
             continue

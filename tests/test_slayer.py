@@ -24,6 +24,7 @@ from chunksim.costing.heuristics import (
     Superior,
 )
 from chunksim.costing.slayer import (
+    best_modelled_candidate,
     MasterRate,
     SheetFormatError,
     best_master,
@@ -1326,3 +1327,14 @@ class TestTheGateJoinsToTheMastersOwnKey:
         assert key is not None
         assert master.probability(key) == pytest.approx(0.5)
         assert master.probability(gate.task) == 0.0
+
+
+def test_a_tie_between_modelled_monsters_falls_to_the_exports_order() -> None:
+    """Not to a set's: that changes with the hash seed, and so did the estimate."""
+    names = [f"Monster {letter}" for letter in "qwertyuiopasdfgh"]
+    info = _info(codeItems={"slayerTasks": {"Tied": dict.fromkeys(names, True)}})
+    heuristics = Heuristics(monsters={name: Rate(100.0, source="dps") for name in names})
+
+    for start in range(len(names)):
+        found = best_modelled_candidate(info, heuristics, "Tied", frozenset(names[start:]))
+        assert found == (names[start], 100.0)

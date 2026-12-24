@@ -476,7 +476,7 @@ to land in both, and `tests/test_engine_*.py` is what notices when it did not. T
 answers, last bit and iteration order included: `tools/shadow.py` (sources and challenges),
 `tools/shadow_derive.py` (all of `derive/`), `tools/shadow_walk.py` (the item walk) and
 `tools/shadow_costing.py` (`costing/`, from the gathering tables to a whole estimate and the training
-reports) run both implementations over real and randomised maps. The `dps` extra is a C++ library of
+reports) and `tools/shadow_runs.py` (`runs/` and `store/`, seeded batches at several `--jobs`) run both implementations over real and randomised maps. The `dps` extra is a C++ library of
 its own, in that project's `cpp/`: CMake links a checkout beside this one where it finds one
 (`OSRS_DPS_DIR` names another), and without it the engine prices fights from the scrape.
 `make engine` builds it and `make compile` depends on that, so CMake, Ninja, a C++23 compiler and

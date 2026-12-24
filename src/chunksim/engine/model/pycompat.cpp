@@ -1,5 +1,6 @@
 #include "model/pycompat.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <charconv>
 #include <cmath>
@@ -311,6 +312,59 @@ std::uint64_t Random::randbelow(std::uint64_t n) {
 double Random::random() {
   const std::uint32_t a = next() >> 5, b = next() >> 6;
   return (a * 67108864.0 + b) * (1.0 / 9007199254740992.0);
+}
+
+namespace {
+// The control, format, separator and private-use characters. Python also escapes
+// code points Unicode has not assigned; those are printed as they are here.
+constexpr std::uint32_t kUnprintable[][2] = {
+    {0x80, 0xA0},       {0xAD, 0xAD},       {0x600, 0x605},     {0x61C, 0x61C},     {0x6DD, 0x6DD},     {0x70F, 0x70F},
+    {0x890, 0x891},     {0x8E2, 0x8E2},     {0x1680, 0x1680},   {0x180E, 0x180E},   {0x2000, 0x200F},   {0x2028, 0x202F},
+    {0x205F, 0x2064},   {0x2066, 0x206F},   {0x3000, 0x3000},   {0xD800, 0xF8FF},   {0xFEFF, 0xFEFF},   {0xFFF9, 0xFFFB},
+    {0x110BD, 0x110BD}, {0x110CD, 0x110CD}, {0x13430, 0x1343F}, {0x1BCA0, 0x1BCA3}, {0x1D173, 0x1D17A}, {0xE0001, 0xE0001},
+    {0xE0020, 0xE007F}, {0xF0000, 0xFFFFD}, {0x100000, 0x10FFFD}};
+}  // namespace
+
+std::size_t length(std::string_view text) {
+  return static_cast<std::size_t>(std::ranges::count_if(text, [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
+}
+std::string ljust(std::string text, std::size_t width) {
+  const std::size_t held = length(text);
+  return held < width ? std::move(text) + std::string(width - held, ' ') : text;
+}
+std::string rjust(std::string text, std::size_t width) {
+  const std::size_t held = length(text);
+  return held < width ? std::string(width - held, ' ') + text : text;
+}
+
+std::string repr(std::string_view text) {
+  static constexpr char kHex[] = "0123456789abcdef";
+  const char quote = text.contains('\'') && !text.contains('"') ? '"' : '\'';
+  std::string out(1, quote);
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    const auto c = static_cast<unsigned char>(text[i]);
+    if (c == static_cast<unsigned char>(quote) || c == '\\') out += '\\', out += text[i];
+    else if (c == '\n') out += "\\n";
+    else if (c == '\r') out += "\\r";
+    else if (c == '\t') out += "\\t";
+    else if (c < 0x20 || c == 0x7f) out += "\\x", out += kHex[c >> 4], out += kHex[c & 15];
+    else if (c < 0xC0) out += text[i];
+    else {
+      // A sequence: whole, or escaped where Python calls the character unprintable.
+      const std::size_t size = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2;
+      std::uint32_t point = c & (0xFFu >> (size + 1));
+      for (std::size_t k = 1; k < size && i + k < text.size(); ++k) point = point << 6 | (static_cast<unsigned char>(text[i + k]) & 0x3Fu);
+      if (std::ranges::any_of(kUnprintable, [&](const auto& range) { return range[0] <= point && point <= range[1]; })) {
+        const int digits = point <= 0xFF ? 2 : point <= 0xFFFF ? 4 : 8;
+        out += digits == 2 ? "\\x" : digits == 4 ? "\\u" : "\\U";
+        for (int shift = 4 * (digits - 1); shift >= 0; shift -= 4) out += kHex[point >> shift & 15];
+      } else {
+        out += text.substr(i, size);
+      }
+      i += size - 1;
+    }
+  }
+  return out += quote;
 }
 
 }  // namespace chunksim::py
