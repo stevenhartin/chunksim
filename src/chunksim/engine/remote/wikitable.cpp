@@ -84,7 +84,7 @@ std::vector<std::string_view> tables(std::string_view text) {
 // standing while the docstring beside it claims the scrape overwrote it.
 // Folding can only widen a match, and the whole blob was regenerated across
 // the change to check that it widens nothing else.
-std::vector<std::string_view> tables_with(std::string_view text, std::initializer_list<std::string_view> needles) {
+std::vector<std::string_view> tables_with(std::string_view text, const Needles& needles) {
   std::vector<std::string_view> out;
   for (const std::string_view table : tables(text)) {
     std::string head;
@@ -98,7 +98,7 @@ std::vector<std::string_view> tables_with(std::string_view text, std::initialize
 // The first table whose header cells mention all of `needles`.
 //
 // See `tables_with` for when the first is not the one you want.
-std::string_view table_with(std::string_view text, std::initializer_list<std::string_view> needles) {
+std::string_view table_with(std::string_view text, const Needles& needles) {
   const auto found = tables_with(text, needles);
   return found.empty() ? std::string_view{} : found.front();
 }
@@ -194,7 +194,7 @@ std::vector<std::string> header_columns(std::string_view table, std::optional<st
 //
 // Pass `width` - the number of cells the data rows actually have - so a
 // `colspan` that does not match the body can be resolved against it.
-std::optional<std::size_t> column_index(std::string_view table, std::initializer_list<std::string_view> needles, std::optional<std::size_t> width) {
+std::optional<std::size_t> column_index(std::string_view table, const Needles& needles, std::optional<std::size_t> width) {
   const auto labels = header_columns(table, width);
   for (std::size_t at = 0; at < labels.size(); ++at)
     if (std::ranges::any_of(needles, [&](std::string_view needle) { return labels[at].contains(needle); })) return at;

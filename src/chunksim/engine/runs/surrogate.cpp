@@ -17,6 +17,17 @@ Guess summary(std::vector<double> values) {
   return {median, values.front(), values.back(), values.size()};
 }
 
+// The chunks that once cost more than that, by name.
+std::vector<Sym> big_chunks(const std::vector<Sample>& samples) {
+  OMap<bool> big;
+  for (const Sample& sample : samples)
+    if (sample.added > kBigHours) big[sample.chunk] = true;
+  std::vector<Sym> out;
+  for (const auto& [chunk, _] : big) out.push_back(chunk);
+  std::ranges::sort(out, {}, [](Sym chunk) -> const std::string& { return str(chunk); });
+  return out;
+}
+
 }  // namespace
 
 Verdict Guess::verdict(double limit) const {
@@ -24,12 +35,7 @@ Verdict Guess::verdict(double limit) const {
   return low > limit ? Verdict::Over : high <= limit ? Verdict::Under : Verdict::Uncertain;
 }
 
-Table::Table(const std::vector<Sample>& samples) {
-  OMap<bool> big;
-  for (const Sample& sample : samples)
-    if (sample.added > kBigHours) big[sample.chunk] = true;
-  for (const auto& [chunk, _] : big) big_.push_back(chunk);
-  std::ranges::sort(big_, {}, [](Sym chunk) -> const std::string& { return str(chunk); });
+Table::Table(const std::vector<Sample>& samples) : big_(big_chunks(samples)) {
   OMap<std::map<std::vector<Sym>, std::vector<double>>> contexts;
   OMap<std::vector<double>> chunks;
   for (const Sample& sample : samples) {

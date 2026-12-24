@@ -71,6 +71,7 @@
 // implies, and the success *formula* lives there too - it is the game's own
 // arithmetic rather than anything read off a page.
 #include <algorithm>
+#include <numeric>
 
 #include "model/pycompat.hpp"
 #include "remote/pages.hpp"
@@ -78,6 +79,8 @@
 
 namespace chunksim::gathering_pages {
 namespace {
+constexpr std::string_view kPickaxePage = "Pickaxe", kWoodcuttingPage = "Woodcutting";
+
 using text::Fields, text::Match, text::Regex;
 using wikitable::Cells, wikitable::is_header, wikitable::rows, wikitable::table_with;
 
@@ -98,6 +101,7 @@ const std::map<std::string, std::string> kInfoTemplates = {{"Hunter", "Hunter in
 // every 15.5 at a chest. The template states it outright, in a field no other
 // skill's carries.
 constexpr std::string_view kThievingInfo = "Thieving info";
+const std::set<std::string, std::less<>> kLoopInfoTemplates = {std::string(kThievingInfo)};
 // The templates whose `time` field is a **node respawn**.
 //
 // **This is where every rock's downtime was hiding.** The Woodcutting page
@@ -131,7 +135,7 @@ constexpr std::string_view kThievingInfo = "Thieving info";
 // reading their own page is better than aliasing the names, because an alias
 // redirects *every* lookup and the calculator's row for the gem counter
 // states 160 experience where both its page and the stall table say 408.
-bool states_respawn(std::string_view name) { return name == "Mining info" || name == "Woodcutting info" || name == kThievingInfo; }
+const std::set<std::string, std::less<>> kRespawnInfoTemplates = {"Mining info", "Woodcutting info", std::string(kThievingInfo)};
 
 // The first number in a cell, ignoring a footnote glued to it.
 //
@@ -220,11 +224,11 @@ std::string kind_of(const Fields& box) { return py::lower(text::field(box, "type
 // `gathering.SkillProfile.refused_kinds` say the decision out loud, and
 // `strict_kinds` still refuses the rate because no profile gives these a roll
 // interval.
+const Fields kLoopKinds = {{"pickpocket", "Pickpocket"}, {"stall", "Stalls"}, {"chest", "Chests"}, {"door", "Door"}, {"trapdoor", "Trapdoor"}, {"trap", "Trap"}};
 std::optional<std::string> info_loop(std::string_view text, std::string_view name) {
-  static const Fields loops = {{"pickpocket", "Pickpocket"}, {"stall", "Stalls"}, {"chest", "Chests"}, {"door", "Door"}, {"trapdoor", "Trapdoor"}, {"trap", "Trap"}};
   const auto box = info_box(text, name);
-  const auto found = box ? loops.find(kind_of(*box)) : loops.end();
-  return found == loops.end() ? std::nullopt : std::optional(found->second);
+  const auto found = box ? kLoopKinds.find(kind_of(*box)) : kLoopKinds.end();
+  return found == kLoopKinds.end() ? std::nullopt : std::optional(found->second);
 }
 
 // The `time` an infobox states, in seconds, or `None`.
@@ -336,18 +340,28 @@ Chart chart_for(const std::string& title, std::string_view text) {
 // keeps the arithmetic the wiki's rather than this project's.
 //
 // Every wikitable on the page carrying a roll-interval column.
-std::map<std::string, double> tool_speeds(std::string_view text) {
-  std::map<std::string, double> out;
+struct ToolSpeed {
+  std::string name;
+  int level = 1;
+  double ticks = 0;
+};
+std::vector<ToolSpeed> tool_speeds(std::string_view text) {
+  std::vector<ToolSpeed> out;
   for (const std::string_view table : wikitable::tables(text)) {
     if (!table.contains("Ticks between rolls")) continue;
     const auto body = body_of(table);
-    const auto at_ticks = wikitable::column_index(table, {"ticks between rolls"}, body.empty() ? std::nullopt : std::optional(body[0].size()));
+    const auto width = body.empty() ? std::nullopt : std::optional(body[0].size());
+    const auto at_level = wikitable::column_index(table, {"mining"}, width), at_ticks = wikitable::column_index(table, {"ticks between rolls"}, width);
     if (!at_ticks) continue;
     for (const Cells& cells : body) {
       if (cells.size() <= *at_ticks) continue;
       const auto name = pictured().search(cells[0]);
       const auto ticks = leading(cells[*at_ticks]);
-      if (name && ticks && *ticks > 0) out.try_emplace(std::string(py::strip((*name)[1])), *ticks);
+      const auto level = at_level && *at_level < cells.size() ? leading(cells[*at_level]) : std::nullopt;
+      if (!name || !ticks || *ticks <= 0) continue;
+      const std::string title(py::strip((*name)[1]));
+      if (std::ranges::contains(out, title, &ToolSpeed::name)) continue;
+      out.push_back({title, level && *level != 0 ? static_cast<int>(*level) : 1, *ticks});
     }
   }
   return out;
@@ -368,8 +382,11 @@ std::map<std::string, double> tool_speeds(std::string_view text) {
 // published 12,500. `despawn` is the wiki's own "despawn time" - how long the
 // node keeps yielding once you start - and `respawn` how long until it is
 // workable again.
-std::map<std::string, std::pair<double, double>> node_cycles(std::string_view text) {
-  std::map<std::string, std::pair<double, double>> out;
+struct Cycle {
+  double despawn = 0, respawn = 0;
+};
+std::map<std::string, Cycle> node_cycles(std::string_view text) {
+  std::map<std::string, Cycle> out;
   const std::string_view table = table_with(text, {"Despawn time", "Respawn time"});
   const auto at_despawn = wikitable::column_index(table, {"despawn time"}), at_respawn = wikitable::column_index(table, {"respawn time"});
   if (!at_despawn || !at_respawn) return out;
@@ -501,8 +518,9 @@ std::map<std::string, Shares> spawn_tiers(std::string_view text) {
 // `(50^2)` and the like - MediaWiki's power, which is expanded rather than
 // translated. Bounded to a single digit, since the only one in the table is a
 // square and an unbounded exponent is a way to hang a scrape.
+constexpr int kForestryLevel = 50;
 std::optional<double> event_value(std::string_view expression, int level) {
-  static const Regex stated("\\b50\\b"), power("\\(?([\\d.]+)\\s*\\^\\s*(\\d)\\)?");
+  static const Regex stated("\\b" + std::to_string(kForestryLevel) + "\\b"), power("\\(?([\\d.]+)\\s*\\^\\s*(\\d)\\)?");
   const std::string body = power.sub_with(stated.sub(expression, std::to_string(level)), [](const Match& found) {
     std::string out = "(";
     for (int left = found[2][0] - '0'; left > 0; --left) ((out += '(') += found[1]) += left > 1 ? ")*" : ")";
@@ -537,18 +555,14 @@ std::vector<Fragment> event_fragments(std::string_view cell, int level) {
   return out;
 }
 
-// Each Forestry event's experience by skill, for somebody at `level`.
-//
-// `{event: {skill: experience for one occurrence}}` at each level.
-//
-// Returns the level-50 figures; call `forestry_by_level` for the curve. Kept
-// separate so the parsing is testable without a hundred evaluations.
+using Paid = std::vector<std::pair<std::string, double>>;
+// Each Forestry event's experience by skill, for somebody at `level`: `(event,
+// what one occurrence pays)`.
 //
 // `30<br/>(5 chops * 6 roots)` - the total, and the two units it breaks into.
-std::vector<std::vector<std::pair<std::string, double>>> forestry_at(std::string_view table, int level) {
+std::vector<std::pair<std::string, Paid>> forestry_at(std::string_view table, int level) {
   static const Regex actions("^(\\d+)"), units("\\((\\d+)\\s*(\\w+)\\s*\\*\\s*(\\d+)\\s*(\\w+)\\)");
-  std::vector<std::string> names;
-  std::vector<std::vector<std::pair<std::string, double>>> out;
+  std::vector<std::pair<std::string, Paid>> out;
   for (const Cells& cells : body_of(table)) {
     if (cells.size() < 4) continue;
     std::string name = link_name(text::lstrip(py::strip(cells[0]), '|'));
@@ -561,23 +575,36 @@ std::vector<std::vector<std::pair<std::string, double>>> forestry_at(std::string
       counts[py::lower(text::rstrip((*found)[2], 's'))] = text::must((*found)[1]) * outer;
       counts[py::lower(text::rstrip((*found)[4], 's'))] = outer;
     }
-    std::vector<std::pair<std::string, double>> paid;
+    Paid paid;
     for (const bool multiply : {true, false})
       for (const Fragment& fragment : event_fragments(cells[multiply ? 2 : 3], level)) {
         const auto count = counts.find(fragment.unit);
         const double times = !multiply ? 1.0 : count == counts.end() ? counts[""] : count->second;
-        auto held = std::ranges::find(paid, fragment.skill, &std::pair<std::string, double>::first);
+        auto held = std::ranges::find(paid, fragment.skill, &Paid::value_type::first);
         if (held == paid.end()) held = paid.insert(paid.end(), {fragment.skill, 0.0});
         held->second += fragment.value * times;
       }
     if (paid.empty()) continue;
-    if (const auto held = std::ranges::find(names, name); held != names.end()) {
-      out[static_cast<std::size_t>(held - names.begin())] = std::move(paid);
-    } else {
-      names.push_back(name);
-      out.push_back(std::move(paid));
-    }
+    if (const auto held = std::ranges::find(out, name, &std::pair<std::string, Paid>::first); held != out.end()) held->second = std::move(paid);
+    else out.emplace_back(name, std::move(paid));
   }
+  return out;
+}
+std::string_view forestry_table(std::string_view text) { return table_with(text, {"Typical actions per event"}); }
+// The figures at the level the table is written for; `forestry_by_level` is the curve.
+std::vector<std::pair<std::string, Paid>> forestry_events(std::string_view text) { return forestry_at(forestry_table(text), kForestryLevel); }
+// `{skill: {level: experience from one of each event}}`.
+//
+// Summed over the events rather than kept per event, because a player does
+// not choose which one spawns: an hour of forestry is a share of all nine,
+// and what a *skill* is paid is the only question downstream asks. The event
+// count travels with it as `forestry_events`.
+std::map<std::string, std::map<int, double>> forestry_by_level(std::string_view text, const std::vector<int>& levels) {
+  const std::string_view table = forestry_table(text);
+  std::map<std::string, std::map<int, double>> out;
+  for (const int level : levels)
+    for (const auto& [_, paid] : forestry_at(table, level))
+      for (const auto& [skill, value] : paid) out[skill][level] += value;
   return out;
 }
 
@@ -726,9 +753,12 @@ std::vector<std::pair<std::string, Chart>> parse_labelled_success_charts(std::st
 // is checked in and shipped, so it has to answer for a map nobody has fetched
 // yet. Which of them a given export actually names is `costing/gathering.py`'s
 // question and is asked long after this has run.
-GatheringTables build_tables(Arena& arena, double timeout, const Progress& say) {
+GatheringTables build_tables(Arena& arena, const ListTransclusions& list_transclusions, const FetchPages& fetch_pages, const Progress& progress) {
+  const auto say = [&](const std::string& step) {
+    if (progress) progress(step);
+  };
   const auto distinct = [&](std::string_view name) {
-    const auto titles = api::fetch_wiki_transclusions("Template:" + std::string(name), timeout);
+    const auto titles = list_transclusions("Template:" + std::string(name));
     const std::set<std::string> sorted(titles.begin(), titles.end());
     return std::vector<std::string>(sorted.begin(), sorted.end());
   };
@@ -736,7 +766,7 @@ GatheringTables build_tables(Arena& arena, double timeout, const Progress& say) 
   say("listing pages using Skilling success chart");
   const auto titles = distinct("Skilling success chart");
   say("reading " + std::to_string(titles.size()) + " success charts");
-  const Pages charted = api::fetch_wiki_pages(titles, timeout);
+  const Pages charted = fetch_pages(titles);
   Obj curves(arena);
   for (const std::string& title : titles) {
     const Chart chart = chart_for(title, api::page(charted, title));
@@ -751,11 +781,12 @@ GatheringTables build_tables(Arena& arena, double timeout, const Progress& say) 
   }
 
   say("reading tool speeds, node cycles, restock times and trap counts");
-  const Pages mechanics = api::fetch_wiki_pages({"Pickaxe", "Woodcutting", std::string(skill_tables::kStallsPage), "Thieving", "Hunter", "Crab trapping", "Impling",
-                                                 "Herbiboar", "Aerial fishing", "Forestry/Strategies", "Drift net fishing"}, timeout);
+  const Pages mechanics = fetch_pages({std::string(kPickaxePage), std::string(kWoodcuttingPage), std::string(skill_tables::kStallsPage), "Thieving", "Hunter", "Crab trapping", "Impling",
+                                                 "Herbiboar", "Aerial fishing", "Forestry/Strategies", "Drift net fishing"});
   const auto page = [&mechanics](std::string_view title) -> std::string_view { return api::page(mechanics, title); };
-  const auto tools = tool_speeds(page("Pickaxe"));
-  const auto cycles = node_cycles(page("Woodcutting"));
+  std::map<std::string, double> tools;
+  for (const ToolSpeed& tool : tool_speeds(page(kPickaxePage))) tools[tool.name] = tool.ticks;
+  const auto cycles = node_cycles(page(kWoodcuttingPage));
   std::map<std::string, double> respawns;
   stall_respawns(page(skill_tables::kStallsPage), respawns);
   stall_respawns(page("Thieving"), respawns);
@@ -766,18 +797,10 @@ GatheringTables build_tables(Arena& arena, double timeout, const Progress& say) 
   const auto aerial = aerial_fish(page("Aerial fishing"));
   const auto drift = drift_net(page("Drift net fishing"));
 
-  const std::string_view events = table_with(page("Forestry/Strategies"), {"Typical actions per event"});
-  // `{skill: {level: experience from one of each event}}`.
-  //
-  // Summed over the events rather than kept per event, because a player does
-  // not choose which one spawns: an hour of forestry is a share of all nine,
-  // and what a *skill* is paid is the only question downstream asks. The event
-  // count travels with it as `FORESTRY_EVENTS`.
-  std::map<std::string, std::map<int, double>> forestry;
-  for (int level = 1; level < 100; ++level)
-    for (const auto& paid : forestry_at(events, level))
-      for (const auto& [skill, value] : paid) forestry[skill][level] += value;
-  const std::size_t forestry_events = forestry_at(events, 50).size();
+  std::vector<int> levels(99);
+  std::iota(levels.begin(), levels.end(), 1);
+  const auto forestry = forestry_by_level(page("Forestry/Strategies"), levels);
+  const std::size_t events = forestry_events(page("Forestry/Strategies")).size();
 
   say("reading skill infoboxes for " + std::to_string(kInfoTemplates.size()) + " skills");
   std::map<std::string, std::map<std::string, std::pair<int, double>>> infos;
@@ -786,11 +809,11 @@ GatheringTables build_tables(Arena& arena, double timeout, const Progress& say) 
   for (const auto& [skill, name] : kInfoTemplates) {
     const auto named = distinct(name);
     creatures += named.size();
-    for (const auto& [title, body] : api::fetch_wiki_pages(named, timeout)) {
+    for (const auto& [title, body] : fetch_pages(named)) {
       if (const auto found = skill_info(body, name)) infos[skill][str(title)] = *found;
-      if (states_respawn(name))
+      if (kRespawnInfoTemplates.contains(name))
         if (const auto waited = info_respawn(body, name); waited && *waited > 0) respawns.try_emplace(str(title), *waited);
-      if (name == kThievingInfo)
+      if (kLoopInfoTemplates.contains(name))
         if (const auto loop = info_loop(body, name)) loops[skill][str(title)] = *loop;
     }
   }
@@ -810,7 +833,7 @@ GatheringTables build_tables(Arena& arena, double timeout, const Progress& say) 
   std::vector<std::string> calculators;
   for (const std::string& skill : skillcalc::skills()) calculators.push_back(skillcalc::page_of(skill));
   std::ranges::sort(calculators);
-  const Pages calculated = api::fetch_wiki_pages(calculators, timeout);
+  const Pages calculated = fetch_pages(calculators);
   Obj actions(arena);
   for (const std::string& skill : skillcalc::skills()) {
     const auto parsed = skillcalc::parse_rows(api::page(calculated, skillcalc::page_of(skill)));
@@ -828,7 +851,7 @@ GatheringTables build_tables(Arena& arena, double timeout, const Progress& say) 
   for (const auto& [_, found] : parallel) step_rows += found.size();
   out.sources = {{"success charts", {out.curve_pages, titles.size()}}, {"skill calculators", {out.action_skills, skillcalc::skills().size()}}, {"skill infoboxes", {info_rows, creatures}}};
   out.counts = {{"tool speeds", tools.size()}, {"node cycles", cycles.size()}, {"node respawns", respawns.size()}, {"infobox loops", loop_rows},
-                {"spawn tiers", tiers.size()}, {"herbiboar levels", herbiboar.size()}, {"aerial catches", aerial.size()}, {"forestry events", forestry_events},
+                {"spawn tiers", tiers.size()}, {"herbiboar levels", herbiboar.size()}, {"aerial catches", aerial.size()}, {"forestry events", events},
                 {"drift net levels", drift.size()}, {"parallel steps", step_rows}};
 
   // Tool item -> ticks between rolls, for the one family that publishes it.
@@ -857,18 +880,18 @@ GatheringTables build_tables(Arena& arena, double timeout, const Progress& say) 
   // Puro-Puro spawn point rolls.
   //
   // Skill -> its calculator rows: level and experience per action.
-  Obj tool_ticks(arena), cycle_table(arena), respawn_table(arena), drift_table(arena), forestry_table(arena), info_table(arena), loop_table(arena), herbiboar_table(arena), tier_table(arena), sources(arena), counts(arena);
+  Obj tool_ticks(arena), cycle_table(arena), respawn_table(arena), drift_table(arena), event_table(arena), info_table(arena), loop_table(arena), herbiboar_table(arena), tier_table(arena), sources(arena), counts(arena);
   for (const auto& [name, ticks] : tools) tool_ticks(name, Value::real(ticks));
-  for (const auto& [name, cycle] : cycles) cycle_table(name, Obj(arena)("despawn", Value::real(cycle.first))("respawn", Value::real(cycle.second)));
+  for (const auto& [name, cycle] : cycles) cycle_table(name, Obj(arena)("despawn", Value::real(cycle.despawn))("respawn", Value::real(cycle.respawn)));
   for (const auto& [name, waited] : respawns) respawn_table(name, Value::real(waited));
   List* aerial_rows = arena.list();
   for (const Catch& fish : aerial)
     aerial_rows->push_back(row(arena, {text_value(fish.name), Value::integer(fish.fishing_level), Value::real(fish.fishing_xp), Value::integer(fish.hunter_level), Value::real(fish.hunter_xp)}));
   for (const auto& [level, paid] : drift) drift_table(std::to_string(level), row(arena, {Value::real(paid.first), Value::real(paid.second)}));
   for (const auto& [skill, by_level] : forestry) {
-    Obj levels(arena);
-    for (const auto& [level, paid] : by_level) levels(std::to_string(level), Value::real(paid));
-    forestry_table(skill, levels);
+    Obj paid_at(arena);
+    for (const auto& [level, paid] : by_level) paid_at(std::to_string(level), Value::real(paid));
+    event_table(skill, paid_at);
   }
   for (const auto& [skill, entries] : infos) {
     Obj named(arena);
@@ -896,10 +919,15 @@ GatheringTables build_tables(Arena& arena, double timeout, const Progress& say) 
   for (const auto& [name, found] : std::map(out.sources.begin(), out.sources.end())) sources(name, row(arena, {Value::integer(static_cast<std::int64_t>(found.first)), Value::integer(static_cast<std::int64_t>(found.second))}));
   for (const auto& [name, count] : std::map(out.counts.begin(), out.counts.end())) counts(name, Value::integer(static_cast<std::int64_t>(count)));
   const Value whole = Obj(arena)("curves", curves)("tool_ticks", tool_ticks)("cycles", cycle_table)("respawns", respawn_table)("aerial_fish", Value::of(aerial_rows))(
-      "drift_net", drift_table)("forestry", forestry_table)("forestry_events", Value::integer(static_cast<std::int64_t>(forestry_events)))("skill_info", info_table)(
+      "drift_net", drift_table)("forestry", event_table)("forestry_events", Value::integer(static_cast<std::int64_t>(events)))("skill_info", info_table)(
       "skill_loops", loop_table)("herbiboar_xp", herbiboar_table)("spawn_tiers", tier_table)("parallel", parallel_table)("actions", actions)("sources", sources)("counts", counts);
   out.data = whole.dict;
   return out;
+}
+GatheringTables build_tables(Arena& arena, double timeout, const Progress& progress) {
+  return build_tables(
+      arena, [timeout](const std::string& name) { return api::fetch_wiki_transclusions(name, timeout); },
+      [timeout](const std::vector<std::string>& titles) { return api::fetch_wiki_pages(titles, timeout); }, progress);
 }
 
 }  // namespace chunksim::gathering_pages

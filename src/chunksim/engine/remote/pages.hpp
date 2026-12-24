@@ -17,14 +17,19 @@ namespace chunksim {
 
 using api::Pages;
 using BucketRows = std::vector<const Dict*>;
+// How a builder asks for wikitext: `api::fetch_wiki_pages` outside a test. A
+// parser that is handed its fetching cannot open a socket.
+using FetchPages = std::function<Pages(const std::vector<std::string>& titles)>;
+using ListTransclusions = std::function<std::vector<std::string>(const std::string& name)>;
 
 namespace wikitable {
 using Cells = std::vector<std::string>;
 std::vector<std::string> split_cells(std::string_view row);
 std::vector<std::string_view> tables(std::string_view text);
 // The tables whose header row carries every needle, whatever its case.
-std::vector<std::string_view> tables_with(std::string_view text, std::initializer_list<std::string_view> needles);
-std::string_view table_with(std::string_view text, std::initializer_list<std::string_view> needles);
+using Needles = std::vector<std::string_view>;
+std::vector<std::string_view> tables_with(std::string_view text, const Needles& needles);
+std::string_view table_with(std::string_view text, const Needles& needles);
 std::vector<Cells> rows(std::string_view table);
 bool is_header(const Cells& cells);  // a `!` row, which `rows` returns with the rest
 std::size_t common_width(const std::vector<Cells>& body);  // the commonest number of cells
@@ -33,7 +38,7 @@ std::optional<double> number(std::string_view cell);
 std::vector<std::string> names_in(std::string_view cell);
 std::string name_in(std::string_view cell);
 std::vector<std::string> header_columns(std::string_view table, std::optional<std::size_t> width = {});
-std::optional<std::size_t> column_index(std::string_view table, std::initializer_list<std::string_view> needles,
+std::optional<std::size_t> column_index(std::string_view table, const Needles& needles,
                                         std::optional<std::size_t> width = {});
 }  // namespace wikitable
 
@@ -249,7 +254,7 @@ struct Task {
   int crates = 1;
 };
 using Places = std::map<std::string, std::pair<int, int>>;
-struct Tables {
+struct CourierTables {
   std::vector<Task> tasks;
   // Every port, including the eight with no notice board.
   //
@@ -259,7 +264,8 @@ struct Tables {
 };
 std::vector<Task> parse_tasks(std::string_view text);
 Places parse_locations(std::string_view text, std::string_view table);
-Tables build_tables(double timeout);
+CourierTables build_tables(const FetchPages& fetch_pages);
+CourierTables build_tables(double timeout);
 }  // namespace courier_page
 
 namespace bounty_page {
@@ -270,14 +276,15 @@ struct Task {
   int quantity = 0;
   std::string rarity;
 };
-struct Tables {
+struct BountyTables {
   std::vector<Task> tasks;
   std::map<std::string, int> hitpoints;
   Value as_dict(Arena& arena) const;
 };
 std::vector<Task> parse_tasks(std::string_view text);
 std::map<std::string, int> parse_hitpoints(std::string_view text);
-Tables build_tables(double timeout);
+BountyTables build_tables(const FetchPages& fetch_pages);
+BountyTables build_tables(double timeout);
 }  // namespace bounty_page
 
 namespace hiscores {
@@ -400,7 +407,8 @@ struct GatheringTables {
   // describe a variant or a sub-activity and have no name to join on.
   std::size_t curves = 0, curve_pages = 0, actions = 0, action_skills = 0;
 };
-GatheringTables build_tables(Arena& arena, double timeout, const Progress& say);
+GatheringTables build_tables(Arena& arena, const ListTransclusions& list_transclusions, const FetchPages& fetch_pages, const Progress& progress);
+GatheringTables build_tables(Arena& arena, double timeout, const Progress& progress);
 }  // namespace gathering_pages
 
 namespace scrape {
