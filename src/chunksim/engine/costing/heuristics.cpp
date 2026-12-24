@@ -1,5 +1,6 @@
 #include "costing/heuristics.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -17,7 +18,7 @@ OMap<double> table(Table entries) {
 }
 
 // Units a shop sells at once, where its price is for the bundle.
-double bundle(Sym shop, Sym item) {
+const OMap<OMap<double>>& shop_bundles() {
   static const OMap<OMap<double>> bundles = [] {
     OMap<OMap<double>> out;
     out[intern("PvP Arena Rewards")] = table({{"Blighted surge sack", 50.0}});
@@ -25,7 +26,10 @@ double bundle(Sym shop, Sym item) {
         table({{"Barb bolttips", 30.0}, {"Rune arrow", 50.0}, {"Adamant javelin", 20.0}});
     return out;
   }();
-  const OMap<double>* items = bundles.find(shop);
+  return bundles;
+}
+double bundle(Sym shop, Sym item) {
+  const OMap<double>* items = shop_bundles().find(shop);
   const double* found = items == nullptr ? nullptr : items->find(item);
   return found == nullptr ? 1.0 : *found;
 }
@@ -56,6 +60,14 @@ const OMap<OMap<ShopPrice>>& default_shop_prices() {
     return out;
   }();
   return prices;
+}
+
+const OMap<double>& default_kph() {
+  static const OMap<double> out = table({{"boss", 20.0}, {"slayer", 60.0}, {"regular", 150.0}});
+  return out;
+}
+Rate defaulted_kph(std::string_view kind) {
+  return {*default_kph().find(intern(kind)), intern("default:" + std::string(kind))};
 }
 
 double number(const Value* value, double fallback) {
@@ -124,9 +136,9 @@ QuestRate Heuristics::quest_hours(Sym quest) const {
 }
 Rate Heuristics::kills_per_hour(Sym monster) const {
   if (const Rate* found = monsters.find(monster)) return *found;
-  if (boss_monsters.contains(monster)) return {20.0, intern("default:boss")};
-  if (slayer_monsters.contains(monster)) return {60.0, intern("default:slayer")};
-  return {150.0, intern("default:regular")};
+  if (boss_monsters.contains(monster)) return defaulted_kph("boss");
+  if (slayer_monsters.contains(monster)) return defaulted_kph("slayer");
+  return defaulted_kph("regular");
 }
 std::optional<double> Heuristics::shop_seconds(Sym shop, Sym item) const {
   const OMap<ShopPrice>* items = shop_prices.find(shop);
@@ -180,16 +192,21 @@ std::optional<double> Heuristics::rarity(std::string_view word) const {
   return *found;
 }
 
-double streak_factor() {
-  static constexpr std::pair<int, double> kBonuses[] = {{10, 5.0}, {50, 15.0}, {100, 25.0}, {250, 35.0}, {1000, 50.0}};
+double streak_factor(const std::map<int, double>& bonuses) {
+  if (bonuses.empty()) return 1.0;
+  const int cycle = bonuses.rbegin()->first;
   double total = 0.0;
-  for (int task = 1; task <= 1000; ++task) {
-    double multiple = 1.0;  // the largest interval hit wins, and they only grow
-    for (const auto& [interval, bonus] : kBonuses)
-      if (task % interval == 0) multiple = bonus;
-    total += multiple;
+  for (int task = 1; task <= cycle; ++task) {
+    std::optional<double> multiple;  // only the best of the milestones hit is paid
+    for (const auto& [interval, bonus] : bonuses)
+      if (task % interval == 0) multiple = std::max(multiple.value_or(bonus), bonus);
+    total += multiple.value_or(1.0);
   }
-  return total / 1000;
+  return total / cycle;
+}
+double streak_factor() {
+  static const double standard = streak_factor({{10, 5.0}, {50, 15.0}, {100, 25.0}, {250, 35.0}, {1000, 50.0}});
+  return standard;
 }
 
 std::string activity_name(std::string_view task) {

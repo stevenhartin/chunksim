@@ -120,6 +120,8 @@ constexpr double kTeleportOverheadSeconds = kCamelotXp * 3600.0 / kCamelotHourly
 constexpr const char* kTeleportKind = "Teleport";
 // One game tick, in seconds.
 constexpr double kTickSeconds = 0.6;
+// `Rate.source` and `Rate.match` for a cast priced here.
+const Sym kSpellSource = intern("spell"), kSpellMatch = intern("computed");
 // Upstream's marker for an item a challenge consumes rather than merely needs.
 // Stripped before pricing, exactly as `estimate._route_hours` strips it.
 constexpr const char* kConsumed = "*";
@@ -302,7 +304,7 @@ void apply(OMap<OMap<Rate>>& training, const OMap<double>& computed, const std::
     if (pinned.contains(task)) continue;
     const OMap<Rate>* skills = training.find(task);
     const Rate* existing = skills == nullptr ? nullptr : skills->find(magic);
-    if (existing == nullptr || replaceable(*existing)) training[task][magic] = {value, intern("spell"), intern("computed")};
+    if (existing == nullptr || replaceable(*existing)) training[task][magic] = {value, kSpellSource, kSpellMatch};
   }
 }
 

@@ -6,23 +6,28 @@ and the copy announced itself: `_heuristics_for`'s docstring said it "mirrors
 
 So this file exists to make the agreement checkable in 0.02s. `handle_request`
 is pure - strings in, a `Response` out - so asking the GUI what it would answer
-needs no socket, no thread and no server; the CLI's answer comes out of the same
-`--export-json -` a user would pipe into `jq`.
+needs no socket, no thread and no server; the CLI's answer comes out of the
+program's own `--export-json -`, as a user would pipe it into `jq`.
 """
 
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from chunksim.costing import inputs
-from chunksim.costing import dps_bridge
-from chunksim.costing import recipe_rates
-from chunksim.store import cache
-from chunksim.cli import main
+from engine.costing import colosseum, dps_bridge, inputs, raids, recipe_rates, tzhaar, xeric
+from engine.costing.estimate import Reference
+from engine.derive.bis import BisResult
+from engine.derive.challenges import ChallengeResult
+from engine.derive.pipeline import Derived, MapState, derive, load_map_state
+from engine.derive.sources import SourceIndex
+from engine.model.chunkinfo import ChunkInfo
+from engine.store import cache
+from chunksim.__main__ import program
 from chunksim.gui.http import Context
 from chunksim.gui.server import handle_request
 
@@ -55,41 +60,32 @@ def both_apps(project: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     near-miss here would not fail, it would quietly resolve to the developer's
     own data directory.
     """
-    tmp_path = project
     monkeypatch.delenv("CHUNKSIM_CHUNKINFO", raising=False)
-    monkeypatch.setattr(
-        "chunksim.cli.io_commands.fetch_map", lambda map_id, timeout=30.0: _PAYLOAD
-    )
-    main(["fetch", "--map", "fray"])
-    monkeypatch.setattr(
-        "chunksim.cli.common.read_chunkinfo", lambda override=None, root=None: _CHUNKINFO
-    )
-    # The same five patches `test_gui_server._derived_ctx` makes: patch the
-    # reader rather than write a 10MB export, and point everything that could
-    # *write* at `tmp_path`, since these land on the shared `cache` module.
-    monkeypatch.setattr(
-        "chunksim.gui.derivation.cache.read_chunkinfo",
-        lambda override=None, root=None: _CHUNKINFO,
-    )
-    monkeypatch.setattr(
-        "chunksim.gui.derivation.cache.read_blob",
-        lambda name, root=None, hint=None: {"data": {}},
-    )
-    monkeypatch.setattr(
-        "chunksim.gui.derivation.cache.file_digest", lambda path: "digest"
-    )
-    monkeypatch.setattr(
-        "chunksim.gui.derivation.cache.chunkinfo_source", lambda o, r: tmp_path / "x"
-    )
-    monkeypatch.setattr(
-        "chunksim.gui.derivation.cache.blob_path", lambda n, r: tmp_path / f"{n}.json"
-    )
-    return tmp_path
+    monkeypatch.setenv("CHUNKSIM_NO_WATERMARK", "1")
+    cache.write_cache("fray", _PAYLOAD, project)
+    cache.write_blob("chunkinfo", _CHUNKINFO, "test", project)
+    cache.write_blob("tasks_map", {}, "test", project)
+    return project
 
 
-def test_both_apps_price_one_map_identically(
-    both_apps: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _estimate(root: Path) -> dict[str, Any]:
+    """What the program answers with, standing in `root`."""
+    chunksim = program()
+    assert chunksim is not None, "the program is not built"
+    command = [str(chunksim), "estimate", "--map", "fray", "--export-json", "-"]
+    ran = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
+    assert ran.returncode == 0, ran.stderr
+    answer: dict[str, Any] = json.loads(ran.stdout)
+    return answer
+
+
+def _state(root: Path) -> tuple[Any, Any]:
+    info = ChunkInfo(cache.read_chunkinfo(None, root))
+    state, unlocked = load_map_state(cache.read_cache("fray", root)["data"], info, {})
+    return state, derive(state, unlocked)
+
+
+def test_both_apps_price_one_map_identically(both_apps: Path) -> None:
     """**The regression guard for a divergence that was invisible.**
 
     The CLI applied the `slayer` pins from `heuristics/overrides.json` and the
@@ -98,9 +94,7 @@ def test_both_apps_price_one_map_identically(
     pins were applied, so both wrote different values under one key in a shared
     `cache/derived/`. Last writer won, and the loser's number was plausible.
     """
-    monkeypatch.setenv("CHUNKSIM_NO_WATERMARK", "1")
-    assert main(["estimate", "--export-json", "-"]) == 0
-    from_cli = json.loads(capsys.readouterr().out)
+    from_cli = _estimate(both_apps)
 
     response = handle_request(
         "GET", "/api/estimate", {"map": ["fray"]}, Context(root=both_apps)
@@ -110,9 +104,7 @@ def test_both_apps_price_one_map_identically(
     assert from_cli == from_gui
 
 
-def test_estimate_answer_prices_a_skill_at_the_linked_account_not_the_floor(
-    both_apps: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_estimate_answer_prices_a_skill_at_the_linked_account_not_the_floor(both_apps: Path) -> None:
     """**The eighth call site `a3cd719` missed.** That commit turned seven
     `{**infer_levels(state), **blobs.levels}` writes into one
     `effective_levels`, because a dict merge *replaces* a floor where a
@@ -123,32 +115,27 @@ def test_estimate_answer_prices_a_skill_at_the_linked_account_not_the_floor(
     no hand override at all read `current_level=1` regardless of what the
     account behind the map had actually done.
     """
-    from chunksim.costing.estimate import estimate as real
-    from chunksim.model.experience import xp_for_level
-    from chunksim.store import cache
+    from engine.model.experience import xp_for_level
 
-    cache.write_player(
-        "fray", linked_experience={"Attack": xp_for_level(99)}, root=both_apps
-    )
+    challenge = {"Items": ["Cowhide"], "Level": 99}
+    goal = {**_CHUNKINFO["challenges"], "Attack": {"Wield a ~|cowhide|~": challenge}}
+    cache.write_blob("chunkinfo", {**_CHUNKINFO, "challenges": goal}, "test", both_apps)
 
-    calls: list[dict[str, Any]] = []
+    def climb() -> list[tuple[int, int]]:
+        found = _estimate(both_apps)
+        rows = [*found["skills"], *found["unpriced_skills"]]
+        return [(row["current_level"], row["target_level"]) for row in rows if row["skill"] == "Attack"]
 
-    def spy(*args: Any, **kwargs: Any) -> Any:
-        calls.append(kwargs)
-        return real(*args, **kwargs)
+    assert climb() == [(1, 99)]
 
-    monkeypatch.setattr("chunksim.costing.inputs.estimate", spy)
-    monkeypatch.setenv("CHUNKSIM_NO_WATERMARK", "1")
+    cache.write_player(map_id="fray", player=cache.Player(linked={"Attack": xp_for_level(99)}), root=both_apps)
 
-    assert main(["estimate", "--export-json", "-"]) == 0
-
-    assert len(calls) == 1
-    assert calls[0]["level_overrides"]["Attack"] == 99
+    state, _ = _state(both_apps)
+    assert inputs.effective_levels(state, inputs.load_reference(both_apps, "fray"))["Attack"] == 99
+    assert climb() == [], "a climb the account has already made is not outstanding"
 
 
-def test_both_apps_hand_the_pricer_the_same_pins(
-    both_apps: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_both_apps_hand_the_pricer_the_same_pins(both_apps: Path) -> None:
     """**The assertion that would actually have caught the original bug.**
 
     Comparing the two apps' *totals* does not: the divergence only moves a
@@ -158,12 +145,11 @@ def test_both_apps_hand_the_pricer_the_same_pins(
     `pinned_slayer` is non-empty, or the comparison would be two empty dicts
     agreeing about nothing.
 
-    The browser prices on the C++ engine, whose arguments nothing here can
-    watch, so its half is asked the other way round: each pin has to be the
-    rate it answers with after the fights are priced. The command line's
-    `cached_enrich` is stubbed out so its pricer is really called.
+    Nothing here can watch the engine's own arguments, so both halves are asked
+    the other way round: each pin has to be the rate it answers with after the
+    fights are priced.
     """
-    if not dps_bridge.DPS_AVAILABLE:
+    if not dps_bridge.AVAILABLE:
         pytest.skip("the dps extra is not installed")
 
     # The corrections ship with the code, so a throwaway checkout carries its
@@ -174,26 +160,15 @@ def test_both_apps_hand_the_pricer_the_same_pins(
                     "monsters": {"Cow": {"value": 300}}})
     )
 
-    calls: list[dict[str, Any]] = []
-    real = dps_bridge.enrich_incremental
+    blobs = inputs.load_reference(both_apps, "fray")
+    assert blobs.pinned_slayer, "the fixture's slayer pin never arrived"
+    assert blobs.pinned_monsters == frozenset({"Cow"})
 
-    def spy(*args: Any, **kwargs: Any) -> Any:
-        calls.append(kwargs)
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr("chunksim.costing.dps_bridge.enrich_incremental", spy)
-    monkeypatch.setattr(
-        "chunksim.costing.inputs.cached_enrich",
-        lambda compute, *a, **k: compute(),
-    )
-    monkeypatch.setenv("CHUNKSIM_NO_WATERMARK", "1")
-
-    main(["estimate", "--export-json", "-"])
-    capsys.readouterr()
-
-    assert len(calls) == 1, "the command line never reached the pricer"
-    assert calls[0]["pinned_slayer"], "the fixture's slayer pin never arrived"
-    assert calls[0]["pinned_monsters"] == frozenset({"Cow"})
+    state, derived = _state(both_apps)
+    priced = inputs.priced_heuristics(Reference(state.chunk_info, blobs, dps_bridge.AVAILABLE), state, derived)
+    assert priced.coverage is not None, "the fights were never priced"
+    assert priced.heuristics.slayer["Duradel"]["Abyssal demon"].kills_per_hour == 90
+    assert priced.heuristics.monsters["Cow"].value == 300
 
     ctx = Context(root=both_apps)
     for path, pinned in (
@@ -213,23 +188,10 @@ class TestRecipePricedFoldsWalkHeuristicsBack:
     correctly priced for every reward *inside* it (the item walk saw the
     derived rate) while `Heuristics.monsters` itself - what `priced_layers`
     and therefore every GUI knob reads - still carried the bare
-    `DEFAULT_KPH` 150/hr underneath. Fixed by `_MaterialWalk.heuristics`
-    (`estimate.py`) and the merge right after `material_seconds` here."""
+    `DEFAULT_KPH` 150/hr underneath. Fixed by the merge right after
+    `material_seconds` in `recipe_priced`."""
 
-    def test_both_chests_rates_reach_the_returned_heuristics(
-        self, tmp_path: Path
-    ) -> None:
-        from chunksim.derive.pipeline import Derived, MapState
-        from chunksim.derive.sources import SourceIndex
-        from chunksim.derive.challenges import ChallengeResult
-        from chunksim.derive.bis import BisResult
-        from chunksim.derive.active_tasks import TaskClassification
-        from chunksim.derive.other_tasks import OtherTasks
-        from chunksim.costing.heuristics import Heuristics, SlayerTask
-        from chunksim.remote.combat import MonsterStats
-        from chunksim.derive.search import build_world_index
-        from chunksim.model.chunkinfo import ChunkInfo
-
+    def test_both_chests_rates_reach_the_returned_heuristics(self) -> None:
         info = ChunkInfo({
             "slayerMasterTasks": {
                 "Krystilia": {"Cows": {"Weight": 1}},
@@ -252,26 +214,42 @@ class TestRecipePricedFoldsWalkHeuristicsBack:
                 shops={}, drop_rates={},
             ),
             challenges=ChallengeResult(valid={}, unsupported=frozenset()),
-            bis=BisResult(picks={}), task_classification=TaskClassification(),
-            other_tasks=OtherTasks(),
+            bis=BisResult(picks={}),
         )
-        heuristics = Heuristics(
-            slayer={
-                "Krystilia": {"Cows": SlayerTask(mean_count=10.0, xp_per_kill=1.0, kills_per_hour=100.0)},
-                "Konar quo Maten": {"Cows": SlayerTask(mean_count=10.0, xp_per_kill=1.0, kills_per_hour=100.0)},
-            },
-            monster_stats={"Cow": MonsterStats(name="Cow", hitpoints=8, combat_level=2)},
-        )
-        world = build_world_index(info)
+        cows = {"mean_count": 10.0, "xp_per_kill": 1.0, "kills_per_hour": 100.0}
+        blobs = inputs.ReferenceBlobs(scraped={
+            "slayer": {"Krystilia": {"Cows": cows}, "Konar quo Maten": {"Cows": cows}},
+            "monster_stats": {"Cow": {"hitpoints": 8, "combat_level": 2}},
+        })
 
-        result, _coverage = inputs.recipe_priced(
-            state, derived, world, heuristics, {}, root=tmp_path
-        )
+        result, _coverage = inputs.recipe_priced(Reference(info, blobs, False), state, derived)
 
         small = result.kills_per_hour("Larran's small chest")
         chest = result.kills_per_hour("Brimstone chest")
         assert small.value > 0 and not small.source.startswith("default")
         assert chest.value > 0 and not chest.source.startswith("default")
+
+
+def _run_seconds(chunk_info: ChunkInfo, picks: dict[str, str], levels: dict[str, int], of: set[str]) -> dict[str, float]:
+    """The runs a loadout of `picks` finishes, of the places named: every one is priced in one go."""
+    derived = Derived(challenges=ChallengeResult(), bis=BisResult(picks=picks))
+    session = dps_bridge.Session(chunk_info, derived, levels, dps_bridge.load_index(), None)
+    return {place: seconds for place, seconds in session.run_seconds.items() if place in of}
+
+
+def _instant(of: set[str]) -> dict[str, float]:
+    """The same where every target dies as soon as it is met."""
+
+    def kills(name: str) -> float:
+        return 1.0
+
+    found = dps_bridge.floored_runs(dps_bridge.RunKills(kills, kills, kills, kills, kills))
+    return {place: seconds for place, seconds in found.items() if place in of}
+
+
+RAIDS = {raids.CHAMBERS, raids.CHALLENGE_MODE, raids.THEATRE, raids.TOMBS}
+TZHAAR = {tzhaar.FIGHT_CAVES, tzhaar.INFERNO}
+COLOSSEUM = {colosseum.FORTIS_COLOSSEUM}
 
 
 class TestRaidRunSeconds:
@@ -282,19 +260,16 @@ class TestRaidRunSeconds:
     established raider rather than a chunk map."""
 
     def test_prices_all_three_raids(self) -> None:
-        if not dps_bridge.DPS_AVAILABLE:
+        if not dps_bridge.AVAILABLE:
             pytest.skip("the dps extra is not installed")
-        from chunksim.costing import raids
-        from chunksim.model.chunkinfo import ChunkInfo
 
         chunk_info = ChunkInfo({"equipment": {"Abyssal whip": {
             "attack_slash": 82, "melee_strength": 82, "attack_speed": 4, "slot": "weapon",
         }}})
         levels = {"Attack": 60, "Strength": 60, "Hitpoints": 60}
-        index = dps_bridge.load_monster_index()
 
-        found = inputs._raid_run_seconds(
-            chunk_info, {"Melee-weapon": "Abyssal whip"}, levels, index=index,
+        found = _run_seconds(
+            chunk_info, {"Melee-weapon": "Abyssal whip"}, levels, RAIDS,
         )
 
         # **A subset, not all four.** `encounter.build` refuses a raid
@@ -304,10 +279,10 @@ class TestRaidRunSeconds:
         # is not every key, only the ones its gear can clear.
         assert found
         assert set(found) <= {
-            raids.CHAMBERS, f"{raids.CHAMBERS} (challenge)", raids.THEATRE, raids.TOMBS,
+            raids.CHAMBERS, raids.CHALLENGE_MODE, raids.THEATRE, raids.TOMBS,
         }
         for key, seconds in found.items():
-            assert seconds >= raids.PUBLISHED_RAID_SECONDS[key]
+            assert seconds >= raids.PUBLISHED_SECONDS[key]
 
     def test_chambers_normal_and_challenge_are_kept_apart(self) -> None:
         """**The bug this pins.** An earlier version asked `raids.compare`
@@ -319,10 +294,8 @@ class TestRaidRunSeconds:
         Mode pace paired with Normal Mode drop chances. The two keys must be
         free to disagree, and on real gear they do: Challenge Mode fights
         every room at 1.5x health, so it is never faster."""
-        if not dps_bridge.DPS_AVAILABLE:
+        if not dps_bridge.AVAILABLE:
             pytest.skip("the dps extra is not installed")
-        from chunksim.costing import raids
-        from chunksim.model.chunkinfo import ChunkInfo
 
         chunk_info = ChunkInfo({"equipment": {
             "Abyssal whip": {"attack_slash": 82, "melee_strength": 82, "attack_speed": 4, "slot": "weapon"},
@@ -331,17 +304,14 @@ class TestRaidRunSeconds:
         }})
         picks = {"Melee-weapon": "Abyssal whip", "Ranged-weapon": "Rune crossbow", "Ranged-ammo": "Rune arrow"}
         levels = {"Attack": 80, "Strength": 80, "Ranged": 80, "Magic": 80, "Hitpoints": 90}
-        index = dps_bridge.load_monster_index()
 
-        found = inputs._raid_run_seconds(chunk_info, picks, levels, index=index)
+        found = _run_seconds(chunk_info, picks, levels, RAIDS)
 
-        challenge_key = f"{raids.CHAMBERS} (challenge)"
+        challenge_key = raids.CHALLENGE_MODE
         if raids.CHAMBERS in found and challenge_key in found:
             assert found[challenge_key] > found[raids.CHAMBERS]
 
-    def test_never_faster_than_the_published_guide(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_never_faster_than_the_published_guide(self) -> None:
         """An unrealistically fast computed answer - the shape a generous
         `UPTIME` guess could produce - never beats the reference figure this
         floors it against, at every one of the four keys. Three float against
@@ -349,39 +319,21 @@ class TestRaidRunSeconds:
         against `xeric.CHALLENGE_WORLD_RECORD_SECONDS` instead, since its own
         `PUBLISHED_RAID_SECONDS` entry is a 70-minute loot deadline rather
         than a pace - see that constant's own docstring."""
-        if not dps_bridge.DPS_AVAILABLE:
+        if not dps_bridge.AVAILABLE:
             pytest.skip("the dps extra is not installed")
-        from chunksim.costing import raids
-        from chunksim.model.chunkinfo import ChunkInfo
 
-        monkeypatch.setattr(
-            "chunksim.costing.inputs.dps_bridge.theatre_kill_seconds",
-            lambda *a, **k: (lambda name: 1.0),
-        )
-        monkeypatch.setattr(
-            "chunksim.costing.inputs.dps_bridge.chambers_kill_seconds_for",
-            lambda *a, **k: (lambda mode: (lambda name: 1.0)),
-        )
-        monkeypatch.setattr(
-            "chunksim.costing.inputs.dps_bridge.tombs_stats_for",
-            lambda *a, **k: (lambda level: (lambda name: (1.0, 1.0))),
-        )
-
-        found = inputs._raid_run_seconds(
-            ChunkInfo({}), {}, {}, index=dps_bridge.load_monster_index(),
-        )
+        found = _instant(RAIDS)
 
         assert set(found) == {
-            raids.THEATRE, raids.CHAMBERS, f"{raids.CHAMBERS} (challenge)", raids.TOMBS,
+            raids.THEATRE, raids.CHAMBERS, raids.CHALLENGE_MODE, raids.TOMBS,
         }
-        from chunksim.costing import xeric
 
-        challenge_key = f"{raids.CHAMBERS} (challenge)"
+        challenge_key = raids.CHALLENGE_MODE
         for key, seconds in found.items():
             if key == challenge_key:
                 assert seconds == xeric.CHALLENGE_WORLD_RECORD_SECONDS
             else:
-                assert seconds == raids.PUBLISHED_RAID_SECONDS[key]
+                assert seconds == raids.PUBLISHED_SECONDS[key]
 
 
 class TestTzhaarRunSeconds:
@@ -398,47 +350,30 @@ class TestTzhaarRunSeconds:
         raid-shaped subset of it. This is what a chunk map missing a ranged
         or magic weapon should see: one variant priced, the other silent
         rather than guessed."""
-        if not dps_bridge.DPS_AVAILABLE:
+        if not dps_bridge.AVAILABLE:
             pytest.skip("the dps extra is not installed")
-        from chunksim.costing import tzhaar
-        from chunksim.model.chunkinfo import ChunkInfo
 
         chunk_info = ChunkInfo({"equipment": {"Abyssal whip": {
             "attack_slash": 82, "melee_strength": 82, "attack_speed": 4, "slot": "weapon",
         }}})
         levels = {"Attack": 75, "Strength": 70, "Hitpoints": 99}
-        index = dps_bridge.load_monster_index()
 
-        found = inputs._tzhaar_run_seconds(
-            chunk_info, {"Melee-weapon": "Abyssal whip"}, levels, index=index,
+        found = _run_seconds(
+            chunk_info, {"Melee-weapon": "Abyssal whip"}, levels, TZHAAR,
         )
 
         assert set(found) == {tzhaar.FIGHT_CAVES}
-        assert found[tzhaar.FIGHT_CAVES] >= tzhaar.RUN_SECONDS[tzhaar.FIGHT_CAVES]
+        assert found[tzhaar.FIGHT_CAVES] >= tzhaar.run_seconds(tzhaar.FIGHT_CAVES, {})
 
-    def test_never_faster_than_the_maintainers_own_figure(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_never_faster_than_the_maintainers_own_figure(self) -> None:
         """The same floor `TestRaidRunSeconds` pins, one module over: an
         unrealistically fast sequencer answer never beats `RUN_SECONDS`."""
-        if not dps_bridge.DPS_AVAILABLE:
+        if not dps_bridge.AVAILABLE:
             pytest.skip("the dps extra is not installed")
-        from chunksim.costing import encounter, tzhaar
-        from chunksim.model.chunkinfo import ChunkInfo
 
-        fast = encounter.Encounter(
-            "Fight Caves", (encounter.Stage("fast", 1.0, 0.0),)
-        )
-        monkeypatch.setattr(
-            "chunksim.costing.inputs.tzhaar.run",
-            lambda variant, kill_seconds: fast if variant == tzhaar.FIGHT_CAVES else None,
-        )
+        found = _instant({tzhaar.FIGHT_CAVES})
 
-        found = inputs._tzhaar_run_seconds(
-            ChunkInfo({}), {}, {}, index=dps_bridge.load_monster_index(),
-        )
-
-        assert found == {tzhaar.FIGHT_CAVES: tzhaar.RUN_SECONDS[tzhaar.FIGHT_CAVES]}
+        assert found == {tzhaar.FIGHT_CAVES: tzhaar.run_seconds(tzhaar.FIGHT_CAVES, {})}
 
 
 class TestColosseumRunSeconds:
@@ -448,85 +383,67 @@ class TestColosseumRunSeconds:
     `costing/brimstone.py`'s own fix."""
 
     def test_prices_a_real_loadout(self) -> None:
-        if not dps_bridge.DPS_AVAILABLE:
+        if not dps_bridge.AVAILABLE:
             pytest.skip("the dps extra is not installed")
-        from chunksim.costing import colosseum
-        from chunksim.model.chunkinfo import ChunkInfo
 
         chunk_info = ChunkInfo({"equipment": {"Abyssal whip": {
             "attack_slash": 82, "melee_strength": 82, "attack_speed": 4, "slot": "weapon",
         }}})
         levels = {"Attack": 90, "Strength": 90, "Hitpoints": 99}
-        index = dps_bridge.load_monster_index()
 
-        found = inputs._colosseum_run_seconds(
-            chunk_info, {"Melee-weapon": "Abyssal whip"}, levels, index=index,
+        found = _run_seconds(
+            chunk_info, {"Melee-weapon": "Abyssal whip"}, levels, COLOSSEUM,
         )
 
         assert set(found) <= {colosseum.FORTIS_COLOSSEUM}
         if colosseum.FORTIS_COLOSSEUM in found:
-            assert found[colosseum.FORTIS_COLOSSEUM] >= colosseum.RUN_SECONDS
+            assert found[colosseum.FORTIS_COLOSSEUM] >= colosseum.PUBLISHED_SECONDS
 
     def test_no_gear_at_all_prices_nothing(self) -> None:
-        if not dps_bridge.DPS_AVAILABLE:
+        if not dps_bridge.AVAILABLE:
             pytest.skip("the dps extra is not installed")
-        from chunksim.model.chunkinfo import ChunkInfo
 
-        found = inputs._colosseum_run_seconds(
-            ChunkInfo({}), {}, {}, index=dps_bridge.load_monster_index(),
-        )
+        found = _run_seconds(ChunkInfo({}), {}, {}, COLOSSEUM)
         assert found == {}
 
-    def test_never_faster_than_the_guides_own_pace(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_never_faster_than_the_guides_own_pace(self) -> None:
         """The same floor `TestTzhaarRunSeconds` pins, one module over: an
         unrealistically fast sequencer answer never beats `RUN_SECONDS`,
         the Colosseum's real published `kph`."""
-        if not dps_bridge.DPS_AVAILABLE:
+        if not dps_bridge.AVAILABLE:
             pytest.skip("the dps extra is not installed")
-        from chunksim.costing import colosseum, encounter
-        from chunksim.model.chunkinfo import ChunkInfo
 
-        fast = encounter.Encounter(
-            colosseum.FORTIS_COLOSSEUM, (encounter.Stage("fast", 1.0, 0.0),)
-        )
-        monkeypatch.setattr("chunksim.costing.inputs.colosseum.run", lambda kill_seconds: fast)
+        found = _instant(COLOSSEUM)
 
-        found = inputs._colosseum_run_seconds(
-            ChunkInfo({}), {}, {}, index=dps_bridge.load_monster_index(),
-        )
-
-        assert found == {colosseum.FORTIS_COLOSSEUM: colosseum.RUN_SECONDS}
+        assert found == {colosseum.FORTIS_COLOSSEUM: colosseum.PUBLISHED_SECONDS}
 
 
 def test_neither_app_reaches_past_the_shared_module() -> None:
     """A structural guard, in the spirit of the one asserting no tile route
     exists: the way this drifted was two call sites, so there is now one.
 
-    A second `dps_bridge.enrich(` anywhere in either app is the bug coming
-    back, and it would be invisible again until someone wrote a slayer
-    override.
+    A second pricing session anywhere in either app is the bug coming back, and
+    it would be invisible again until someone wrote a slayer override.
     """
     from chunksim.gui import server
 
-    for module in (main.__module__, server.__name__):
-        source = Path(__import__(module, fromlist=["__file__"]).__file__ or "").read_text()
-        assert "dps_bridge.enrich(" not in source, f"{module} prices its own"
+    native = Path(inputs.__file__).parents[2]
+    sources = [Path(server.__file__), *(native / "cli2").glob("*.cpp"), *(native / "binding").glob("*.hpp")]
+    assert len(sources) > 20, "the programs have moved"
+    for source in sources:
+        text = source.read_text()
+        assert "dps_bridge.enrich(" not in text and "dps_bridge::Session" not in text, f"{source.name} prices its own"
 
 
-def test_a_true_level_override_is_not_read_as_level_one(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_true_level_override_is_not_read_as_level_one(tmp_path: Path) -> None:
     """`True` is an `int` in Python, so a stray `"Attack": true` would become
     level 1 - a silently *worse* answer than no override at all."""
-    monkeypatch.chdir(tmp_path)
     (tmp_path / "heuristics").mkdir()
     (tmp_path / "heuristics" / "overrides.json").write_text(
         json.dumps({"levels": {"Attack": 70, "Defence": True, "Magic": "99"}})
     )
 
-    assert inputs.level_overrides(tmp_path) == {"Attack": 70}
+    assert inputs.load_reference(tmp_path).levels == {"Attack": 70}
 
 
 def test_the_pins_are_read_together(tmp_path: Path) -> None:
@@ -544,7 +461,8 @@ def test_the_pins_are_read_together(tmp_path: Path) -> None:
         )
     )
 
-    monsters, slayer = inputs.pinned_keys(tmp_path)
+    blobs = inputs.load_reference(tmp_path)
+    monsters, slayer = blobs.pinned_monsters, blobs.pinned_slayer
 
     assert monsters == frozenset({"Cow"})
     assert slayer == {"Duradel": frozenset({"Abyssal demon"})}
@@ -629,7 +547,7 @@ class TestLoadAliasesMergesTheHandTable:
     whether `chunksim recipes` has ever run."""
 
     def test_present_even_with_no_fetch_at_all(self, tmp_path: Path) -> None:
-        assert inputs.load_aliases(root=tmp_path) == recipe_rates.HAND_ALIASES
+        assert inputs.load_reference(tmp_path).aliases == recipe_rates.HAND_ALIASES
 
     def test_a_fetched_alias_wins_a_collision(self, tmp_path: Path) -> None:
         """None is expected in practice - the fetch is what the wiki says
@@ -638,11 +556,11 @@ class TestLoadAliasesMergesTheHandTable:
         favour."""
         alias = next(iter(recipe_rates.HAND_ALIASES))
         cache.write_blob(
-            cache.ALIASES_BLOB_NAME, {alias: "Something else entirely"}, "test",
+            cache.ALIASES_BLOB, {alias: "Something else entirely"}, "test",
             root=tmp_path,
         )
 
-        merged = inputs.load_aliases(root=tmp_path)
+        merged = inputs.load_reference(tmp_path).aliases
 
         assert merged[alias] == "Something else entirely"
 
@@ -650,11 +568,11 @@ class TestLoadAliasesMergesTheHandTable:
         self, tmp_path: Path
     ) -> None:
         cache.write_blob(
-            cache.ALIASES_BLOB_NAME, {"Bronze javelin heads": "Bronze javelin tips"},
+            cache.ALIASES_BLOB, {"Bronze javelin heads": "Bronze javelin tips"},
             "test", root=tmp_path,
         )
 
-        merged = inputs.load_aliases(root=tmp_path)
+        merged = inputs.load_reference(tmp_path).aliases
 
         assert merged["Bronze javelin heads"] == "Bronze javelin tips"
         assert merged["Wooden dining table"] == recipe_rates.HAND_ALIASES[
@@ -669,7 +587,7 @@ def test_reusing_the_previous_roll_prices_the_same_as_from_scratch(
 ) -> None:
     """**The correctness of item 1, and it is silently wrong if it fails.**
 
-    `priced_heuristics_reusing` reprices only what a roll moved, on the
+    `priced_heuristics` handed the last roll's fights reprices only what a roll moved, on the
     argument that a roll only ever adds and 94% of kill rates come out
     identical. `enrich_incremental` is already pinned against a real run one
     level down (`tests/test_dps_bridge.py`), but this is the level a grind
@@ -680,31 +598,18 @@ def test_reusing_the_previous_roll_prices_the_same_as_from_scratch(
     So: walk a chain of states the way a grind does, and assert the reused
     answer equals the cold one at every step.
     """
-    from chunksim.costing.inputs import priced_heuristics, priced_heuristics_reusing
-    from chunksim.costing.heuristics import Heuristics
-    from chunksim.derive.search import build_world_index
-    from chunksim.store.derived_cache import Digests, cached_derive
-
     state, unlocked = real_state
     held = sorted(unlocked)
-    world = build_world_index(real_export)
-    digests = Digests(chunkinfo="test", tasks_map="test")
+    reference = Reference(real_export, inputs.ReferenceBlobs(), dps_bridge.AVAILABLE)
 
-    previous = None
+    fights = None
     for drop in (3, 2, 1, 0):
         ids = dict.fromkeys(held[: len(held) - drop], True)
-        derived = cached_derive(state, ids, digests, store=False)
-        # **`refresh=True` on both, or this asserts nothing.** `cached_enrich`
-        # is content-keyed, so the second call of a pair would read back the
-        # first one's answer and the two would agree by construction.
-        cold, _ = priced_heuristics(
-            state, ids, derived, Heuristics(), {}, digests,
-            world=world, refresh=True,
-        )
-        warm, _, previous = priced_heuristics_reusing(
-            state, ids, derived, Heuristics(), {}, digests,
-            world=world, refresh=True, previous=previous,
-        )
+        derived = derive(state, ids)
+        cold = inputs.priced_heuristics(reference, state, derived).heuristics
+        reused = inputs.priced_heuristics(reference, state, derived, fights)
+        warm, fights = reused.heuristics, reused.fights
+        assert fights is not None, "there were no fights to reuse"
 
         assert warm.monsters == cold.monsters, f"diverged at {len(ids)} chunks"
         assert warm.slayer == cold.slayer

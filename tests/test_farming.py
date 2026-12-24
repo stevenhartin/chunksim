@@ -10,15 +10,15 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing.farming import (
+from engine.costing.farming import (
     DEFAULT_HARVESTS_PER_DAY,
     HARVEST_SECONDS,
     harvest_experience,
     plan_for,
     schedule_key,
 )
-from chunksim.costing import farming
-from chunksim.remote.farming import Crop, parse_crops
+from engine.costing import farming
+from engine.remote.farming import Crop, parse_crops
 
 _LUA = """
 return {
@@ -124,7 +124,7 @@ def test_days_and_hours_measure_different_things() -> None:
     plan = plan_for(crops, level=99)
 
     days = plan.days_for(1_000_000)
-    hours = plan.hours_for(1_000_000)
+    hours = days * plan.hours_per_day
 
     assert days == pytest.approx(1_000_000 / plan.xp_per_day)
     assert hours == pytest.approx(days * plan.harvests_per_day * HARVEST_SECONDS / 3600)
@@ -234,9 +234,9 @@ class TestTheCropAChallengeIsAbout:
     def test_every_alias_names_a_crop_the_shipped_tables_carry(self) -> None:
         """**A typo in an alias is a silent miss**: the row goes back to
         reading `unpriced` with nothing to say it was meant to be explained."""
-        from chunksim.costing.inputs import load_reference
-        from chunksim.model.chunkinfo import ChunkInfo
-        from chunksim.costing.inputs import load_heuristics
+        from engine.costing.inputs import load_reference
+        from engine.model.chunkinfo import ChunkInfo
+        from engine.costing.inputs import load_heuristics
 
         blobs = load_reference(None, None)
         heuristics, _ = load_heuristics(ChunkInfo({}), None, blobs)

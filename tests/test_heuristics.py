@@ -9,12 +9,12 @@ from typing import Any
 
 import pytest
 
-from chunksim.store.cache import PACKAGED_OVERRIDES
+from engine.store.cache import PACKAGED_OVERRIDES
 
 PROJECT = pathlib.Path(__file__).resolve().parent.parent
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.costing.heuristics import (
+from engine.model.chunkinfo import ChunkInfo
+from engine.costing.heuristics import (
     TABLE_KINDS,
     DEFAULT_CURRENCY_PER_HOUR,
     burning_rate,
@@ -35,8 +35,8 @@ from chunksim.costing.heuristics import (
     stems,
     streak_factor,
 )
-from chunksim.remote.skill_tables import SkillRow
-from chunksim.remote.wiki import Assignment, MmgRates
+from engine.remote.skill_tables import SkillRow
+from engine.remote.wiki import Assignment, MmgRates
 
 
 def _info(**data: Any) -> ChunkInfo:
@@ -461,7 +461,7 @@ def test_a_single_milestone_amortises_over_its_interval() -> None:
 
 def test_a_stackable_tasks_rate_reads_as_multi_target() -> None:
     """3,360 kills an hour is one every 1.07 seconds - chinchompas, not a weapon."""
-    from chunksim.costing.heuristics import MULTI_TARGET_KPH, SlayerTask
+    from engine.costing.heuristics import MULTI_TARGET_KPH, SlayerTask
 
     spiders = SlayerTask(mean_count=150, xp_per_kill=12.8, kills_per_hour=3360)
     ankous = SlayerTask(mean_count=150, xp_per_kill=98.0, kills_per_hour=1500)
@@ -473,7 +473,7 @@ def test_a_stackable_tasks_rate_reads_as_multi_target() -> None:
 
 def test_an_ordinary_rate_does_not() -> None:
     """Black dragons at 195 an hour is somebody hitting one dragon."""
-    from chunksim.costing.heuristics import SlayerTask
+    from engine.costing.heuristics import SlayerTask
 
     assert not SlayerTask(
         mean_count=150, xp_per_kill=262.0, kills_per_hour=195
@@ -486,7 +486,7 @@ def test_the_threshold_is_conservative_and_says_so() -> None:
     Recorded rather than fixed: the threshold is not trying to be clever, and
     an override is the place to correct a row that matters.
     """
-    from chunksim.costing.heuristics import SlayerTask
+    from engine.costing.heuristics import SlayerTask
 
     assert not SlayerTask(
         mean_count=150, xp_per_kill=105, kills_per_hour=950
@@ -705,7 +705,7 @@ def test_default_shop_prices_fill_the_shop_the_scrape_cannot_reach() -> None:
     table rather than a `{{Shop}}` infobox, which is the only shape
     `remote/stores.py`'s Bucket query reads - so nothing here ever comes from
     a re-scrape and the floor has to be right by itself."""
-    from chunksim.costing.heuristics import DEFAULT_SHOP_PRICES
+    from engine.costing.heuristics import DEFAULT_SHOP_PRICES
 
     prices = DEFAULT_SHOP_PRICES["~|Castle Wars Ticket Exchange|~"]
     assert prices["Decorative helm (red)"].price == 4.0
@@ -724,7 +724,7 @@ def test_default_shop_prices_cover_the_shop_the_export_never_states() -> None:
     """Malignius Mortifer sells a replacement Magic secateurs for 40,000
     coins - the wiki's own figure - and the export carries him only as an
     NPC in quest dialogue, never as a shop at all."""
-    from chunksim.costing.heuristics import DEFAULT_SHOP_PRICES
+    from engine.costing.heuristics import DEFAULT_SHOP_PRICES
 
     entry = DEFAULT_SHOP_PRICES["Malignius Mortifer"]["Magic secateurs"]
     assert entry.price == 40_000.0
@@ -736,7 +736,7 @@ def test_the_scrape_would_win_a_collision_with_the_default_shop() -> None:
     `{{Shop}}` scrape does reach always wins, merged shop by shop rather than
     wholesale so a scraped shop missing one item does not lose a default it
     never had."""
-    from chunksim.costing.heuristics import load
+    from engine.costing.heuristics import load
 
     heuristics = load(
         {
@@ -756,7 +756,7 @@ def test_the_scrape_would_win_a_collision_with_the_default_shop() -> None:
 
 
 def test_a_default_shop_with_no_scrape_entry_at_all_still_loads() -> None:
-    from chunksim.costing.heuristics import load
+    from engine.costing.heuristics import load
 
     heuristics = load({})
 
@@ -1034,15 +1034,15 @@ def test_the_rifts_rate_has_already_paid_for_its_own_essence() -> None:
     twice, which is the mistake `_material_cost` was written to stop for
     recipe rates and which the Rift is the second case of.
     """
-    from chunksim.costing.heuristics import (
+    from engine.costing.heuristics import (
         GOTR_SOURCE,
         TITHE_SOURCE,
         Heuristics,
         Rate,
     )
-    from chunksim.costing.recipe_rates import RECIPE_SOURCE
-    from chunksim.costing.spells import SPELL_SOURCE
-    from chunksim.costing.training import _ALL_INCLUSIVE_SOURCES, _material_cost
+    from engine.costing.recipe_rates import RECIPE_SOURCE
+    from engine.costing.spells import SPELL_SOURCE
+    from engine.costing.training import _ALL_INCLUSIVE_SOURCES, _material_cost
 
     # Tithe Farm is the third and for the same reason: its seeds come out of
     # the minigame, so the published figure has already paid for them.
@@ -1114,8 +1114,8 @@ def test_tithe_farm_joins_on_upstreams_own_category() -> None:
     climbs steeply with the seed tier, so lending them that number would
     invent one.
     """
-    from chunksim.costing.heuristics import TITHE_SOURCE, _table_rates
-    from chunksim.remote.skill_tables import SkillRow
+    from engine.costing.heuristics import TITHE_SOURCE, _table_rates
+    from engine.remote.skill_tables import SkillRow
 
     chunk_info = ChunkInfo(
         {
@@ -1151,8 +1151,8 @@ def test_a_table_of_made_things_joins_on_output_and_not_on_items() -> None:
     the *assembly* step, not the blowing: it took the blowing's 122,500/hr
     with no glass charged against it, and won the Crafting climb with it.
     """
-    from chunksim.costing.heuristics import OUTPUT_ONLY_KINDS, _table_rates
-    from chunksim.remote.skill_tables import SkillRow
+    from engine.costing.heuristics import _table_rates
+    from engine.remote.skill_tables import SkillRow
 
     chunk_info = ChunkInfo(
         {
@@ -1173,30 +1173,31 @@ def test_a_table_of_made_things_joins_on_output_and_not_on_items() -> None:
     rows = (SkillRow(name="Empty light orb", level=87, xp_per_hour=122_500.0),)
     rated = _table_rates(chunk_info, {"glass": rows})
 
-    assert "glass" in OUTPUT_ONLY_KINDS
+    assert [kind.output_only for kind in TABLE_KINDS["Crafting"] if kind.name == "glass"] == [True]
     assert set(rated) == {"Craft an ~|empty light orb|~"}, "the blowing, not the assembly"
 
 
 def test_the_declared_config_branches_are_the_ones_load_reads() -> None:
     """**A list that has to be remembered is a list that goes stale.**
 
-    `CONFIG_BRANCHES` is what anything handing a user an editable path speaks,
+    `CONFIG_BRANCHES` is what the GUI hands a user an editable path by,
     so a branch `load` reads but this omits is a correction nobody can be
     pointed at, and one it names that `load` ignores is a path that silently
     does nothing. Read out of the source rather than restated, because
     restating it is the failure.
     """
-    from chunksim.costing import heuristics as module
+    from chunksim.gui.knobs import CONFIG_BRANCHES
+    from engine.costing import heuristics as module
 
     source = pathlib.Path(module.__file__).read_text(encoding="utf-8")
     read = {
         found or fallback
         for found, fallback in re.findall(
-            r'_entries\(config, "([a-z_]+)"\)|_mapping\(config, "([a-z_]+)"\)', source
+            r'\bentries\(config, "([a-z_]+)"|\bmapping\(config, "([a-z_]+)"\)', source
         )
     }
 
-    assert read == set(module.CONFIG_BRANCHES)
+    assert read == set(CONFIG_BRANCHES)
 
 
 def test_a_shop_bundle_is_divided_out_of_the_scraped_price() -> None:
@@ -1205,7 +1206,7 @@ def test_a_shop_bundle_is_divided_out_of_the_scraped_price() -> None:
     `displayname=Blighted surge sack (x50)`, and `displayname` is exposed
     nowhere in the `storeline` bucket - so the scrape prices one sack at ten
     points, fifty times the truth."""
-    from chunksim.costing.heuristics import SHOP_BUNDLES, load
+    from engine.costing.heuristics import SHOP_BUNDLES, load
 
     assert SHOP_BUNDLES[("PvP Arena Rewards", "Blighted surge sack")] == 50.0
 
@@ -1227,29 +1228,32 @@ def test_stock_and_restock_round_trip_through_the_written_config() -> None:
     `wiki_rates.json` and `load()` is what reads it back - a figure that
     survives the price but not the trip through disk quietly ungates every
     shop route the day a checkout re-scrapes."""
-    from chunksim.costing.heuristics import load
-    from chunksim.remote.stores import ShopPrice
+    from engine.costing.heuristics import load
+    from engine.remote.config import as_dict
+    from engine.remote.stores import ShopPrice
 
     entry = ShopPrice(price=100.0, currency="Coins", stock=1, restock_seconds=21_600.0)
 
-    heuristics = load({"shops": {"Toci's Gem Store": {"Uncut ruby": entry.as_dict()}}})
+    heuristics = load({"shops": {"Toci's Gem Store": {"Uncut ruby": as_dict(entry)}}})
 
-    assert heuristics.shop_limits("Toci's Gem Store", "Uncut ruby") == (1, 21_600.0)
+    line = heuristics.shop_prices["Toci's Gem Store"]["Uncut ruby"]
+    assert (line.stock, line.restock_seconds) == (1, 21_600.0)
 
 
 def test_a_shop_line_with_no_scraped_limits_is_unknown_not_unlimited() -> None:
     """The hand-curated `DEFAULT_SHOP_PRICES` table and any pre-existing
-    scrape predate `stock`/`restock_seconds` entirely, so `shop_limits` must
-    hand back `(None, None)` rather than inventing a number."""
-    from chunksim.costing.heuristics import Heuristics
-    from chunksim.remote.stores import ShopPrice
+    scrape predate `stock`/`restock_seconds` entirely, so a line
+    without them says `(None, None)` rather than inventing a number."""
+    from engine.costing.heuristics import Heuristics
+    from engine.remote.stores import ShopPrice
 
     heuristics = Heuristics(
         shop_prices={"Shop": {"Thing": ShopPrice(price=1.0, currency="Coins")}}
     )
 
-    assert heuristics.shop_limits("Shop", "Thing") == (None, None)
-    assert heuristics.shop_limits("Nowhere", "Anything") == (None, None)
+    line = heuristics.shop_prices["Shop"]["Thing"]
+    assert (line.stock, line.restock_seconds) == (None, None)
+    assert "Nowhere" not in heuristics.shop_prices
 
 
 def test_emirs_arena_pays_for_losing() -> None:
@@ -1258,10 +1262,10 @@ def test_emirs_arena_pays_for_losing() -> None:
 
     The win figure (16, up to 26 on a streak) is deliberately not modelled:
     winning a PvP fight is not something this project can promise anybody."""
-    from chunksim.costing.heuristics import (
+    from engine.costing.heuristics import (
         DEFAULT_CURRENCY_PER_HOUR, Heuristics, SHOP_BUNDLES,
     )
-    from chunksim.remote.stores import ShopPrice
+    from engine.remote.stores import ShopPrice
 
     assert DEFAULT_CURRENCY_PER_HOUR["PvP Arena Rewards:Points"] == 360.0
 
@@ -1284,7 +1288,7 @@ def test_the_ranging_guild_sells_by_the_bundle() -> None:
     once for 140 Archery tickets" - and the count lives in `displayname`,
     which the `storeline` bucket does not expose. So the scrape prices one
     bolttip at the whole bundle's cost, thirty times the truth."""
-    from chunksim.costing.heuristics import SHOP_BUNDLES
+    from engine.costing.heuristics import SHOP_BUNDLES
 
     shop = "Ranging Guild Ticket Exchange"
     assert SHOP_BUNDLES[(shop, "Barb bolttips")] == 30.0
@@ -1295,7 +1299,7 @@ def test_the_ranging_guild_sells_by_the_bundle() -> None:
 def test_an_unbundled_row_in_the_same_shop_is_untouched() -> None:
     """Three of the shop's six rows carry a count and three do not - a rule
     over the shop would divide a coif by something."""
-    from chunksim.costing.heuristics import SHOP_BUNDLES
+    from engine.costing.heuristics import SHOP_BUNDLES
 
     shop = "Ranging Guild Ticket Exchange"
     for name in ("Coif", "Studded body", "Green d'hide body"):

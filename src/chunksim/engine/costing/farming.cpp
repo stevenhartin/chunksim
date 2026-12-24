@@ -172,7 +172,15 @@ Sym patch_key(const Challenge& challenge) {
 // the challenge states no `Output` for a crop and its verb-stripped words
 // are a sentence. Doses of vocabulary are stripped in the order they matter:
 // the `grimy ` prefix first, then `CROP_ALIASES`.
-const Crop* crop_for(std::string_view task, const std::unordered_map<std::string, const Crop*>& by_name) {
+using ByName = std::unordered_map<std::string, const Crop*>;  // lower-cased
+
+ByName by_name_of(const std::vector<Crop>& crops) {
+  ByName out;
+  for (const Crop& crop : crops) out[py::lower(str(crop.name))] = &crop;
+  return out;
+}
+
+const Crop* crop_for(std::string_view task, const ByName& by_name) {
   const std::size_t open = task.find("~|");
   if (open == std::string_view::npos) return nullptr;
   task.remove_prefix(open + 2);
@@ -297,8 +305,7 @@ OMap<Sym> refused(const Nested& valid, const std::vector<Crop>& crops, const Chu
   if (reachable.empty()) return found;
   OMap<Sym> winners;
   for (const Run& run : plan_for(crops, 99, rates).runs) winners[run.key] = run.crop;
-  std::unordered_map<std::string, const Crop*> by_name;
-  for (const Crop& crop : crops) by_name[py::lower(str(crop.name))] = &crop;
+  const ByName by_name = by_name_of(crops);
   for (const auto& [task, _] : reachable) {
     const Crop* crop = crop_for(str(task), by_name);
     Sym key = kNoSym;

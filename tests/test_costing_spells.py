@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from chunksim.costing import spells
-from chunksim.costing.heuristics import MaterialCost, Rate
-from chunksim.model.chunkinfo import ChunkInfo
+from engine.costing import spells
+from engine.costing.heuristics import MaterialCost, Rate
+from engine.model.chunkinfo import ChunkInfo
 
 _ALCH = "Cast ~|high level alchemy|~"
 _CAMELOT = "Cast ~|camelot teleport|~"
@@ -294,7 +294,7 @@ class TestSpellSacks:
 
         found = spells.with_sacks({**self._COSTS, self._SACK: mine}, self._CHALLENGES)
 
-        assert found[self._SACK] is mine
+        assert found[self._SACK] == mine
 
     def test_a_variant_whose_base_is_unknown_is_skipped(self) -> None:
         assert self._SACK not in spells.with_sacks({}, self._CHALLENGES)
@@ -382,9 +382,9 @@ class TestAStatedCadence:
         """The other five the wiki leaves untimed belong to
         `costing/oneoff.py`: their wait is a drop table's or a growth
         clock's, so a figure from the cast would answer the wrong question."""
-        from chunksim.costing import oneoff
+        from engine.costing import oneoff
 
         for task in spells.STATED_TICKS:
-            assert oneoff.reason(task) == ""
-        assert oneoff.reason("Cast ~|basic reanimation|~")
-        assert oneoff.reason("Cast ~|resurrect crops|~")
+            assert task not in oneoff.reasons()
+        assert oneoff.reasons()["Cast ~|basic reanimation|~"]
+        assert oneoff.reasons()["Cast ~|resurrect crops|~"]

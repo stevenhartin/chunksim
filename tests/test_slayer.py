@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing.levels import TaskGate
-from chunksim.costing.slayer import MasterRate, TaskRate
+from engine.costing.levels import TaskGate
+from engine.costing.slayer import MasterRate, TaskRate
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.costing.heuristics import (
+from engine.model.chunkinfo import ChunkInfo
+from engine.costing.heuristics import (
     DEFAULT_SLAYER_XP_PER_HOUR,
     streak_factor,
     Heuristics,
@@ -23,7 +23,7 @@ from chunksim.costing.heuristics import (
     SlayerTask,
     Superior,
 )
-from chunksim.costing.slayer import (
+from engine.costing.slayer import (
     best_modelled_candidate,
     MasterRate,
     SheetFormatError,
@@ -1152,7 +1152,7 @@ def test_best_master_passes_over_a_blocked_master_for_a_slower_sound_one() -> No
     blocked = MasterRate(master="Fast", xp_per_hour=50_000.0, points_delta=-5.0)
     sound = MasterRate(master="Slow", xp_per_hour=10_000.0, points_delta=+5.0)
 
-    assert best_master([blocked, sound]) is sound
+    assert best_master([blocked, sound]) == sound
 
 
 def test_best_master_still_answers_when_every_master_is_blocked() -> None:
@@ -1161,7 +1161,7 @@ def test_best_master_still_answers_when_every_master_is_blocked() -> None:
     fast = MasterRate(master="Fast", xp_per_hour=50_000.0, points_delta=-5.0)
     slow = MasterRate(master="Slow", xp_per_hour=10_000.0, points_delta=-5.0)
 
-    assert best_master([fast, slow]) is fast
+    assert best_master([fast, slow]) == fast
 
 
 class TestTheMastersReachTheReport:
@@ -1195,7 +1195,7 @@ class TestTheMastersReachTheReport:
 
     def test_the_join_is_upstreams_own_npcs(self) -> None:
         """Exact where the task's own words carry a *place* as well."""
-        from chunksim.costing.slayer import master_tasks
+        from engine.costing.slayer import master_tasks
 
         found = master_tasks(self._CHALLENGES)
 
@@ -1203,7 +1203,7 @@ class TestTheMastersReachTheReport:
         assert found["Nieve"].endswith("in Tree Gnome Stronghold")
 
     def test_a_band_a_master_at_upstreams_level(self) -> None:
-        from chunksim.costing.slayer import methods
+        from engine.costing.slayer import methods
 
         rates = [
             MasterRate(master="Nieve", xp_per_hour=58_617.0),
@@ -1217,8 +1217,8 @@ class TestTheMastersReachTheReport:
     def test_the_provenance_is_the_models_own_self_assessment(self) -> None:
         """`MasterRate.unpriced` is the share of a master's list folded in at
         the default - a rate with a hole in it is `inferred`."""
-        from chunksim.costing.gathering import CONFIRMED, INFERRED
-        from chunksim.costing.slayer import methods
+        from engine.costing.gathering import CONFIRMED, INFERRED
+        from engine.costing.slayer import methods
 
         rates = [
             MasterRate(master="Nieve", xp_per_hour=1.0, unpriced=0.0),
@@ -1229,7 +1229,7 @@ class TestTheMastersReachTheReport:
         assert found == {"Nieve": CONFIRMED, "Duradel": INFERRED}
 
     def test_a_master_the_map_cannot_reach_gets_no_band(self) -> None:
-        from chunksim.costing.slayer import methods
+        from engine.costing.slayer import methods
 
         rates = [MasterRate(master="Nieve", xp_per_hour=1.0)]
         only_duradel = {
@@ -1241,24 +1241,24 @@ class TestTheMastersReachTheReport:
         assert methods(rates, self._CHALLENGES, only_duradel) == {}
 
     def test_a_zero_rate_is_not_a_band(self) -> None:
-        from chunksim.costing.slayer import methods
+        from engine.costing.slayer import methods
 
         rates = [MasterRate(master="Nieve", xp_per_hour=0.0)]
 
         assert methods(rates, self._CHALLENGES, self._VALID) == {}
 
     def test_nothing_at_all_where_no_master_is_reachable(self) -> None:
-        from chunksim.costing.slayer import methods
+        from engine.costing.slayer import methods
 
         assert methods([], self._CHALLENGES, self._VALID) == {}
 
     def test_it_is_wired_in(self) -> None:
         import pathlib
 
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         source = pathlib.Path(inputs.__file__).read_text(encoding="utf-8")
-        assert "slayer_model.methods(" in source
+        assert "slayer::methods(" in source
 
 
 class TestTheGateJoinsToTheMastersOwnKey:

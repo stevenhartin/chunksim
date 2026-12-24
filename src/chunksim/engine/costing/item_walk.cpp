@@ -1,6 +1,7 @@
 #include "costing/item_walk.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdio>
@@ -18,6 +19,8 @@ constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kShopTripSeconds = 30.0, kShopTripItems = 27.0, kWorldHopSeconds = 10.0;
 constexpr double kSpawnPickupSeconds = 0.6, kSpawnHopsPerHour = 3600.0 / kWorldHopSeconds;
 constexpr double kShopRestockCutoff = 3600.0;
+// Only what is made out of something has materials to show.
+constexpr std::array<std::string_view, 2> kDrillableRoutes{"make", "recipe"};
 constexpr double kDominantShare = 0.99, kPackUnits = 100.0;
 constexpr std::size_t kMaxActive = 64;
 constexpr int kMaxRounds = 8;
@@ -27,7 +30,78 @@ constexpr const char* kGathering[] = {"Woodcutting", "Mining", "Fishing", "Hunte
 std::string whole(double value) { return py::fixed(value, 0, true); }
 using py::general;
 
+// A challenge's materials as it names them, `*` and all.
+std::vector<Sym> materials_of(const Challenge& c) {
+  std::vector<Sym> out;
+  if (const Value* refs = get(*c.raw, "Items"); refs != nullptr && refs->as_list() != nullptr)
+    for (const Value& ref : *refs->list)
+      if (ref.is_str()) out.push_back(ref.s);
+  return out;
+}
+std::string unmarked(Sym material) { return py::replace_all(str(material), "*", ""); }
+
+// How many of its output one go at a challenge hands over: a pack holds a
+// hundred, unless what comes out is a roll on a table.
+double pack_units(const Challenge& c) {
+  if (c.output == kNoSym || str(c.output).ends_with(" loot")) return 1.0;
+  const bool pack = std::ranges::any_of(
+      materials_of(c), [](Sym material) { return py::lower(py::strip(unmarked(material))).ends_with(" pack"); });
+  return pack ? kPackUnits : 1.0;
+}
+
+// `Attack potion(2)` -> (`Attack potion`, 2).
+std::optional<std::pair<std::string, int>> dose_of(const std::string& name) {
+  if (name.size() < 4 || name.back() != ')' || name[name.size() - 3] != '(') return std::nullopt;
+  const char digit = name[name.size() - 2];
+  if (digit < '1' || digit > '4') return std::nullopt;
+  return std::pair(name.substr(0, name.size() - 3), digit - '0');
+}
+
+KillRate base_kills(const WalkInputs& in, Sym monster) {
+  if (const KillRate* found = in.monsters.find(monster)) return *found;
+  if (in.boss_monsters.contains(monster)) return {20.0, true};
+  return {in.slayer_monsters.contains(monster) ? 60.0 : 150.0, true};
+}
+// A table can be keyed by the raid itself, which nothing gives a kill rate for: its run stands in.
+double provider_kills_per_hour(const WalkInputs& in, Sym provider) {
+  const KillRate rate = base_kills(in, provider);
+  const double* run = rate.defaulted ? in.run_seconds.find(provider) : nullptr;
+  return run != nullptr && *run != 0 ? 3600.0 / *run : rate.value;
+}
+Sym provider_knob(const WalkInputs& in, Sym provider) {
+  return intern((in.run_seconds.contains(provider) ? "runs/" : "monsters/") + str(provider));
+}
+
+// One monster that drops an item, with everything about it settled but how many are wanted.
+struct KillFact {
+  std::int64_t at;
+  Sym provider;
+  double chance, per_kill, kph;
+  const std::vector<Assignment>* masters;
+};
+double kills_for(double chance, double per_kill, double quantity, bool amortise) {
+  return amortise ? quantity / per_kill : std::max(1 / chance, quantity / per_kill);
+}
+std::pair<double, const Assignment*> fact_hours(const KillFact& fact, double quantity, bool amortise) {
+  const double kills = kills_for(fact.chance, fact.per_kill, quantity, amortise);
+  if (fact.masters == nullptr) return {kills / fact.kph, nullptr};
+  return on_task(*fact.masters, kills, fact.kph);
+}
+
 }  // namespace
+
+std::pair<double, const Assignment*> on_task(const std::vector<Assignment>& masters, double kills, double kph) {
+  double best = kInf;
+  const Assignment* won = nullptr;
+  for (const Assignment& master : masters) {
+    const double hours = std::max(1.0, kills / master.count) * (master.wait + master.count / kph);
+    if (hours < best) {
+      best = hours;
+      won = &master;
+    }
+  }
+  return {best, won};
+}
 
 std::optional<double> parse_quantity(std::string_view raw) {
   std::string cleaned;
@@ -160,12 +234,6 @@ struct ItemWalk::Impl {
     const Dict* table;
     std::vector<std::pair<double, double>> rolls;  // chance, stack
   };
-  struct KillFact {
-    std::int64_t at;
-    Sym provider;
-    double chance, per_kill, kph;
-    const std::vector<Assignment>* masters;
-  };
   struct Live { std::int64_t at; const Route* route; };
   struct Task {
     std::int64_t at;
@@ -273,17 +341,6 @@ struct ItemWalk::Impl {
     return drop_rates.emplace(key, best).first->second;
   }
 
-  KillRate base_kills(Sym monster) const {
-    if (const KillRate* found = in.monsters.find(monster)) return *found;
-    if (in.boss_monsters.contains(monster)) return {20.0, true};
-    return {in.slayer_monsters.contains(monster) ? 60.0 : 150.0, true};
-  }
-  double kills_per_hour(Sym provider) const {
-    const KillRate rate = base_kills(provider);
-    const double* run = rate.defaulted ? in.run_seconds.find(provider) : nullptr;
-    return run != nullptr && *run != 0 ? 3600.0 / *run : rate.value;
-  }
-
   std::optional<double> currency_rate(Sym currency, Sym shop) {
     const std::uint64_t key = pair_key(currency, shop);
     if (const auto it = currency_rates.find(key); it != currency_rates.end()) return it->second;
@@ -352,13 +409,11 @@ struct ItemWalk::Impl {
     if (const double* v = in.superior_table.find(item)) out.superior_share = *v;
     out.reachable = in.reachable_lower.contains(lowered);
     out.recipes = in.recipes->find(lowered);
-    if (name.size() >= 4 && name.back() == ')' && name[name.size() - 3] == '(' && name[name.size() - 2] >= '1' &&
-        name[name.size() - 2] <= '4') {
-      out.dose = name[name.size() - 2] - '0';
+    if (const auto dosed = dose_of(name)) {
+      out.dose = dosed->second;
       for (int other = 1; other <= 4; ++other)
         if (other != out.dose)
-          out.doses.push_back({intern(name.substr(0, name.size() - 3) + "(" + std::to_string(other) + ")"),
-                               static_cast<double>(other)});
+          out.doses.push_back({intern(dosed->first + "(" + std::to_string(other) + ")"), static_cast<double>(other)});
     }
     if (const std::vector<Route>* sources = in.world->item_sources.find(item))
       for (std::size_t i = 0; i < sources->size(); ++i) add_source(out, item, (*sources)[i], static_cast<std::int64_t>(i));
@@ -381,7 +436,7 @@ struct ItemWalk::Impl {
     }
     const auto rates = rates_for(route.provider, item);
     if (!rates || rates->chance <= 0 || rates->per_kill <= 0) return;
-    const double kph = kills_per_hour(route.provider);
+    const double kph = provider_kills_per_hour(in, route.provider);
     if (kph <= 0) return;
     const std::vector<Assignment>* masters = in.task_gates.find(route.provider);
     if (masters != nullptr && masters->empty()) return;
@@ -397,17 +452,12 @@ struct ItemWalk::Impl {
     const double* action = in.action_seconds.find(route.provider);
     out.has_action = action != nullptr;
     out.action = action != nullptr ? *action : kDefaultActionSeconds;
-    bool consumed = false, pack = false;
-    if (const Value* refs = get(*c.raw, "Items"); refs != nullptr && refs->as_list() != nullptr)
-      for (const Value& ref : *refs->list) {
-        if (!ref.is_str()) continue;
-        const std::string& text = str(ref.s);
-        consumed = consumed || text.find('*') != std::string::npos;
-        const std::string bare = py::replace_all(text, "*", "");
-        out.items.push_back(intern(bare));
-        pack = pack || py::lower(py::strip(bare)).ends_with(" pack");
-      }
-    out.units = pack && out.has_output && !str(c.output).ends_with(" loot") ? kPackUnits : 1.0;
+    bool consumed = false;
+    for (const Sym material : materials_of(c)) {
+      consumed = consumed || str(material).find('*') != std::string::npos;
+      out.items.push_back(intern(unmarked(material)));
+    }
+    out.units = pack_units(c);
     const bool makes_it = out.has_output && c.output == item;
     if (makes_it && !out.has_action) {
       const Value* monsters = get(*c.raw, "Monsters");
@@ -636,33 +686,7 @@ struct ItemWalk::Impl {
     return held;
   }
 
-  static double kills_for(double chance, double per_kill, double quantity, bool amortise) {
-    return amortise ? quantity / per_kill : std::max(1 / chance, quantity / per_kill);
-  }
-
-  static std::pair<double, const Assignment*> on_task(const std::vector<Assignment>& masters, double kills,
-                                                      double kph) {
-    double best = kInf;
-    const Assignment* won = nullptr;
-    for (const Assignment& master : masters) {
-      const double hours = std::max(1.0, kills / master.count) * (master.wait + master.count / kph);
-      if (hours < best) {
-        best = hours;
-        won = &master;
-      }
-    }
-    return {best, won};
-  }
-
-  static std::pair<double, const Assignment*> fact_hours(const KillFact& fact, double quantity, bool amortise) {
-    const double kills = kills_for(fact.chance, fact.per_kill, quantity, amortise);
-    if (fact.masters == nullptr) return {kills / fact.kph, nullptr};
-    return on_task(*fact.masters, kills, fact.kph);
-  }
-
-  Sym knob_of(Sym provider) const {
-    return intern((in.run_seconds.contains(provider) ? "runs/" : "monsters/") + str(provider));
-  }
+  Sym knob_of(Sym provider) const { return provider_knob(in, provider); }
   static Sym wait_knob(const Assignment& sent) {
     return intern("wait/" + str(sent.master) + "/" + str(sent.task));
   }
@@ -733,7 +757,7 @@ struct ItemWalk::Impl {
     if (superior.spawn_rate <= 0 || !in.available.contains(superior.base)) return nullptr;
     const auto rates = rates_for(superior.name, item);
     if (!rates || rates->chance <= 0 || rates->per_kill <= 0) return nullptr;
-    const double kph = base_kills(superior.base).value;
+    const double kph = base_kills(in, superior.base).value;
     if (kph <= 0) return nullptr;
     const double kills = 1 / superior.spawn_rate * kills_for(rates->chance, rates->per_kill, quantity, amortise);
     double hours = kills / kph;
@@ -883,12 +907,13 @@ struct ItemWalk::Impl {
   }
 
   const Priced* candidate(Sym item, std::string_view route, Sym provider) {
+    if (!std::ranges::contains(kDrillableRoutes, route)) return nullptr;
     const Item& it = item_of(item);
     if (route == "make") {
       const auto task = std::ranges::find(it.tasks, provider, &Task::provider);
       return task == it.tasks.end() ? nullptr : task_hours(item, *task, 1.0, true, true);
     }
-    return route == "recipe" ? recipe_hours(it, item, 1.0, true, true) : nullptr;
+    return recipe_hours(it, item, 1.0, true, true);
   }
 };
 

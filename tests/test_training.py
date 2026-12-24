@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from chunksim.costing.heuristics import ComputedMethod, Heuristics, Rate
-from chunksim.costing.recipe_rates import RECIPE_SOURCE
-from chunksim.costing.training import (
+from engine.costing.heuristics import ComputedMethod, Heuristics, Rate
+from engine.costing.recipe_rates import RECIPE_SOURCE
+from engine.costing.training import (
     MaterialNode,
     TrainingOption,
     quest_xp_grants,
@@ -18,16 +18,16 @@ from chunksim.costing.training import (
     training_bands,
     training_options,
 )
-from chunksim.derive.challenges import ChallengeResult
-from chunksim.derive.pipeline import Derived, MapState
-from chunksim.derive.active_tasks import TaskClassification
-from chunksim.derive.bis import BisResult
-from chunksim.derive.other_tasks import CategoryTasks, OtherTasks, TaskGroup
-from chunksim.derive.search import build_world_index
-from chunksim.derive.sources import SourceIndex
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.model.experience import MAX_LEVEL, level_for_xp, xp_between, xp_for_level
-from chunksim.remote.recipes import Material, Recipe
+from engine.derive.challenges import ChallengeResult
+from engine.derive.pipeline import Derived, MapState
+from engine.derive.active_tasks import TaskClassification
+from engine.derive.bis import BisResult
+from engine.derive.other_tasks import CategoryTasks, OtherTasks, TaskGroup
+from engine.derive.search import build_world_index
+from engine.derive.sources import SourceIndex
+from engine.model.chunkinfo import ChunkInfo
+from engine.model.experience import MAX_LEVEL, level_for_xp, xp_between, xp_for_level
+from engine.remote.recipes import Material, Recipe
 
 
 
@@ -137,7 +137,7 @@ class TestAModelBeatsAScrapeForTheSameTask:
                     ),
                 )
             },
-            **extra,  # type: ignore[arg-type]
+            **extra,
         )
 
     def test_the_scrape_is_dropped_where_a_model_names_the_task(self) -> None:
@@ -563,8 +563,8 @@ def test_a_computed_rate_is_not_charged_for_its_materials_twice() -> None:
     computed rate and were charged twice, against 58 with a guide rate that
     were correct.
     """
-    from chunksim.costing.recipe_rates import RECIPE_SOURCE
-    from chunksim.costing.training import _material_cost
+    from engine.costing.recipe_rates import RECIPE_SOURCE
+    from engine.costing.training import _material_cost
 
     heuristics = Heuristics(material_seconds_per_xp={"Build a ~|4-poster|~": 0.05})
 

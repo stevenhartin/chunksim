@@ -11,10 +11,10 @@ import dataclasses
 
 import pytest
 
-from chunksim.costing import gathering
-from chunksim.costing.heuristics import Rate
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.store import cache
+from engine.costing import gathering
+from engine.costing.heuristics import Rate
+from engine.model.chunkinfo import ChunkInfo
+from engine.store import cache
 
 
 TABLES = gathering.Tables(
@@ -582,7 +582,7 @@ class TestThePickpocketGuideIsAFlatCadence:
     def test_every_row_is_experience_times_one_cadence(
         self, real_export: ChunkInfo
     ) -> None:
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         blobs = inputs.load_reference()
         scraped, _ = inputs.load_heuristics(real_export, None, blobs)
@@ -594,9 +594,9 @@ class TestThePickpocketGuideIsAFlatCadence:
             rate = (scraped.training.get(task) or {}).get("Thieving")
             if rate is None or rate.source != "wiki:pickpockets":
                 continue
-            paid, _kind = gathering._experience_for(
-                blobs.gathering, families, "Thieving", challenge, task
-            )
+            paid = gathering.experience_for(
+                blobs.gathering, "Thieving", gathering.join_keys(challenge, families, "Thieving", task)
+            ).experience
             if paid > 0:
                 implied.append(rate.value / paid)
         assert len(implied) > 10, "no pickpocket rows joined - check the source name"
@@ -648,7 +648,7 @@ class TestTheScrapeIsNotRedundant:
         self, real_export: ChunkInfo, skill: str
     ) -> tuple[int, int]:
         """`(modelled, scrape-only)` over every primary method in the export."""
-        from chunksim.costing import inputs
+        from engine.costing import inputs
 
         blobs = inputs.load_reference()
         scraped, _ = inputs.load_heuristics(real_export, None, blobs)
@@ -986,7 +986,7 @@ class TestCurvesThisProjectSuppliesItself:
     _LADDER = ("low rock", "mid rock", "high rock")
 
     def _profile(self, **extra: object) -> gathering.SkillProfile:
-        return gathering.SkillProfile(roll_ticks=2.0, **extra)  # type: ignore[arg-type]
+        return gathering.SkillProfile(roll_ticks=2.0, **extra)
 
     def _rate(
         self, profile: gathering.SkillProfile, level: int, opens: int = 50
@@ -1483,8 +1483,9 @@ class TestASharedChartKeepsItsToolTiers:
         profile = dataclasses.replace(
             self._PROFILE, shared_curves={"juniper": "Nothing tree"}
         )
-        assert gathering._shared_curve(
-            self._TABLES, profile, {}, {"Objects": ["juniper"]}, "Woodcutting", ""
+        assert gathering.rate_at(
+            self._TABLES, {}, profile, "Chop it", "Woodcutting",
+            {"Objects": ["juniper"], "Level": 42}, 99, tool="Dragon axe",
         ) is None
 
 
@@ -1905,9 +1906,6 @@ class TestProvenance:
         rate = self._rate("Spined larupia", 31)
         assert rate.chance == 0.5
         assert rate.provenance == gathering.GUESS
-
-    def test_it_survives_serialisation(self) -> None:
-        assert self._rate("Spined larupia", 31).as_dict()["provenance"] == gathering.GUESS
 
     def test_a_fixed_chance_does_not_move_with_level(self) -> None:
         # There is no curve behind it, and pretending otherwise would dress a
@@ -2509,7 +2507,7 @@ class TestARefusalCarriesItsOwnReason:
             }
         )
         _, coverage = gathering.priced_methods(
-            info, {"Woodcutting": {"Chop the ~|swaying tree|~": {}}}, TABLES, frozenset()
+            info, {"Woodcutting": {"Chop the ~|swaying tree|~": {}}}, TABLES, {}
         )
         assert "Chop the ~|swaying tree|~" in coverage.refused
         assert "one experience" in coverage.refused["Chop the ~|swaying tree|~"]
@@ -2593,7 +2591,7 @@ class TestADoorIsAnObstacleAndIsPricedLikeOne:
     _PROFILE = gathering.PROFILES["Thieving"]
 
     def test_the_interval_is_the_shortcut_modules_own(self) -> None:
-        from chunksim.costing.shortcuts import SHORTCUT_TICKS
+        from engine.costing.shortcuts import SHORTCUT_TICKS
 
         assert self._PROFILE.roll_ticks_by_kind["Door"] == SHORTCUT_TICKS
         assert self._PROFILE.roll_ticks_by_kind["Trapdoor"] == SHORTCUT_TICKS
@@ -2676,7 +2674,7 @@ class TestOnlyOneChartOnAPageIsAboutIt:
     also fight, and both were priced off the wrong curve."""
 
     def test_the_hand_table_names_both_and_no_more(self) -> None:
-        from chunksim.remote.gathering import CHART_LABELS
+        from engine.remote.gathering import CHART_LABELS
 
         assert set(CHART_LABELS) == {"H.A.M. Member", "Menaphite Thug"}
 

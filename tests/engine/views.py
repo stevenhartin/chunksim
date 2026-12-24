@@ -102,7 +102,6 @@ class ChunkInfo:
         "sections": "sections",
         "skill_items": "skillItems",
         "slayer_monsters": "slayerMonsters",
-        "walkable_chunks": "walkableChunks",
     }
 
     def __getattr__(self, name: str) -> Any:
@@ -111,6 +110,8 @@ class ChunkInfo:
         if branch := self._BRANCHES.get(name):
             held = self.data.get(branch)
             return held if isinstance(held, dict) else {}
+        if name == "walkable_chunks":
+            return list(self.data.get("walkableChunks") or ())
         return getattr(self._compiled, name)
 
 

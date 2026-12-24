@@ -12,6 +12,8 @@ namespace {
 
 // One game tick, in seconds. The whole engine runs on it.
 constexpr double kTickSeconds = 0.6;
+// What `Rate.source` and `Rate.match` say of a rate this module computed.
+const Sym kRecipeSource = intern("recipe"), kComputedMatch = intern("computed");
 // Seconds one bank trip costs: the walk, the withdraw, the walk back.
 //
 // **Calibrated rather than fitted afresh, and the distinction matters.**
@@ -439,22 +441,58 @@ Refs material_candidates(const Challenge& challenge, const Refs& recipes, const 
 }
 
 using ByOutput = std::unordered_map<std::string, Refs>;
+using Siblings = std::unordered_map<std::string, std::vector<const Challenge*>>;
 // `recipes` grouped by the item they produce, order preserved.
 //
 // Several recipes can make one item - `Bronze bar` has three - so this is a
 // tuple per output rather than a single winner. Which of them a map can
 // actually use is not knowable from the export; `rate_for` takes the fastest
 // that prices.
-ByOutput index_recipes(const std::vector<RecipeRow>& rows, const OMap<Sym>& aliases) {
+OMap<Refs> index_recipes(const std::vector<RecipeRow>& rows) {
   OMap<Refs> grouped;
   for (const RecipeRow& recipe : rows) grouped[recipe.output].push_back(&recipe);
-  ByOutput plain;
-  for (auto& [output, found] : grouped) plain[py::lower(str(output))] = std::move(found);
-  ByOutput merged = plain;
+  return grouped;
+}
+// `by_output` with each alias registered alongside the name it renames.
+//
+// **Additive, never overriding.** An alias that collides with a name the
+// recipes already answer to is dropped: the wiki redirecting `X` to `Y` says
+// nothing about a *recipe* whose own output is `X`, and letting the redirect
+// win there would trade a real join for a guessed one.
+ByOutput with_aliases(const ByOutput& by_output, const OMap<Sym>& aliases) {
+  ByOutput merged = by_output;
   for (const auto& [alias, target] : aliases)
-    if (const auto found = plain.find(py::lower(str(target))); found != plain.end())
+    if (const auto found = by_output.find(py::lower(str(target))); found != by_output.end())
       merged.try_emplace(py::lower(str(alias)), found->second);
   return merged;
+}
+
+// `(output, recipes)` for the `Output` join alone. Where `Output` and `Items`
+// disagree, the pair that agrees with a recipe is the one taken: upstream files
+// `Mix a ~|divine magic potion|~` under `Divine ranging potion(3)`, and its own
+// `Items` say `Magic potion[+]`. **A preference, not a filter** - where nothing
+// the challenge owns joins, the first key still wins.
+std::optional<std::pair<Sym, Refs>> joined(const Challenge& challenge, const std::vector<std::string>& keys,
+                                           const ByOutput& by_output, const Siblings& siblings,
+                                           const OMap<Refs>& cuts) {
+  const std::string* output = nullptr;
+  for (const std::string& key : keys) {
+    const auto found = by_output.find(py::lower(key));
+    if (found == by_output.end()) continue;
+    const bool owned = std::ranges::any_of(
+        found->second, [&](const RecipeRow* recipe) { return names_material(*recipe, challenge); });
+    if (output == nullptr || owned) output = &key;
+    if (owned) break;
+  }
+  if (output == nullptr) return std::nullopt;
+  static const std::vector<const Challenge*> none;
+  const auto held = siblings.find(py::lower(*output));
+  const auto& kin = held == siblings.end() ? none : held->second;
+  const Sym made = intern(*output);
+  Refs candidates = material_candidates(
+      challenge, variant_candidates(challenge, by_output.at(py::lower(*output)), kin), kin);
+  if (fishcutting::is_cut_output(made)) candidates = fishcutting::unclaimed(candidates, cuts);
+  return std::pair{made, std::move(candidates)};
 }
 
 bool returned(const RecipeRow& recipe, const RecipeMaterial& material) {
@@ -486,6 +524,36 @@ Sym unroutable(const Refs& recipes, const Collect& collect) {
     for (const RecipeMaterial& material : recipe->materials)
       if (!returned(*recipe, material) && !collect(material.name, material.quantity)) return material.name;
   return intern("");
+}
+
+// Seconds for one whole action of `recipe`, and how many of them its materials
+// are, or nothing where either half is unknown.
+std::optional<std::pair<double, double>> action_seconds(const RecipeRow& recipe, const Collect& collect,
+                                                        const OMap<double>& stated_ticks = {}) {
+  const auto materials = material_seconds(recipe, collect);
+  const auto ticks = ticks_for(recipe, stated_ticks);
+  if (!ticks || !materials) return std::nullopt;
+  return std::pair{kTickSeconds * *ticks + trip_seconds(recipe) + *materials, *materials};
+}
+
+// The fastest of `recipes` that prices end to end, and what it was made of.
+//
+// The materials are **summed, never recovered by subtracting the ticks back off
+// the total**. That subtraction left 4.4e-16 where a shop-bought material should
+// have been exactly zero, and every caller asking "did the materials cost
+// anything" got the wrong answer for seventeen of twenty-one methods.
+//
+// **Nothing drops the method, and drops its material cost with it - which
+// biases the wrong way**: see `refuse_dropped`.
+std::optional<Chosen> rate_for(const RecipeRefs& recipes, const Collect& collect, const OMap<double>& stated_ticks = {}) {
+  std::optional<Chosen> best;
+  for (const RecipeRow* recipe : recipes) {
+    const auto action = action_seconds(*recipe, collect, stated_ticks);
+    if (!action || action->first <= 0) continue;
+    const double rate = recipe->experience * 3600.0 / action->first;
+    if (!best || rate > best->rate) best = Chosen{recipe, rate, action->second};
+  }
+  return best;
 }
 
 OMap<Sym> interned(const Lut<const char*>& table) {
@@ -620,11 +688,13 @@ RecipeBook::RecipeBook(std::shared_ptr<const ChunkInfo> info, std::shared_ptr<co
         if (info_->at(id).defined) challenges.push_back(&info_->at(id));
     fishcutting::stated_ticks(challenges, rows, stated_);
 
-    const ByOutput by_output = index_recipes(rows, aliases);
+    ByOutput plain;
+    for (auto& [output, found] : index_recipes(rows)) plain[py::lower(str(output))] = std::move(found);
+    const ByOutput by_output = with_aliases(plain, aliases);
     const OMap<Refs> cuts = fishcutting::cut_recipes(challenges, rows);
     const OMap<Refs> tablets = lectern::tablet_recipes(challenges, rows);
     std::unordered_map<const Challenge*, std::vector<std::string>> keys;
-    std::unordered_map<std::string, std::vector<const Challenge*>> siblings;
+    Siblings siblings;
     for (const Challenge* challenge : challenges) {
       if (!challenge->primary) continue;
       std::vector<std::string>& held = keys[challenge];
@@ -642,17 +712,9 @@ RecipeBook::RecipeBook(std::shared_ptr<const ChunkInfo> info, std::shared_ptr<co
       if (const Refs* cut = cuts.find(challenge->name)) {
         join.output = cut->front()->output;
         join.candidates = *cut;
-      } else if (!held.empty()) {
-        const auto named = std::ranges::find_if(held, [&](const std::string& key) {
-          return std::ranges::any_of(by_output.at(py::lower(key)),
-                                     [&](const RecipeRow* recipe) { return names_material(*recipe, *challenge); });
-        });
-        const std::string& output = named == held.end() ? held.front() : *named;
-        const auto& kin = siblings[py::lower(output)];
-        join.output = intern(output);
-        join.candidates = material_candidates(
-            *challenge, variant_candidates(*challenge, by_output.at(py::lower(output)), kin), kin);
-        if (fishcutting::is_cut_output(join.output)) join.candidates = fishcutting::unclaimed(join.candidates, cuts);
+      } else if (auto found = costing::joined(*challenge, held, by_output, siblings, cuts)) {
+        join.output = found->first;
+        join.candidates = std::move(found->second);
       }
       if (!join.candidates.empty() || !join.tablets.empty()) joins[challenge->name] = std::move(join);
     }
@@ -667,20 +729,6 @@ std::optional<RecipeBook::Join> RecipeBook::joined(const OMap<Join>& joins, Sym 
       return Join{tablets.front()->output, std::move(tablets), {}};
   if (join->candidates.empty()) return std::nullopt;
   return Join{join->output, join->candidates, {}};
-}
-
-std::optional<Chosen> RecipeBook::rate_for(const RecipeRefs& recipes, const Collect& collect) const {
-  std::optional<Chosen> best;
-  for (const RecipeRow* recipe : recipes) {
-    const auto materials = material_seconds(*recipe, collect);
-    const auto ticks = ticks_for(*recipe, stated_);
-    if (!ticks || !materials) continue;
-    const double seconds = kTickSeconds * *ticks + costing::trip_seconds(*recipe) + *materials;
-    if (seconds <= 0) continue;
-    const double rate = recipe->experience * 3600.0 / seconds;
-    if (!best || rate > best->rate) best = Chosen{recipe, rate, *materials};
-  }
-  return best;
 }
 
 OMap<std::pair<Sym, double>> RecipeBook::challenge_experience(const Nested& valid) const {
@@ -720,14 +768,14 @@ std::pair<std::vector<ActionRate>, RecipeCoverage> RecipeBook::computed_rates(co
     for (const Sym task : tasks) {
       const auto join = joined(joins, task, valid);
       if (!join) continue;
-      const auto chosen = rate_for(join->candidates, collect);
+      const auto chosen = rate_for(join->candidates, collect, stated_);
       if (!chosen) {
         dropped.emplace_back(task, unroutable(join->candidates, collect));
         continue;
       }
       ++found;
       ActionRate rate{task, skill, chosen->rate, chosen->recipe->experience, *ticks_for(*chosen->recipe, stated_),
-                      chosen->materials, join->output, {}, costing::trip_seconds(*chosen->recipe),
+                      chosen->materials, join->output, {}, trip_seconds(*chosen->recipe),
                       chosen->recipe->variant};
       for (const RecipeMaterial& material : chosen->recipe->materials) rate.materials.push_back(material.name);
       priced.push_back(std::move(rate));
@@ -743,7 +791,7 @@ std::optional<Chosen> RecipeBook::recipe_for_task(const Nested& valid, Sym task,
   const OMap<Join>* joins = joins_.find(skill);
   if (joins == nullptr || !sub(valid, skill).contains(task)) return std::nullopt;
   const auto join = joined(*joins, task, valid);
-  return join ? rate_for(join->candidates, collect) : std::nullopt;
+  return join ? rate_for(join->candidates, collect, stated_) : std::nullopt;
 }
 
 std::string base_task(std::string_view task) {
@@ -758,7 +806,7 @@ void refuse_dropped(OMap<OMap<Rate>>& training, const OMap<Sym>& dropped, const 
 }
 
 void apply(OMap<OMap<Rate>>& training, const std::vector<ActionRate>& computed, const std::unordered_set<Sym>& pinned) {
-  static const Sym source = intern("recipe"), match = intern("computed"), unmatched = intern("default");
+  static const Sym unmatched = intern("default");
   // A recipe that could be any of several tasks says nothing about which.
   std::unordered_map<std::string, std::set<std::string>> seen;
   for (const ActionRate& rate : computed) seen[rate.key()].insert(base_task(str(rate.task)));
@@ -768,7 +816,7 @@ void apply(OMap<OMap<Rate>>& training, const std::vector<ActionRate>& computed, 
     const Rate* existing = skills == nullptr ? nullptr : skills->find(rate.skill);
     if (existing != nullptr && !replaceable(*existing)) continue;
     if (existing != nullptr && existing->match != unmatched && seen[rate.key()].size() > 1) continue;
-    training[rate.task][rate.skill] = {rate.xp_per_hour, source, match};
+    training[rate.task][rate.skill] = {rate.xp_per_hour, kRecipeSource, kComputedMatch};
   }
 }
 

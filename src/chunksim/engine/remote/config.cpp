@@ -217,7 +217,7 @@ void add_tithe(const ChunkInfo& info, const std::vector<SkillRow>& bands, Traini
     double rate = 0;
     for (const auto& [opens, paid] : steps)
       if (opens <= level->i) rate = paid;
-    if (rate != 0) rated[intern(task)][intern("Farming")] = rate_of(rate, "wiki:tithe", "computed");
+    if (rate != 0) rated[intern(task)][intern("Farming")] = rate_of(rate, costing::kTitheSource, "computed");
   }
 }
 

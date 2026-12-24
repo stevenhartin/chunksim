@@ -98,7 +98,7 @@ struct ActionRate {
   // `Superheat`, `Blast Furnace`, or empty for the ordinary one. Carried
   // because `_ambiguous` asks whether two tasks landed on the same recipe,
   // and `output` alone cannot answer that; see `variant_candidates`.
-  Sym variant = kNoSym;
+  Sym variant = intern("");
   // What this rate describes: a skill, an item, *which* way of making
   // it, and what it is made from.
   //
@@ -266,25 +266,6 @@ class RecipeBook {
   // that moves you is not a method, so the tablet is not a fallback here but
   // the answer.
   std::optional<Join> joined(const OMap<Join>& joins, Sym task, const Nested& valid) const;
-  // The fastest of `recipes` that prices end to end.
-  //
-  // `(recipe, rate, material seconds)` - the last **summed, never recovered by
-  // subtracting the ticks back off the total**. That subtraction left 4.4e-16
-  // where a shop-bought material should have been exactly zero, and every
-  // caller asking "did the materials cost anything" got the wrong answer for
-  // seventeen of twenty-one methods.
-  //
-  // **`None` drops the method, and drops its material cost with it - which
-  // biases the wrong way.** Refusing the *rate* is right: tick-math over inputs
-  // nothing can price is a made-up number. But `computed_rates` is also the
-  // only source of `material_seconds_per_xp`, so a method that keeps a scraped
-  // rate then ranks as though its inputs were free - and the inputs in question
-  // are precisely the ones too hard to price. Measured on both cached maps (60
-  // such methods on the reference map, 76 on the second) **not one wins a
-  // band**, so this is
-  // recorded rather than fixed; it would start to matter on a map whose Cooking
-  // or Crafting climb has nothing better to offer.
-  std::optional<Chosen> rate_for(const RecipeRefs& recipes, const Collect& collect) const;
 
   std::shared_ptr<const ChunkInfo> info_;
   std::shared_ptr<const Recipes> recipes_;

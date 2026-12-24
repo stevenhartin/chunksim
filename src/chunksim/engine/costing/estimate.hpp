@@ -260,17 +260,29 @@ Setup set_up(const Reference& reference, const MapState& state, const Derived& d
 // What a method's materials cost, off one walk.
 class MaterialWalk {
  public:
-  explicit MaterialWalk(Setup setup) : setup(std::move(setup)) {}
+  // `aliases` is a recipe's word for a material -> the export's.
+  explicit MaterialWalk(Setup setup, OMap<Sym> aliases = material_aliases())
+      : setup(std::move(setup)), aliases_(std::move(aliases)) {}
   // `(item, quantity) -> seconds`, or `None` where there is no route.
   std::optional<double> seconds(Sym item, double quantity);
   // `(item, quantity, skill) -> experience in that skill along the route`.
   double experience(Sym item, double quantity, Sym skill);
+  // What it is priced off: the rates as `set_up` left them, and the world.
+  const Heuristics& heuristics() const { return setup.heuristics; }
+  const WalkInputs& inputs() const { return *setup.inputs; }
   Setup setup;
 
  private:
   const Priced* priced(Sym item, double quantity);
+  OMap<Sym> aliases_;
   std::unordered_map<Key, const Priced*, KeyHash> memo_;
 };
+
+// What this map's materials cost, and what making them pays.
+std::shared_ptr<MaterialWalk> material_seconds(const Reference& reference, const MapState& state, const Derived& derived,
+                                               Heuristics heuristics, const SkillLevels& level_overrides,
+                                               OMap<std::pair<Sym, double>> made_experience = {}, bool with_recipes = true,
+                                               OMap<Sym> aliases = material_aliases());
 
 // One task's cost, and the single most expensive thing behind it.
 struct TaskEstimate {

@@ -118,6 +118,22 @@ OMap<KillRate> kill_rates(const OMap<Rate>& monsters) {
   return out;
 }
 
+// The rates a walk spends, as `heuristics` has them.
+void lay_rates(WalkInputs& w, const Heuristics& heuristics) {
+  w.currency_per_hour = heuristics.currency_per_hour;
+  w.action_seconds = heuristics.action_seconds;
+  w.harvest_yield = heuristics.harvest_yield;
+  w.rarities = heuristics.rarities;
+  w.shop_prices = heuristics.shop_prices;
+  w.conversion_fees = heuristics.conversion_fees;
+  w.monsters = kill_rates(heuristics.monsters);
+  w.superiors = heuristics.superiors;
+  for (const Sym boss : heuristics.boss_monsters) w.boss_monsters[boss] = true;
+  for (const Sym monster : heuristics.slayer_monsters) w.slayer_monsters[monster] = true;
+  w.run_seconds = instanced::all_run_seconds(heuristics.run_seconds);
+  w.raids = instanced::run_priced_items(heuristics.run_seconds);
+}
+
 const slayer::MasterRate* master_named(const std::vector<slayer::MasterRate>& masters, std::string_view name) {
   const auto found = std::ranges::find_if(masters, [&](const auto& master) { return str(master.master) == name; });
   return found == masters.end() ? nullptr : &*found;
@@ -164,18 +180,7 @@ Setup set_up(const Reference& reference, const MapState& state, const Derived& d
   w.by_lower = reference.by_lower;
   if (with_recipes) w.recipes = reference.recipes_by_output;
   w.superior_table = reference.superior_table;
-  w.currency_per_hour = heuristics.currency_per_hour;
-  w.action_seconds = heuristics.action_seconds;
-  w.harvest_yield = heuristics.harvest_yield;
-  w.rarities = heuristics.rarities;
-  w.shop_prices = heuristics.shop_prices;
-  w.conversion_fees = heuristics.conversion_fees;
-  w.monsters = kill_rates(heuristics.monsters);
-  w.superiors = heuristics.superiors;
-  for (const Sym boss : heuristics.boss_monsters) w.boss_monsters[boss] = true;
-  for (const Sym monster : heuristics.slayer_monsters) w.slayer_monsters[monster] = true;
-  w.run_seconds = instanced::all_run_seconds(heuristics.run_seconds);
-  w.raids = instanced::run_priced_items(heuristics.run_seconds);
+  lay_rates(w, heuristics);
   w.made_experience = std::move(made_experience);
   for (const auto& [item, _] : derived.challenges.available_items) w.reachable_lower[intern(py::lower(str(item)))] = true;
   std::unordered_set<Sym> expanded;
@@ -233,9 +238,17 @@ const Priced* MaterialWalk::priced(Sym item, double quantity) {
   if (const auto held = memo_.find(key); held != memo_.end()) return held->second;
   const Priced* found = setup.walk->hours(item, quantity, true, false);
   if (found == nullptr)
-    if (const Sym* aliased = material_aliases().find(item)) found = setup.walk->hours(*aliased, quantity, true, false);
+    if (const Sym* aliased = aliases_.find(item)) found = setup.walk->hours(*aliased, quantity, true, false);
   memo_.emplace(key, found);
   return found;
+}
+std::shared_ptr<MaterialWalk> material_seconds(const Reference& reference, const MapState& state, const Derived& derived,
+                                               Heuristics heuristics, const SkillLevels& level_overrides,
+                                               OMap<std::pair<Sym, double>> made_experience, bool with_recipes,
+                                               OMap<Sym> aliases) {
+  return std::make_shared<MaterialWalk>(set_up(reference, state, derived, std::move(heuristics), level_overrides,
+                                               std::move(made_experience), with_recipes),
+                                        std::move(aliases));
 }
 std::optional<double> MaterialWalk::seconds(Sym item, double quantity) {
   const Priced* found = priced(item, quantity);
@@ -397,17 +410,6 @@ std::unordered_map<std::string, std::string> leaf_task_groups(const Derived& der
   return groups;
 }
 
-// The quickest way one kill of a task-only monster can be arranged.
-std::optional<std::pair<double, const Assignment*>> task_hours(const std::vector<Assignment>& masters, double kills,
-                                                               double kills_per_hour) {
-  std::optional<std::pair<double, const Assignment*>> best;
-  for (const Assignment& master : masters) {
-    const double hours = std::max(1.0, kills / master.count) * (master.wait + master.count / kills_per_hour);
-    if (!best || hours < best->first) best = {hours, &master};
-  }
-  return best;
-}
-
 // Is there *any* way of training `skill`?
 //
 // Two different sources, because the combat skills answer differently. A
@@ -473,7 +475,7 @@ bool has_training_method(const ChunkInfo& info, Sym skill, const Heuristics& heu
 // below 34 - prices an activity the player cannot enter.
 std::pair<std::vector<TrainingBand>, double> farming_bands(const farming::Plan& plan, std::vector<TrainingOption> options,
                                                            std::int64_t start_xp, int capped) {
-  static const Sym tithe = intern("wiki:tithe"), grown = intern("farming");
+  static const Sym tithe = intern(kTitheSource), grown = intern("farming");
   std::optional<int> active;
   for (const TrainingOption& option : options)
     if (option.source == tithe) active = std::min(active.value_or(kMaxLevel), option.level.value_or(0) ? *option.level : 1);
@@ -498,6 +500,14 @@ std::pair<std::vector<TrainingBand>, double> farming_bands(const farming::Plan& 
   for (const TrainingBand& band : bands)
     if (band.match == grown) xp += band.xp;
   return {std::move(bands), xp > 0 ? plan.days_for(static_cast<double>(xp)) : 0.0};
+}
+
+// The overrides a climb's bands were priced off, each once.
+std::vector<std::string> skill_knobs(const std::vector<TrainingBand>& bands) {
+  std::vector<std::string> out;
+  for (const TrainingBand& band : bands)
+    if (!band.knob.empty() && !std::ranges::contains(out, band.knob)) out.push_back(band.knob);
+  return out;
 }
 
 struct Climb {
@@ -535,8 +545,8 @@ SkillEstimate skill_estimate(const Climb& climb, std::vector<TrainingBand> bands
     hours.push_back(band.hours());
     if (band.match == defaulted) out.floor_xp += band.xp;
     if (widest == nullptr || band.xp > widest->xp) widest = &band;
-    if (!band.knob.empty() && !std::ranges::contains(out.knobs, band.knob)) out.knobs.push_back(band.knob);
   }
+  out.knobs = skill_knobs(bands);
   out.hours = py::sum(hours);
   out.xp_per_hour = out.hours > 0 ? static_cast<double>(climb.xp) / out.hours : 0.0;
   out.method = widest != nullptr && !widest->method.empty() ? widest->method : "(none found)";
@@ -802,14 +812,14 @@ EstimateResult estimate(const Reference& reference, const MapState& state, const
       made.detail = "one kill at " + py::general(kph) + "/hr";
       made.knobs = {knob};
       if (const auto* masters = setup.inputs->task_gates.find(monster)) {
-        const auto gated = task_hours(*masters, 1.0, kph);
-        if (!gated) {
+        const auto [hours, sent] = on_task(*masters, 1.0, kph);
+        if (sent == nullptr) {
           out.unpriced.push_back(made.item);
           continue;
         }
-        made.hours = gated->first;
-        made.detail += " on " + str(gated->second->task) + " task";
-        made.knobs.push_back("wait/" + str(gated->second->master) + "/" + str(gated->second->task));
+        made.hours = hours;
+        made.detail += " on " + str(sent->task) + " task";
+        made.knobs.push_back("wait/" + str(sent->master) + "/" + str(sent->task));
       }
     }
     made.bucket = bucket_for(reference.index, made.source);
