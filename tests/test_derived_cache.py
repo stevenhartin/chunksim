@@ -9,13 +9,23 @@ from __future__ import annotations
 
 import dataclasses
 import pickle
+import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from chunksim.model.chunkinfo import ChunkInfo
-from chunksim.store.cache import (
+from engine import SOURCES
+from engine.costing import dps_bridge, heuristics
+from engine.costing.heuristics import Heuristics, Rate
+from engine.derive.active_tasks import SkillTasks
+from engine.derive.bis import BisResult
+from engine.derive.challenges import ChallengeResult
+from engine.derive.other_tasks import CategoryTasks, TaskGroup
+from engine.derive.pipeline import Derived, MapState, derive, same_answer
+from engine.derive.sources import SourceIndex
+from engine.model.chunkinfo import ChunkInfo
+from engine.store.cache import (
     RECIPES_BLOB_NAME,
     WIKI_RATES_BLOB_NAME,
     blob_path,
@@ -23,14 +33,11 @@ from chunksim.store.cache import (
     map_overrides_path,
     overrides_path,
 )
-from chunksim.store.derived_cache import (
+from engine.store.derived_cache import (
     CacheBehaviour,
     Digests,
     PricingDigests,
     RollCache,
-    _PRICING_TYPES,
-    _RESULT_TYPES,
-    _structure_digest,
     cached_derive,
     cached_enrich,
     decode,
@@ -40,8 +47,6 @@ from chunksim.store.derived_cache import (
     enrichment_key,
     pricing_digests,
 )
-from chunksim.costing.heuristics import Heuristics, Rate
-from chunksim.derive.pipeline import MapState, derive
 
 _DIGESTS = Digests(chunkinfo="abc123", tasks_map="def456")
 
@@ -92,12 +97,7 @@ def test_a_hit_and_a_miss_are_the_same_derivation(tmp_path: Path) -> None:
 
     assert len(_entries(tmp_path)) == 1
     for result in (miss, hit):
-        assert result.reachable_sections == expected.reachable_sections
-        assert result.challenges.as_dict() == expected.challenges.as_dict()
-        assert result.source_index.items == expected.source_index.items
-        assert result.bis.picks == expected.bis.picks
-        assert result.task_classification.as_dict() == expected.task_classification.as_dict()
-        assert result.other_tasks.as_dict() == expected.other_tasks.as_dict()
+        assert same_answer(result, expected)
 
 
 def test_encoding_round_trips_every_field(tmp_path: Path) -> None:
@@ -106,12 +106,8 @@ def test_encoding_round_trips_every_field(tmp_path: Path) -> None:
     restored = decode(encode(derived))
 
     assert restored is not None
-    for field in dataclasses.fields(derived):
-        original = getattr(derived, field.name)
-        copy = getattr(restored, field.name)
-        assert (copy.as_dict() if hasattr(copy, "as_dict") else copy) == (
-            original.as_dict() if hasattr(original, "as_dict") else original
-        )
+    assert same_answer(restored, derived)
+    assert encode(restored) == encode(derived)
 
 
 def test_the_same_inputs_produce_the_same_key() -> None:
@@ -166,83 +162,40 @@ def test_new_reference_data_changes_the_key(digests: Digests) -> None:
     )
 
 
-def test_the_structural_digest_tracks_the_result_classes(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Adding a field to any result dataclass must strand old entries rather
-    than unpickle them into an object missing an attribute."""
-    before = _structure_digest()
-
-    @dataclasses.dataclass(frozen=True)
-    class Extended:
-        picks: dict[str, str]
-        surprise: int
-
-    monkeypatch.setattr("chunksim.store.derived_cache._RESULT_TYPES", (Extended,))
-
-    assert _structure_digest() != before
+def _archived() -> dict[str, tuple[str, ...]]:
+    """What `store/archive.hpp` writes of each class: `{class: its fields}`."""
+    text = (SOURCES / "store" / "archive.hpp").read_text("utf-8")
+    listed = re.findall(r"void fields\(A& a, ([\w:]+)& v\)\s*\{\s*a\((.*?)\);", text, re.S)
+    return {name.rpartition("::")[2]: tuple(re.findall(r"v\.(\w+)", body)) for name, body in listed}
 
 
-def test_the_structural_digest_reaches_every_nested_pricing_class() -> None:
-    """**The same hole, in the sibling structure.**
+_ARCHIVED_CLASSES = [
+    SourceIndex, ChallengeResult, BisResult, SkillTasks, TaskGroup, CategoryTasks, Derived,
+    *(getattr(heuristics, name) for name in (
+        "Rate", "ComputedMethod", "QuestRate", "SlayerTask", "Superior", "MaterialCost", "ShopPrice",
+        "MonsterStats", "AttackSpell", "Bone", "Altar", "Crop", "Pickpocket", "Heuristics",
+    )),
+    dps_bridge.Coverage,
+]
 
-    `_RESULT_TYPES` was fixed for derivations and `_PRICING_TYPES` was not, so
-    `ComputedMethod` - which hangs off `Heuristics.computed` - was unwatched.
-    Adding the override path behind a computed training rate to it changed no
-    key, and every stored enrichment went on serving methods with that field
-    empty; the symptom was a skilling row that had quietly lost its knobs.
-    Seven more types sat in the same position.
+
+@pytest.mark.parametrize("cls", _ARCHIVED_CLASSES, ids=lambda cls: cls.__name__)
+def test_the_archive_writes_every_field_of_every_class(cls: type) -> None:
+    """**A field nobody wrote reads back empty, and nothing says so.**
+
+    The one way this cache can be wrong rather than merely useless. A class
+    `archive.hpp` has no list for does not compile, so a nested result cannot
+    be forgotten; a *field* missing from a list can, and `ComputedMethod`'s
+    override path once was - every stored enrichment went on serving methods
+    without it, and the symptom was a skilling row that had lost its knobs.
     """
-    missing = sorted(
-        cls.__name__ for cls in _reachable_dataclasses(_PRICING_TYPES) - set(_PRICING_TYPES)
-    )
-    assert missing == [], f"nested pricing dataclasses absent from _PRICING_TYPES: {missing}"
+    owned = {"arena"} if cls is Derived else set()  # what the names are read into, not a result
+
+    assert set(_archived()[cls.__name__]) == {field.name for field in dataclasses.fields(cls)} - owned
 
 
-def test_the_structural_digest_reaches_every_nested_result_class() -> None:
-    """**Pickle stores the whole graph, so the digest must describe it.**
-
-    `_RESULT_TYPES` was the six top-level results, and three dataclasses hung
-    below them unwatched: `SkillClassification` under `TaskClassification`
-    (whose only field is `skills`), and `CategoryTasks`/`TaskGroup` under
-    `OtherTasks`. A field added to any of those changed no digest at all, so
-    every stored entry stayed *reachable* and unpickled into an object missing
-    the attribute - which is the one way this cache can be wrong rather than
-    merely useless, and the failure the digest exists to prevent.
-
-    The walk lives here rather than in `_structure_digest` because that runs
-    on every key and resolving annotations is not free. Its job is to fail the
-    day someone adds a nested result type and forgets the tuple.
-    """
-    missing = sorted(
-        cls.__name__ for cls in _reachable_dataclasses(_RESULT_TYPES) - set(_RESULT_TYPES)
-    )
-    assert missing == [], f"nested result dataclasses absent from _RESULT_TYPES: {missing}"
-
-
-def _reachable_dataclasses(roots: tuple[type, ...]) -> set[type]:
-    """Every dataclass pickle would store, reached from `roots` by field type.
-
-    Shared by the two digest tests because the hole they check for is the same
-    hole: a nested type nobody listed, whose fields the key therefore ignores.
-    """
-    import typing
-
-    found: set[type] = set()
-
-    def walk(cls: type) -> None:
-        if not dataclasses.is_dataclass(cls) or cls in found:
-            return
-        found.add(cls)
-        hints = typing.get_type_hints(cls)
-        for field in dataclasses.fields(cls):
-            annotation = hints.get(field.name)
-            for candidate in (annotation, *typing.get_args(annotation)):
-                for inner in (candidate, *typing.get_args(candidate)):
-                    if dataclasses.is_dataclass(inner) and isinstance(inner, type):
-                        walk(inner)
-
-    for root in roots:
-        walk(root)
-    return found
+def test_every_class_the_archive_lists_is_checked() -> None:
+    assert set(_archived()) == {cls.__name__ for cls in _ARCHIVED_CLASSES}
 
 
 @pytest.mark.parametrize(
@@ -255,6 +208,13 @@ def test_an_unusable_entry_reads_as_a_miss(blob: bytes) -> None:
     assert decode(blob) is None
 
 
+def test_an_entry_cut_anywhere_reads_as_a_miss() -> None:
+    whole = encode(derive(_state(), {"100": True}))
+
+    assert decode(whole) is not None
+    assert [size for size in range(len(whole)) if decode(whole[:size]) is not None] == []
+
+
 def test_a_corrupt_entry_is_recomputed_and_replaced(tmp_path: Path) -> None:
     state, unlocked = _state(), {"100": True}
     cached_derive(state, unlocked, _DIGESTS, root=tmp_path)
@@ -263,7 +223,7 @@ def test_a_corrupt_entry_is_recomputed_and_replaced(tmp_path: Path) -> None:
 
     result = cached_derive(state, unlocked, _DIGESTS, root=tmp_path)
 
-    assert result.challenges.valid == derive(state, unlocked).challenges.valid
+    assert same_answer(result, derive(state, unlocked))
     assert entry.read_bytes() != b"shredded"
 
 
@@ -275,7 +235,7 @@ def test_refresh_ignores_a_stored_entry_and_rewrites_it(tmp_path: Path) -> None:
 
     refreshed = cached_derive(state, unlocked, _DIGESTS, root=tmp_path, refresh=True)
 
-    assert refreshed.challenges.valid == derive(state, unlocked).challenges.valid
+    assert same_answer(refreshed, derive(state, unlocked))
     assert decode(entry.read_bytes()) is not None
 
 
@@ -283,7 +243,7 @@ def test_store_off_computes_without_writing(tmp_path: Path) -> None:
     """How `simulate` keeps its per-roll states out of the cache."""
     result = cached_derive(_state(), {"100": True}, _DIGESTS, root=tmp_path, store=False)
 
-    assert result.challenges.valid == derive(_state(), {"100": True}).challenges.valid
+    assert same_answer(result, derive(_state(), {"100": True}))
     assert _entries(tmp_path) == []
 
 
@@ -294,22 +254,22 @@ def test_store_off_still_reads_an_existing_entry(tmp_path: Path) -> None:
     result = cached_derive(state, unlocked, _DIGESTS, root=tmp_path, store=False)
 
     assert len(_entries(tmp_path)) == 1
-    assert result.challenges.valid == derive(state, unlocked).challenges.valid
+    assert same_answer(result, derive(state, unlocked))
 
 
 # --- which of a simulation's states are kept ---------------------------------
 
 
-def _roll_cache(behaviour: CacheBehaviour, root: Path) -> RollCache:
-    return RollCache(_DIGESTS, behaviour, root)
+def _roll_cache(behaviour: CacheBehaviour, root: Path, carry_areas: bool = False) -> RollCache:
+    return RollCache(_state(), _DIGESTS, behaviour, root, carry_areas)
 
 
 def test_all_keeps_every_state_it_derives(tmp_path: Path) -> None:
     cache = _roll_cache(CacheBehaviour.ALL, tmp_path)
     state = _state()
 
-    cache.derive_state(state, {"100": True}, start=True)
-    cache.derive_state(state, {"100": True, "101": True}, start=False)
+    cache.start(state, {"100": True})
+    cache.rolled(state, {"100": True, "101": True}, None)
 
     assert len(_entries(tmp_path)) == 2
 
@@ -318,8 +278,8 @@ def test_extremities_keeps_the_start_but_not_what_it_passes_through(tmp_path: Pa
     cache = _roll_cache(CacheBehaviour.EXTREMITIES, tmp_path)
     state = _state()
 
-    cache.derive_state(state, {"100": True}, start=True)
-    cache.derive_state(state, {"100": True, "101": True}, start=False)
+    cache.start(state, {"100": True})
+    cache.rolled(state, {"100": True, "101": True}, None)
 
     assert len(_entries(tmp_path)) == 1
 
@@ -330,10 +290,10 @@ def test_extremities_keeps_the_state_the_run_finished_on(tmp_path: Path) -> None
     a whole iteration late."""
     cache = _roll_cache(CacheBehaviour.EXTREMITIES, tmp_path)
     state, final = _state(), {"100": True, "101": True}
-    derived = cache.derive_state(state, final, start=False)
+    derived = cache.rolled(state, final, None)
     assert _entries(tmp_path) == []
 
-    cache.keep_final(state, final, derived)
+    cache.keep_final(final, derived)
 
     key = derivation_key(state, final, _DIGESTS)
     assert [path.name for path in _entries(tmp_path)] == [key]
@@ -343,8 +303,8 @@ def test_none_keeps_nothing_at_all(tmp_path: Path) -> None:
     cache = _roll_cache(CacheBehaviour.NONE, tmp_path)
     state = _state()
 
-    derived = cache.derive_state(state, {"100": True}, start=True)
-    cache.keep_final(state, {"100": True}, derived)
+    derived = cache.start(state, {"100": True})
+    cache.keep_final({"100": True}, derived)
 
     assert _entries(tmp_path) == []
 
@@ -356,20 +316,18 @@ def test_none_does_not_read_the_cache_either(tmp_path: Path) -> None:
     cached_derive(state, unlocked, _DIGESTS, root=tmp_path)
     _entries(tmp_path)[0].write_bytes(encode(derive(_state(rules={"F2P": True}), {})))
 
-    result = _roll_cache(CacheBehaviour.NONE, tmp_path).derive_state(
-        state, unlocked, start=True
-    )
+    result = _roll_cache(CacheBehaviour.NONE, tmp_path).start(state, unlocked)
 
-    assert result.challenges.valid == derive(state, unlocked).challenges.valid
+    assert same_answer(result, derive(state, unlocked))
 
 
 def test_keep_final_is_a_no_op_when_every_state_was_already_kept(tmp_path: Path) -> None:
     cache = _roll_cache(CacheBehaviour.ALL, tmp_path)
     state, final = _state(), {"100": True}
-    derived = cache.derive_state(state, final, start=False)
+    derived = cache.rolled(state, final, None)
     before = _entries(tmp_path)[0].stat().st_mtime_ns
 
-    cache.keep_final(state, final, derived)
+    cache.keep_final(final, derived)
 
     assert len(_entries(tmp_path)) == 1
     assert _entries(tmp_path)[0].stat().st_mtime_ns == before
@@ -381,10 +339,8 @@ def test_a_cached_state_is_the_same_derivation_whichever_behaviour_stored_it(
     expected = derive(_state(), {"100": True})
 
     for behaviour in CacheBehaviour:
-        result = _roll_cache(behaviour, tmp_path).derive_state(
-            _state(), {"100": True}, start=True
-        )
-        assert result.challenges.as_dict() == expected.challenges.as_dict()
+        result = _roll_cache(behaviour, tmp_path).start(_state(), {"100": True})
+        assert same_answer(result, expected)
 
 
 # --- the enrichment cache --------------------------------------------------
@@ -422,7 +378,7 @@ def test_a_pricing_digest_is_not_the_library_version(tmp_path: Path) -> None:
     """`osrs-dps` is installed editable, so its version is `0.0.1` and stays
     there however much of the calculator changes underneath - and a calculator
     change moves every kill rate. The digest is of the source, so it moves."""
-    from chunksim.store.derived_cache import dps_library_digest
+    from engine.store.derived_cache import dps_library_digest
 
     digest = dps_library_digest()
 
@@ -433,10 +389,11 @@ def test_a_pricing_digest_is_not_the_library_version(tmp_path: Path) -> None:
 
 def test_an_enrichment_is_computed_once_and_then_read(tmp_path: Path) -> None:
     calls = []
+    coverage = dps_bridge.Coverage(monsters=3, offered=4)
 
-    def price() -> tuple[Heuristics, str]:
+    def price() -> tuple[Heuristics, dps_bridge.Coverage]:
         calls.append(1)
-        return Heuristics(monsters={"Goblin": Rate(42.0)}), "coverage"
+        return Heuristics(monsters={"Goblin": Rate(42.0)}), coverage
 
     state = _state()
     first = cached_enrich(price, state, {"100": True}, _DIGESTS, _PRICING, root=tmp_path)
@@ -445,7 +402,7 @@ def test_an_enrichment_is_computed_once_and_then_read(tmp_path: Path) -> None:
     assert len(calls) == 1
     assert first[0].kills_per_hour("Goblin").value == 42.0
     assert second[0].kills_per_hour("Goblin").value == 42.0
-    assert second[1] == "coverage", "the coverage half survives the round trip"
+    assert second[1] == coverage, "the coverage half survives the round trip"
 
 
 def test_refresh_recomputes_an_enrichment(tmp_path: Path) -> None:
@@ -473,25 +430,6 @@ def test_a_corrupt_enrichment_is_a_miss_rather_than_a_crash(tmp_path: Path) -> N
     )
 
 
-def test_a_carried_derivation_refuses_to_be_stored(tmp_path: Path) -> None:
-    """**A key names inputs, never a computation.**
-
-    `carry_areas` is unproven (`pipeline.derive`), so what it returns is not
-    necessarily the answer `derivation_key` names - and the carry cannot be
-    folded into the key either, since it is a function of the whole roll
-    history and would make every roll unique, destroying the cross-run
-    sharing this cache exists for. Storing it anyway would put an unverified
-    answer under the verified one's key, where every later command would read
-    it. So the combination raises rather than relying on callers to remember.
-    """
-    state = _state()
-
-    with pytest.raises(ValueError, match="not the computation this key names"):
-        cached_derive(
-            state, {"100": True}, _DIGESTS, root=tmp_path, carry_areas={"Area": True}
-        )
-
-
 def test_a_carrying_roll_cache_holds_its_states_until_the_run_checks_out(
     tmp_path: Path,
 ) -> None:
@@ -502,14 +440,15 @@ def test_a_carrying_roll_cache_holds_its_states_until_the_run_checks_out(
     the run saying it checked out, and that is when the lot is written.
     """
     state = _state()
-    cache = RollCache(_DIGESTS, CacheBehaviour.ALL, tmp_path, True)
+    cache = _roll_cache(CacheBehaviour.ALL, tmp_path, carry_areas=True)
 
-    first = cache.derive_state(state, {"100": True}, start=True, carry={"Area": True})
-    cache.derive_state(state, {"100": True, "101": True}, start=False, carry={"Area": True})
+    first = derive(state, {"100": True})
+    cache.rolled(state, {"100": True}, first)
+    cache.rolled(state, {"100": True, "101": True}, first)
 
     assert _entries(tmp_path) == [], "a carried state reached disk before the check"
 
-    cache.keep_final(state, {"100": True, "101": True}, first)
+    cache.keep_final({"100": True, "101": True}, first)
 
     assert len(_entries(tmp_path)) == 2, "the checked run should release what it held"
 
@@ -519,9 +458,9 @@ def test_a_run_that_never_checks_out_writes_nothing(tmp_path: Path) -> None:
     that diverges raises before `keep_final`, so the states it computed are
     still only in memory and go with it."""
     state = _state()
-    cache = RollCache(_DIGESTS, CacheBehaviour.ALL, tmp_path, True)
+    cache = _roll_cache(CacheBehaviour.ALL, tmp_path, carry_areas=True)
 
-    cache.derive_state(state, {"100": True}, start=True, carry={"Area": True})
+    cache.rolled(state, {"100": True}, derive(state, {"100": True}))
     del cache  # what `simulate_rolls` raising amounts to
 
     assert _entries(tmp_path) == []
@@ -533,12 +472,12 @@ def test_a_carrying_roll_cache_still_reads_what_is_already_there(tmp_path: Path)
     state."""
     state = _state()
     unlocked = {"100": True}
-    plain = RollCache(_DIGESTS, CacheBehaviour.ALL, tmp_path)
-    stored = plain.derive_state(state, unlocked, start=True)
+    plain = _roll_cache(CacheBehaviour.ALL, tmp_path)
+    stored = plain.start(state, unlocked)
     assert len(_entries(tmp_path)) == 1
 
-    carrying = RollCache(_DIGESTS, CacheBehaviour.ALL, tmp_path, True)
-    assert carrying.derive_state(state, unlocked, start=False, carry={"Area": True}) == stored
+    carrying = _roll_cache(CacheBehaviour.ALL, tmp_path, carry_areas=True)
+    assert same_answer(carrying.rolled(state, unlocked, stored), stored)
 
 
 def test_the_enrichment_key_covers_every_pricing_digest() -> None:

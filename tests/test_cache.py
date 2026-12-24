@@ -8,76 +8,77 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from chunksim.store.cache import (
-    CHUNKINFO_BLOB_NAME,
-    _migrated,
-    migrate_layout,
-    kind_root,
-    claim_batch,
-    COMPUTED_KINDS,
-    EDITED,
-    section_overlay_path,
-    write_asset_at,
-    write_gui_window,
+from chunksim.gui.cache import (
+    TILE_VERSION_BLOB_NAME,
     gui_settings_path,
     gui_window_path,
     read_gui_settings,
+    read_tile_version,
+    reference_stamp,
+    section_overlay_path,
+    tile_version_override,
+    write_asset_at,
     write_gui_settings,
-    WIKI_RATES_BLOB_NAME,
-    TILE_VERSION_BLOB_NAME,
+    write_gui_window,
+    write_tile_version,
+)
+from engine.store.cache import (
+    CACHE_ENV_VAR,
+    CHUNKINFO_BLOB_NAME,
     CHUNKINFO_ENV_VAR,
+    COMPUTED_KINDS,
+    EDITED,
     FETCHED,
+    PACKAGED_GATHERING,
+    PACKAGED_OVERRIDES,
     SIMULATED,
+    WIKI_RATES_BLOB_NAME,
     CacheMissError,
     blob_path,
     cache_path,
+    checkout_root,
     chunkinfo_source,
+    claim_batch,
     claim_sim_batch,
+    data_root,
     derived_path,
     derived_root,
     file_digest,
-    map_overrides_path,
-    overrides_path,
-    read_map_overrides,
-    write_map_overrides,
-    reference_stamp,
-    list_derived,
-    prune_derived,
-    read_derived,
-    read_tile_version,
-    tile_version_override,
-    write_tile_version,
-    write_derived,
-    list_maps,
-    CACHE_ENV_VAR,
-    PACKAGED_OVERRIDES,
-    overrides_path,
-    overrides_source,
     gathering_path,
     gathering_source,
-    read_gathering,
-    PACKAGED_GATHERING,
-    read_overrides,
-    checkout_root,
-    data_root,
-    user_data_root,
+    kind_root,
+    list_derived,
+    list_maps,
+    map_overrides_path,
+    migrate_layout,
+    overrides_path,
+    overrides_source,
+    prune_derived,
     read_blob,
     read_cache,
     read_chunkinfo,
+    read_derived,
+    read_gathering,
+    read_map_overrides,
+    read_overrides,
     remove_computed,
     remove_map,
     resolve_map_path,
     run_dir,
     sims_root,
     split_map_id,
+    user_data_root,
     write_blob,
     write_cache,
+    write_derived,
+    write_map_overrides,
     write_sim_run,
 )
 
@@ -170,9 +171,10 @@ def test_outside_a_checkout_the_data_goes_to_the_user_not_the_cwd(
     """This is the change: it used to be the working directory, which meant an
     installed chunksim scattered a `cache/` wherever it was run from."""
     monkeypatch.delenv(CACHE_ENV_VAR, raising=False)
+    monkeypatch.chdir(tmp_path)
 
-    assert data_root(tmp_path) == user_data_root()
-    assert data_root(tmp_path) != tmp_path.resolve()
+    assert data_root() == user_data_root()
+    assert data_root() != tmp_path.resolve()
 
 
 def test_the_env_var_beats_both(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -182,18 +184,22 @@ def test_the_env_var_beats_both(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     (tmp_path / "src" / "chunksim").mkdir(parents=True)
     elsewhere = tmp_path / "elsewhere"
     monkeypatch.setenv(CACHE_ENV_VAR, str(elsewhere))
+    monkeypatch.chdir(tmp_path)
 
-    assert data_root(tmp_path) == elsewhere.resolve()
+    assert data_root() == elsewhere.resolve()
 
 
 def test_the_user_data_root_is_per_platform(monkeypatch: pytest.MonkeyPatch) -> None:
     """Local rather than roaming on Windows, and a *data* directory rather than
-    a cache one everywhere - what is under it is the user's own work."""
-    monkeypatch.setattr("chunksim.store.cache.sys.platform", "win32")
-    monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\x\AppData\Local")
-    assert user_data_root() == Path(r"C:\Users\x\AppData\Local") / "chunksim"
+    a cache one everywhere - what is under it is the user's own work.
 
-    monkeypatch.setattr("chunksim.store.cache.sys.platform", "linux")
+    The engine is compiled for one platform, so a run answers for its own.
+    """
+    if sys.platform == "win32":
+        monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\x\AppData\Local")
+        assert user_data_root() == Path(r"C:\Users\x\AppData\Local") / "chunksim"
+        return
+
     monkeypatch.setenv("XDG_DATA_HOME", "/xdg")
     assert user_data_root() == Path("/xdg/chunksim")
 
@@ -503,7 +509,7 @@ def test_reading_a_derived_entry_refreshes_its_last_access(tmp_path: Path) -> No
 
     read_derived(_KEY, root=tmp_path)
 
-    assert list_derived(tmp_path)[0].accessed_at > stale
+    assert list_derived(tmp_path)[0].accessed_at > stale.timestamp()
 
 
 def test_rewriting_a_derived_entry_leaves_one_valid_file(tmp_path: Path) -> None:
@@ -745,10 +751,11 @@ def test_a_pre_split_cache_is_migrated_rather_than_refetched(tmp_path: Path) -> 
 def test_migrating_twice_changes_nothing(tmp_path: Path) -> None:
     """It sits on the path of every cache read, so it has to be idempotent."""
     write_cache("fray", {"chunks": {}}, root=tmp_path)
-    _migrated.discard((tmp_path / "cache").resolve())
-    _migrated.discard(tmp_path / "cache")
+    # A root is walked once a process, so the second walk goes by another name.
+    again = tmp_path.with_name(tmp_path.name + "-again")
+    again.symlink_to(tmp_path)
 
-    assert migrate_layout(tmp_path) == []
+    assert migrate_layout(again) == []
     assert (tmp_path / "cache" / "maps" / "fetched" / "fray.json").is_file()
 
 
