@@ -1,0 +1,141 @@
+// Filling leaks on the Fishing Trawler, which is a ceiling rather than a rate.
+//
+// **Every term is published and the mechanic is a budget.** The wiki tabulates
+// what each action on the boat is worth:
+//
+// | Action | Points | Skill | XP |
+// |---|---|---|---|
+// | Bailing water | 2 | - | - |
+// | Filling a leak with swamp paste | 5 | Construction | 5 |
+// | Repairing the net with a rope | 7 | Crafting | 5 |
+// | Attacking the kraken (per chop) | 10 | Woodcutting | 5 |
+// | Fixing a broken rail | 10 | Construction | 5 |
+//
+// and caps the lot: "A maximum of 255 points may be earned per game". So the
+// game is a 255-point budget, and what a skill can take out of it is decided by
+// its action's **points per experience** rather than by how fast anyone clicks.
+//
+// **Filling leaks is the best Construction can do**, at one point per
+// experience - fixing a rail pays the same 5 experience for twice the points, so
+// a player training Construction ignores the rails. 255 points of leaks is
+// `255 / 5 = 51` of them and `51 x 5 = 255` experience, which is the whole
+// Construction ceiling for one game.
+//
+// **A round is 6.5 minutes**: "5 minutes of trawling, 1 minute of docking, and
+// 15 seconds of cutscene at both the start and end of the trawl", so 9.23 games
+// an hour and **2,354 experience an hour before materials**.
+//
+// ### Why this is a ceiling and says so
+//
+// Two assumptions sit on top of the published arithmetic, both optimistic, and
+// neither is checkable from anything the wiki states.
+//
+// - **Every point comes from leaks.** In a real game the player also bails,
+//   repairs the net and fights the kraken, and each of those points is one the
+//   leaks did not get. A player ignoring everything else may also find the boat
+//   sinking, which ends the game early.
+// - **Leaks spawn fast enough to absorb 255 points.** Nothing published says
+//   how often they appear, so 51 in five minutes is assumed rather than known.
+//
+// `costing/troublebrewing.py` is the same shape and says the same thing: an
+// arithmetic ceiling is worth having when every term in it is published, and is
+// worth labelling as one.
+//
+// ### What is deliberately not modelled
+//
+// **Crafting's net repair, for want of a curve.** Its row is right there in the
+// table - 7 points, 5 Crafting - but "the chance to successfully fix the net
+// depends on the player's Crafting level" and the page's only
+// `{{Skilling success chart}}` is for the *fish*, against Fishing. A rate
+// computed as though every repair landed would be wrong by exactly the thing
+// nobody has charted, which is the call `costing/pickpocket.py` makes for the
+// seven NPCs nothing charts and `costing/shortcuts.py` for its 37. The kraken's
+// Woodcutting is the same, and has no challenge in the export either.
+//
+// **Filling a leak has no such chance** - swamp paste on a leak simply works -
+// which is why Construction is modelled and its two neighbours are not.
+//
+// **And a refusal has to say so where a reader can see it.** The net repair
+// printed `unpriced` - the one word that means "nothing reached this" - while
+// this docstring argued the opposite, which is exactly what `coverage.REFUSED`
+// exists to stop. `refused` names it, and **only where the leaks were actually
+// priced**: a map that cannot reach the trawler has no decision to report and
+// the ordinary `unpriced` is the honest answer there, the same gate
+// `foundry.refused` puts on the bronze preform.
+//
+// Pure: the levels and the item walk come in as arguments.
+#include "costing/activities.hpp"
+
+namespace chunksim::costing::trawler {
+namespace {
+
+// "In total, a round takes roughly 6.5 minutes (5 minutes of trawling, 1
+// minute of docking, and 15 seconds of cutscene at both the start and end)."
+constexpr double kRoundSeconds = 6.5 * 60.0;
+// "A maximum of 255 points may be earned per game."
+constexpr int kPointCap = 255;
+// Filling a leak: what it pays in points and in Construction experience. The
+// one-to-one is what makes it the best use of the budget - fixing a rail is
+// the same 5 experience for 10 points.
+constexpr int kLeakPoints = 5;
+constexpr double kLeakXp = 5.0;
+// Swamp paste a leak eats, and the export's own name for it.
+constexpr const char* kPasteItem = "Swamp paste";
+// Upstream's own challenges. The Construction one carries `Level: 1` and a
+// `Player-owned house` chunk (the wiki: "A POH must be owned in order to
+// receive Construction XP"); the *Fishing* one carries the real gate, since
+// "15 Fishing is required" to board at all.
+constexpr const char* kTask = "Fill holes on ~|Fishing Trawler|~";
+constexpr const char* kGateTask = "Train fishing on the ~|Fishing Trawler|~";
+// What the band is called wherever a rate is shown.
+constexpr const char* kMethod = "Fishing Trawler (leaks)";
+// Upstream's Crafting challenge for the same boat, and why it keeps no rate.
+constexpr const char* kNetTask = "Repair the net on the ~|Fishing Trawler|~";
+constexpr const char* kNetReason = "the chance to fix the net depends on Crafting level and the page's only"
+" success chart is for the fish";
+
+
+
+}  // namespace
+
+// `{"Construction": (band,)}`, or empty where the map cannot play.
+//
+// **Gated on the Fishing challenge**, which is where upstream states the
+// 15 Fishing needed to board - its Construction twin says `Level: 1`, and a
+// rate written against that would offer the minigame to a player who cannot
+// get on the boat. The house is upstream's own `Player-owned house` chunk on
+// the Construction challenge, which the derivation already enforces.
+//
+// One band, not a curve: see `rate` on why the level does not enter.
+Methods methods(const Nested& valid, const Collect& collect) {
+  Offers out;
+  if (!offered(valid, "Fishing", kGateTask) || !offered(valid, "Construction", kTask)) return {};
+  constexpr int leaks = kPointCap / kLeakPoints;
+  double seconds = kRoundSeconds;
+  if (collect) {
+    const auto paste = collect(intern(kPasteItem), leaks);
+    if (!paste) return {};
+    seconds += *paste;
+  }
+  if (const double rate = seconds <= 0 ? 0.0 : leaks * kLeakXp * 3600.0 / seconds; rate > 0)
+    out.add("Construction", kMethod, rate, std::nullopt, confirmed(), kTask);
+  return std::move(out.found);
+}
+
+// `{task: why}` for the net repair, which this module declines to price.
+//
+// **A decision that had been printing as a gap.** The module docstring has
+// argued since it was written that a repair priced as though it always
+// landed would be wrong by exactly the thing nobody has charted; the report
+// said `unpriced`, which means "nothing reached this". See `coverage.REFUSED`.
+//
+// **Only where the leaks were priced.** A map that cannot board the trawler
+// has no decision to report and the ordinary `unpriced` is the honest answer
+// - `foundry.refused`'s gate, for its reason.
+OMap<Sym> refused(const Nested& valid) {
+  OMap<Sym> out;
+  if (!methods(valid, {}).empty() && offered(valid, "Crafting", kNetTask)) out[intern(kNetTask)] = intern(kNetReason);
+  return out;
+}
+
+}  // namespace chunksim::costing::trawler

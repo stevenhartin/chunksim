@@ -27,6 +27,8 @@ std::string int_grouped(double value);
 std::string fixed(double value, int digits, bool grouped = false);
 // `round(value, digits)`: correctly rounded, ties to even.
 double round(double value, int digits);
+// `f"{value:g}"`.
+std::string general(double value);
 // `round(value)`.
 double round(double value);
 // `sum(values)` over floats, **compensated since 3.12**. A plain loop gives

@@ -128,6 +128,7 @@ struct ShopPrice {
 struct MonsterStats {
   Sym name = kNoSym;
   double hitpoints = 0, experience_bonus = 0, combat_level = 0;
+  double xp_multiplier() const { return 1.0 + experience_bonus / 100.0; }
 };
 struct AttackSpell {
   Sym name = kNoSym;

@@ -137,20 +137,6 @@ JoinKeys join_keys(const Dict& challenge, const Families& families, std::string_
   return out;
 }
 
-const Curve& tool_curve(const std::vector<Curve>& curves, const SkillProfile& profile, Sym tool, int opens) {
-  if (profile.tool_tiers && tool != kNoSym) {
-    const std::string lowered = py::lower(str(tool));
-    const std::string tier = lowered.substr(0, lowered.find(' '));
-    for (const Curve& series : curves)
-      if (py::lower(py::strip(series.label)) == tier) return series;
-    return curves.front();
-  }
-  if (opens > 0)
-    for (const Curve& series : curves)
-      if (series.requirement == opens) return series;
-  return curves.front();
-}
-
 double geometric(double start, double end, double weight) {
   constexpr double kFloor = 0.01;
   return std::exp(std::log(std::max(start, kFloor)) * (1.0 - weight) + std::log(std::max(end, kFloor)) * weight);
@@ -204,6 +190,7 @@ Sym tool_family(const Dict& challenge) {
 
 Sym confirmed() { static const Sym s = intern("confirmed"); return s; }
 Sym inferred() { static const Sym s = intern("inferred"); return s; }
+Sym modelled() { static const Sym s = intern("modelled"); return s; }
 Sym guess() { static const Sym s = intern("guess"); return s; }
 
 double success_chance(int level, double low, double high) {
@@ -211,6 +198,20 @@ double success_chance(int level, double low, double high) {
   const double raw = low * (99 - capped) / 98 + high * (capped - 1) / 98 + 0.5;
   return std::max(0.0, std::min(1.0, (1 + std::floor(raw)) / 256));
 }
+const Curve& tool_curve(const std::vector<Curve>& curves, const SkillProfile& profile, Sym tool, int opens) {
+  if (profile.tool_tiers && tool != kNoSym) {
+    const std::string lowered = py::lower(str(tool));
+    const std::string tier = lowered.substr(0, lowered.find(' '));
+    for (const Curve& series : curves)
+      if (py::lower(py::strip(series.label)) == tier) return series;
+    return curves.front();
+  }
+  if (opens > 0)
+    for (const Curve& series : curves)
+      if (series.requirement == opens) return series;
+  return curves.front();
+}
+
 double units_at(const Steps& steps, int level) {
   double allowed = 1.0;
   for (const auto& [opens, units] : steps)

@@ -72,7 +72,12 @@ struct RecipeRow {
   double output_quantity, experience;
   std::optional<double> ticks;
   std::vector<RecipeMaterial> materials;
+  int level = 1;
+  Sym variant = intern("");
+  // Zero is a claim about the clock rather than a duration: see `ticks_for`.
+  bool timed() const { return ticks && *ticks > 0; }
 };
+using Recipes = OMap<std::vector<RecipeRow>>;  // by skill
 
 struct WalkInputs {
   std::shared_ptr<const World> world;
@@ -90,9 +95,11 @@ struct WalkInputs {
   OMap<std::vector<Assignment>> task_gates;
   OMap<double> superior_table, superior_rolls, herb_seconds, yield_seconds;
   OMap<RaidItem> raids;                      // by lower-cased item
-  OMap<std::vector<RecipeRow>> recipes;      // by lower-cased output
+  // By lower-cased output. This and `by_lower` are the same for every world
+  // of a run, so they are shared rather than copied.
+  std::shared_ptr<const OMap<std::vector<RecipeRow>>> recipes = std::make_shared<OMap<std::vector<RecipeRow>>>();
   OMap<std::pair<Sym, double>> made_experience;
-  OMap<Sym> by_lower;
+  std::shared_ptr<const OMap<Sym>> by_lower = std::make_shared<OMap<Sym>>();
 };
 
 struct Priced;
@@ -185,6 +192,12 @@ class ItemWalk {
   ~ItemWalk();
   // Null where there is no route. The answer lives as long as the memo.
   const Priced* hours(Sym item, double quantity, bool amortise, bool trace);
+  Sym resolve(Sym item);
+  // The best chance and the best yield a kill has of an item, which need not
+  // be the same row's.
+  std::optional<std::pair<double, double>> drop_rates(Sym monster, Sym item);
+  // What one kill yields across several items, pooled.
+  double pooled_yield(Sym monster, const std::vector<Sym>& wanted);
 
  private:
   struct Impl;

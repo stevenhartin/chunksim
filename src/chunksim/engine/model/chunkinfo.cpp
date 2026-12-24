@@ -320,6 +320,32 @@ void ChunkInfo::add_category(Sym skill, const Dict& entries) {
   }
 }
 
+std::vector<Group<ChunkRef>> chunk_groups(const Dict& raw, const Dict& code) {
+  std::vector<Group<ChunkRef>> out;
+  if (const List* refs = list_of(raw, "Chunks")) {
+    for (const Value& ref : *refs) {
+      if (!ref.is_str()) continue;
+      Group<ChunkRef> group;
+      const std::string& text = str(ref.s);
+      if (text.find("[+]") == std::string::npos) {
+        group.members.push_back(chunk_ref(ref.s));
+      } else {
+        const PlusName plus = split_plus(text);
+        group.plus = true;
+        if (const List* family = family_of(code, "chunksPlus", plus.family)) {
+          for (const Value& member : *family)
+            if (member.is_str()) group.members.push_back(chunk_ref(member.s));
+          group.needed = required_count(plus.count);
+        } else {
+          group.known = false;
+        }
+      }
+      out.push_back(std::move(group));
+    }
+  }
+  return out;
+}
+
 void ChunkInfo::compile(ChalId id, const Dict& raw) {
   // A record another `ChunkInfo` can see is replaced, never edited.
   const Sym skill = challenges_[id]->skill, name = challenges_[id]->name, alt = challenges_[id]->alt;
@@ -369,27 +395,7 @@ void ChunkInfo::compile(ChalId id, const Dict& raw) {
   c.clue_tier = string_of(raw, "ClueTier");
   c.clue_reward_tier = string_of(raw, "ClueRewardTier");
 
-  if (const List* refs = list_of(raw, "Chunks")) {
-    for (const Value& ref : *refs) {
-      if (!ref.is_str()) continue;
-      Group<ChunkRef> group;
-      const std::string& text = str(ref.s);
-      if (text.find("[+]") == std::string::npos) {
-        group.members.push_back(chunk_ref(ref.s));
-      } else {
-        const PlusName plus = split_plus(text);
-        group.plus = true;
-        if (const List* family = family_of(code, "chunksPlus", plus.family)) {
-          for (const Value& member : *family)
-            if (member.is_str()) group.members.push_back(chunk_ref(member.s));
-          group.needed = required_count(plus.count);
-        } else {
-          group.known = false;
-        }
-      }
-      c.chunks.push_back(std::move(group));
-    }
-  }
+  c.chunks = chunk_groups(raw, code);
   c.monsters = presence(raw, "Monsters", code, "monstersPlus", true);
   c.npcs = presence(raw, "NPCs", code, "npcsPlus", true);
   c.mix = presence(raw, "Mix", code, "mixPlus", false);

@@ -98,7 +98,7 @@ inline std::shared_ptr<WalkInputs> make_walk_inputs(std::shared_ptr<World> world
   w.raids = to_map<RaidItem>(in["raids"], [](nb::handle row) {
     return RaidItem{nb::cast<double>(row[0]), optional_sym(nb::object(row[1])), optional_sym(nb::object(row[2]))};
   });
-  w.recipes = to_map<std::vector<RecipeRow>>(in["recipes"], [](nb::handle rows) {
+  w.recipes = std::make_shared<OMap<std::vector<RecipeRow>>>(to_map<std::vector<RecipeRow>>(in["recipes"], [](nb::handle rows) {
     std::vector<RecipeRow> recipes;
     for (nb::handle row : rows) {
       RecipeRow& made = recipes.emplace_back();
@@ -112,11 +112,11 @@ inline std::shared_ptr<WalkInputs> make_walk_inputs(std::shared_ptr<World> world
         made.materials.push_back({sym_of(material.attr("name")), nb::cast<double>(material.attr("quantity"))});
     }
     return recipes;
-  });
+  }));
   w.made_experience = to_map<std::pair<Sym, double>>(in["made_experience"], [](nb::handle row) {
     return std::pair{sym_of(nb::object(row[0])), nb::cast<double>(row[1])};
   });
-  w.by_lower = to_map<Sym>(in["by_lower"], [](nb::handle v) { return sym_of(v); });
+  w.by_lower = std::make_shared<OMap<Sym>>(to_map<Sym>(in["by_lower"], [](nb::handle v) { return sym_of(v); }));
   return out;
 }
 

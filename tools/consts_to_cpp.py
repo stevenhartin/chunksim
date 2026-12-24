@@ -20,7 +20,7 @@ def cpp_name(name: str) -> str:
 
 
 def quote(literal: str) -> str:
-    text = ast.literal_eval(literal)
+    text = str(ast.literal_eval(literal))
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
 
@@ -35,8 +35,11 @@ def indent(text: str) -> str:
     return "\n".join(out)
 
 
-def convert(source: str) -> str:
-    """One expression. Dicts and tuples become braces; a call keeps its name."""
+def convert(source: str, fields: dict[str, list[str]] | None = None) -> str:
+    """One expression. Dicts and tuples become braces; a call keeps its name.
+
+    `fields` names each dataclass's fields in order, which is what lets a call
+    mixing positional and keyword arguments be written out field by field."""
     tokens = [t for t in tokenize.generate_tokens(io.StringIO("(\n" + source + "\n)").readline)
               if t.type not in (tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER)][1:-1]
     closes: dict[int, int] = {}
@@ -54,16 +57,32 @@ def convert(source: str) -> str:
     kinds: list[str] = []  # what each open bracket is
     skip: set[int] = set()
     pair_open = [False]
+    records: list[list[str] | None] = []  # the fields a record has still to be given
 
     def keywords(at: int) -> bool:
         """Whether the call opening at `at` passes its arguments by name."""
-        inside = [t for t in tokens[at + 1 : closes[at]] if t.type not in (tokenize.NL, tokenize.COMMENT)]
-        return len(inside) > 1 and inside[1].string == "="
+        depth = 0
+        for token in tokens[at + 1 : closes[at]]:
+            depth += (token.string in "([{") - (token.string in ")]}") if token.type == tokenize.OP else 0
+            if depth == 0 and token.string == "=":
+                return True
+        return False
 
+    def finish(written: list[str]) -> str:
+        """The `;` a record's last field needs when the source has no comma."""
+        said = [part for part in written if part.strip() and not part.startswith("//")]
+        return "" if said[-1] == "; " else "; "
+
+    starting = False
     for at, token in enumerate(tokens):
         text, kind = token.string, token.type
         if at in skip:
             continue
+        if records and records[-1] and kinds[-1] == "record" and starting and kind not in (tokenize.NL, tokenize.COMMENT):
+            field = records[-1].pop(0)
+            if text not in ")]}" and tokens[at + 1].string != "=":
+                out.append(f"p.{field} = ")
+        starting = starting if kind in (tokenize.NL, tokenize.COMMENT) else False
         if kind == tokenize.NL:
             out.append("\n")
         elif kind == tokenize.COMMENT:
@@ -83,7 +102,9 @@ def convert(source: str) -> str:
             record = call and keywords(at)
             if record:  # built field by field, so the order is the source's own
                 name = out.pop()
-                out.append(f"[] {{\n{name} p;")
+                out.append(f"[] {{\n{name} p; ")
+                records.append(list((fields or {}).get(name, ())))
+                starting = True
             kinds.append("record" if record else "call" if call else "group" if grouping else "dict" if text == "{" else "tuple")
             pair_open.append(False)
             if not record:
@@ -94,31 +115,40 @@ def convert(source: str) -> str:
                     out.pop()
                 out.append("}")
             closing = kinds.pop()
-            out.append(")" if closing == "group" else "return p;\n}()" if closing == "record" else "}")
+            if closing == "record":
+                records.pop()
+            out.append(")" if closing == "group" else finish(out) + "return p;\n}()" if closing == "record" else "}")
         elif text == ":" and kinds and kinds[-1] == "dict":
             back = len(out) - 1  # the key is whatever follows the last entry
             while back >= 0 and out[back].startswith('"'):
                 back -= 1
-            out.insert(back + 1, "{")
+            out.insert(back + (back != len(out) - 1), "{")  # a number is one token, a string may be several
             out.append(", ")
             pair_open[-1] = True
         elif text == ",":
             if pair_open[-1]:
                 out.append("}")
                 pair_open[-1] = False
-            out.append("; " if kinds and kinds[-1] == "record" else ", ")
+            starting = bool(kinds) and kinds[-1] == "record"
+            out.append("; " if starting else ", ")
+        elif kind == tokenize.NUMBER:
+            whole = text.isdigit() and tokens[at + 1].string == "/" if at + 1 < len(tokens) else False
+            out.append(text.replace("_", "") + (".0" if whole else ""))  # `/` never truncates in Python
         else:
             out.append(f" {text} " if text in ("*", "/", "+", "=") else text)
-    return indent("".join(out)).strip("\n").replace(" ,", ",").replace('" }', '"}').replace('" )', '")')
+    return indent("".join(out)).strip("\n").replace(" ,", ",").replace('" }', '"}').replace('" )', '")').replace('" ;', '";')
 
 
 def constant(path: Path, name: str) -> tuple[str, str]:
     """The comment above `name`, and its value, both converted."""
     text = path.read_text()
     lines = text.split("\n")
-    for node in ast.parse(text).body:
+    tree = ast.parse(text)
+    fields = {c.name: [f.target.id for f in c.body if isinstance(f, ast.AnnAssign) and isinstance(f.target, ast.Name)]
+              for c in tree.body if isinstance(c, ast.ClassDef)}
+    for node in tree.body:
         target = node.target if isinstance(node, ast.AnnAssign) else node.targets[0] if isinstance(node, ast.Assign) else None
-        if isinstance(target, ast.Name) and target.id == name and node.value is not None:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(target, ast.Name) and target.id == name and node.value:
             first = node.lineno - 1
             while first > 0 and lines[first - 1].startswith("#"):
                 first -= 1
@@ -130,7 +160,7 @@ def constant(path: Path, name: str) -> tuple[str, str]:
                 body[0] = body[0][node.value.col_offset : node.value.end_col_offset]
             else:
                 body[0] = body[0][node.value.col_offset :]
-            return above, convert("\n".join(body))
+            return above, convert("\n".join(body), fields)
     raise KeyError(name)
 
 

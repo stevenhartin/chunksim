@@ -163,6 +163,12 @@ std::string fixed(double value, int digits, bool grouped) {
   return grouped ? group_number(text) : text;
 }
 
+std::string general(double value) {
+  char buffer[32];
+  std::snprintf(buffer, sizeof buffer, "%g", value);
+  return buffer;
+}
+
 double round(double value, int digits) {
   if (!std::isfinite(value) || value == 0) return value;
   if (digits > 323) return value;

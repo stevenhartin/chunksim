@@ -25,11 +25,7 @@ constexpr int kMaxRounds = 8;
 constexpr const char* kGathering[] = {"Woodcutting", "Mining", "Fishing", "Hunter", "Thieving"};
 
 std::string whole(double value) { return py::fixed(value, 0, true); }
-std::string general(double value) {
-  char buffer[32];
-  std::snprintf(buffer, sizeof buffer, "%g", value);
-  return buffer;
-}
+using py::general;
 
 }  // namespace
 
@@ -223,7 +219,7 @@ struct ItemWalk::Impl {
     const auto it = resolved.find(item);
     if (it != resolved.end()) return it->second;
     const Sym lowered = find_sym(py::lower(py::strip(str(item))));
-    const Sym* found = lowered == kNoSym ? nullptr : in.by_lower.find(lowered);
+    const Sym* found = lowered == kNoSym ? nullptr : in.by_lower->find(lowered);
     return resolved.emplace(item, found == nullptr ? item : *found).first->second;
   }
 
@@ -355,7 +351,7 @@ struct ItemWalk::Impl {
     if (const double* v = in.yield_seconds.find(item)) out.yield = *v;
     if (const double* v = in.superior_table.find(item)) out.superior_share = *v;
     out.reachable = in.reachable_lower.contains(lowered);
-    out.recipes = in.recipes.find(lowered);
+    out.recipes = in.recipes->find(lowered);
     if (name.size() >= 4 && name.back() == ')' && name[name.size() - 3] == '(' && name[name.size() - 2] >= '1' &&
         name[name.size() - 2] <= '4') {
       out.dose = name[name.size() - 2] - '0';
@@ -841,6 +837,27 @@ ItemWalk::ItemWalk(std::shared_ptr<const WalkInputs> inputs, std::shared_ptr<Mem
 ItemWalk::~ItemWalk() = default;
 const Priced* ItemWalk::hours(Sym item, double quantity, bool amortise, bool trace) {
   return impl_->item_hours(item, quantity, amortise, trace);
+}
+Sym ItemWalk::resolve(Sym item) { return impl_->resolve(item); }
+std::optional<std::pair<double, double>> ItemWalk::drop_rates(Sym monster, Sym item) {
+  const auto found = impl_->rates_for(monster, item);
+  return found ? std::optional(std::pair(found->chance, found->per_kill)) : std::nullopt;
+}
+double ItemWalk::pooled_yield(Sym monster, const std::vector<Sym>& wanted) {
+  std::vector<double> best(wanted.size(), 0.0);
+  for (const Impl::DropRow& row : impl_->rows(monster))
+    for (std::size_t i = 0; i < wanted.size(); ++i) {
+      double within = 1.0;
+      if (row.name != wanted[i]) {
+        const Value* raw = row.table == nullptr ? nullptr : row.table->find(wanted[i]);
+        const auto chance = raw == nullptr || raw->type == Value::Type::Null ? std::nullopt : impl_->probability(*raw);
+        if (!chance) continue;
+        within = *chance;
+      }
+      for (const auto& [roll, stack] : row.rolls)
+        best[i] = std::max(best[i], (row.name == wanted[i] ? roll : roll * within) * stack);
+    }
+  return py::sum(best);
 }
 
 }  // namespace chunksim::costing

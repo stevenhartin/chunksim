@@ -217,6 +217,9 @@ class ChunkInfo {
   std::shared_ptr<const OMap<Equip>> equipment_;
 };
 
+// A requirement's `Chunks`: every group has to be met. `code` is `codeItems`.
+std::vector<Group<ChunkRef>> chunk_groups(const Dict& raw, const Dict& code);
+
 bool contains_sections(std::string_view ref);
 
 }  // namespace chunksim

@@ -322,6 +322,9 @@ std::vector<int> levels_from(int opens);
 Sym confirmed();
 Sym inferred();
 Sym guess();
+Sym modelled();
+// The series a chart gives this tool, or this opening level.
+const Curve& tool_curve(const std::vector<Curve>& curves, const SkillProfile& profile, Sym tool, int opens = 0);
 
 using Families = OMap<std::vector<Sym>>;
 Families expand_families(const ChunkInfo& info);

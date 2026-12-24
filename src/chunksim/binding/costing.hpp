@@ -3,6 +3,8 @@
 #include "binding/convert.hpp"
 #include "costing/gathering.hpp"
 #include "costing/heuristics.hpp"
+#include "costing/estimate.hpp"
+#include "costing/inputs.hpp"
 #include "derive/pipeline.hpp"
 
 namespace chunksim::binding {
@@ -48,6 +50,34 @@ inline nb::object plain(const costing::MaterialCost& c) {
   return nb::make_tuple(c.experience, plain(c.items), name_of(c.kind), plain(c.ticks));
 }
 template <class T>
+nb::object plain(const std::vector<T>& items);
+inline nb::object plain(const std::string& text) { return nb::str(text.c_str(), text.size()); }
+inline nb::object plain(const costing::slayer::TaskRate& t) {
+  return nb::make_tuple(name_of(t.task), t.weight, t.mean_count, t.xp_per_kill, t.kills_per_hour, t.defaulted);
+}
+inline nb::object plain(const costing::slayer::MasterRate& m) {
+  return nb::make_tuple(name_of(m.master), m.xp_per_hour, plain(m.tasks), m.coverage);
+}
+inline nb::object plain(const costing::TaskEstimate& t) {
+  return nb::make_tuple(t.task, t.bucket, t.hours, t.detail, plain(t.knobs));
+}
+inline nb::object plain(const costing::ItemEstimate& i) {
+  return nb::make_tuple(i.item, i.bucket, i.hours, i.detail, i.source, plain(i.tasks), i.group, plain(i.knobs));
+}
+inline nb::object plain(const costing::TrainingBand& b) {
+  return nb::make_tuple(b.level_from, b.level_to, b.xp, b.xp_per_hour, b.method, name_of(b.match), b.published_xp_per_hour,
+                        b.knob);
+}
+inline nb::object plain(const costing::SkillEstimate& s) {
+  return nb::make_tuple(name_of(s.skill), name_of(s.goal), s.current_level, s.target_level, s.xp, s.xp_per_hour, s.method,
+                        s.hours, s.defaulted, plain(s.bands), s.floor_xp, s.xp_from_quests, s.days, s.xp_from_combat,
+                        plain(s.knobs), s.effective_level);
+}
+inline nb::object plain(const costing::UnpricedSkill& s) {
+  return nb::make_tuple(name_of(s.skill), name_of(s.goal), s.current_level, s.target_level, s.xp, s.reason);
+}
+inline nb::object plain(const costing::LampGrant& l) { return nb::make_tuple(l.quest, plain(l.skills), l.xp, l.count); }
+template <class T>
 nb::object plain(const std::vector<T>& items) {
   nb::list out;
   for (const T& item : items) out.append(plain(item));
@@ -76,6 +106,30 @@ inline nb::dict plain(const costing::Heuristics& h) {
   CHUNKSIM_FIELD(currency_per_hour); CHUNKSIM_FIELD(combat_damage); CHUNKSIM_FIELD(unroutable);
   CHUNKSIM_FIELD(refused);
 #undef CHUNKSIM_FIELD
+  return out;
+}
+
+inline nb::dict plain(const costing::EstimateResult& r) {
+  nb::dict out, buckets, sources;
+  out["tasks"] = plain(r.tasks);
+  out["items"] = plain(r.items);
+  out["skills"] = plain(r.skills);
+  out["slayer"] = r.slayer ? plain(*r.slayer) : nb::none();
+  out["slayer_masters"] = plain(r.slayer_masters);
+  out["superior_spawns"] = plain(r.superior_spawns);
+  out["superior_rolls"] = plain(r.superior_rolls);
+  out["unpriced"] = plain(r.unpriced);
+  out["unpriced_skills"] = plain(r.unpriced_skills);
+  out["unallocated_quest_xp"] = plain(r.unallocated_quest_xp);
+  for (const auto& [bucket, hours] : r.buckets()) {
+    buckets[bucket.c_str()] = hours;
+    nb::list order;
+    for (const costing::SourceTotal& source : r.sources_in(bucket)) order.append(nb::make_tuple(source.source, source.hours));
+    sources[bucket.c_str()] = nb::tuple(order);
+  }
+  out["buckets"] = buckets;
+  out["sources"] = sources;
+  out["total_hours"] = r.total_hours();
   return out;
 }
 
@@ -110,6 +164,39 @@ inline void bind_costing(nb::module_& m) {
     for (const auto& [name, _] : info.slayer_monsters()) slayer.insert(name);
     return costing::load(*costing::merge(dict_arg(scraped, arena), dict_arg(overrides, arena), arena), std::move(bosses),
                          std::move(slayer));
+  });
+  nb::class_<costing::ReferenceBlobs>(m, "ReferenceBlobs")
+      .def("__init__", [](costing::ReferenceBlobs* self, nb::dict parts) {
+        auto arena = std::make_shared<Arena>();
+        const auto part = [&](const char* name) { return &dict_arg(parts[name], *arena); };
+        new (self) costing::ReferenceBlobs();
+        self->scraped = part("scraped");
+        self->overrides = part("overrides");
+        self->courier = part("courier");
+        self->bounty = part("bounty");
+        self->recipes = costing::recipes_from(*part("recipes"));
+        self->gathering = costing::gathering::load_tables(*part("gathering"));
+        for (const auto& [alias, target] : *part("aliases")) self->aliases[alias] = target.s;
+        for (const auto& [skill, xp] : *part("linked")) self->linked_experience[skill] = xp.i;
+        for (const auto& [skill, xp] : *part("set")) self->set_experience[skill] = xp.i;
+        self->arena = std::move(arena);
+      });
+  m.def("gathered", [](const costing::ReferenceBlobs& blobs, const MapState& state, const Derived& derived) {
+    const auto got = costing::gathered(state, derived, costing::load_heuristics(*state.info, blobs), blobs);
+    return nb::make_tuple(plain(got.banded), plain(got.heuristics.action_seconds), plain(got.heuristics.training),
+                          plain(got.coverage.refused));
+  });
+  nb::class_<costing::Reference>(m, "Reference")
+      .def("__init__", [](costing::Reference* self, std::shared_ptr<ChunkInfo> info, std::shared_ptr<costing::ReferenceBlobs> blobs) {
+        new (self) costing::Reference(std::move(info), std::move(blobs));
+      });
+  m.def("recipe_priced", [](const costing::Reference& reference, const MapState& state, const Derived& derived) {
+    return costing::recipe_priced(reference, state, derived).first;
+  });
+  m.def("priced_heuristics", &costing::priced_heuristics);
+  m.def("estimate", [](const costing::Reference& reference, const MapState& state, const Derived& derived,
+                       const costing::Heuristics& heuristics) {
+    return plain(costing::estimate(reference, state, derived, heuristics, costing::effective_levels(state, *reference.blobs)));
   });
   m.def("activity_name", &costing::activity_name);
   m.def("streak_factor", &costing::streak_factor);
