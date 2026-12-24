@@ -130,7 +130,7 @@ inline void bind_store(nb::module_& m) {
   s.def("run_dir", &cache::run_dir, "batch"_a, "index"_a);
   s.def("write_sim_run", [](const fs::path& directory, const Text& map_id, nb::handle data, nb::handle simulation, nb::handle ledger) {
     Arena arena;
-    return cache::write_sim_run(directory, {map_id, dict_arg(data, arena), dict_arg(simulation, arena), *to_value(ledger, arena).list});
+    return cache::write_sim_run(directory, {map_id, dict_arg(data, arena), dict_arg(simulation, arena), *to_value(ledger, arena).list, {}});
   }, "directory"_a, "map_id"_a, "data"_a, "simulation"_a, "ledger"_a);
   s.def("write_sim_batch", [](const fs::path& directory, nb::handle meta) {
     Arena arena;

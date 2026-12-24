@@ -1054,7 +1054,7 @@ def _timeline_job(payload: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     same basis the Estimate tab uses and through the same `_priced_series`, so
     this is normally not needed at all and the page hides the button. What is
     left for it are the three ways a stored series can stop describing the
-    world: the reference data moved, the `dps` extra was installed since, or
+    world: the reference data moved, a build with the combat calculator came since, or
     the run predates the current `timeline.PRICING_MODEL`.
 
     It is still a job rather than an inline answer. Per slice it is one

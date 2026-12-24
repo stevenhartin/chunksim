@@ -23,7 +23,7 @@ std::vector<fs::path> package_homes() {
   for (const fs::path& lib : {prefix / "lib", prefix / "lib64"})
     for (const auto& entry : fs::directory_iterator(lib, failed))
       if (entry.path().filename().string().starts_with("python")) out.push_back(entry.path() / "site-packages");
-  for (const fs::path& flat : {prefix / "Lib" / "site-packages", bin / "Lib" / "site-packages", bin})
+  for (const fs::path& flat : {prefix / "Lib" / "site-packages", bin / "Lib" / "site-packages", bin / "app", bin})
     if (fs::is_directory(flat, failed)) out.push_back(flat);
   return out;
 }

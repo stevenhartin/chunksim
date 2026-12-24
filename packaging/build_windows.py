@@ -1,19 +1,19 @@
 """Assemble the Windows payload: an embeddable CPython with chunksim beside it.
 
-**Nothing is frozen and nothing is compiled.** `chunksim` has no required
-runtime dependencies, so there is no dependency graph to resolve and no import
-hooks to install - the whole application is a package directory. That makes the
+**The command line is a native program and needs none of this; the interpreter
+is here for the GUI.** `chunksim` has no required runtime dependencies, so there
+is no dependency graph to resolve and no import hooks to install. That makes the
 embeddable distribution the honest choice over PyInstaller:
 
-- `gui.RESOURCE_DIR` and `cache.PACKAGED_OVERRIDES` are `__file__`-relative.
-  Under a one-file freeze that resolves into a temporary extraction directory
-  that is re-made on every launch; here `__file__` keeps meaning what it means
-  in a checkout.
-- `store/build_info.py` reads `importlib.metadata.distribution("chunksim")`, so
-  the watermark and the update check need real `.dist-info` next to the code.
-  This copies it; a freeze has to be told to.
+- `gui.RESOURCE_DIR` is `__file__`-relative. Under a one-file freeze that
+  resolves into a temporary extraction directory that is re-made on every
+  launch; here `__file__` keeps meaning what it means in a checkout.
+- `gui/build_info.py` reads `importlib.metadata.distribution("chunksim")` and the
+  native program reads the same directory, so the watermark and the update check
+  need real `.dist-info` next to the code. This copies it; a freeze has to be
+  told to.
 - A single opaque executable is what antivirus heuristics and SmartScreen are
-  most suspicious of. A directory of `.pyd` and `.py` files is ordinary.
+  most suspicious of. A directory of ordinary files is not.
 
 Run it from anywhere; it writes `packaging/build/payload/`, which is what the
 Inno Setup script in `chunksim.iss` packages:
@@ -38,11 +38,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-#: The interpreter the payload carries. `pyproject.toml` requires >= 3.14, and
-#: `store/derived_cache.py` wants `compression.zstd` (PEP 784, 3.14) - it
-#: degrades to plain pickle without it, so a build that quietly lost the module
-#: would still work and only be slower, which is the kind of silent regression
-#: `verify_payload` exists to catch.
+#: The interpreter the payload carries, for the GUI. `pyproject.toml` requires
+#: >= 3.14, and the engine's extension is built for that version and no other.
 DEFAULT_PYTHON = "3.14.6"
 
 EMBED_URL = "https://www.python.org/ftp/python/{version}/python-{version}-embed-amd64.zip"
@@ -70,77 +67,99 @@ DEFAULT_DPS_CHECKOUT = PROJECT.parent / "osrs-dps"
 SOURCE_DIR_NAME = "source"
 
 
-def build_dists(checkout: Path, *, compile_ext: bool = False) -> tuple[Path, Path]:
-    """Build a wheel and an sdist from `checkout`, returning both.
+#: **No DLL ships beside the program**, so there is none to lose: libcurl, PCRE2,
+#: zstd and the C++ runtime are linked in. The triplet is vcpkg's name for that.
+STATIC = {
+    "VCPKG_TARGET_TRIPLET": "x64-windows-static",
+    "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
+}
 
-    **One invocation, so the two correspond.** A source archive that does not
-    match the binary beside it is worse than none: it is an offer of source
-    that does not build what was shipped.
+
+def engine_defines(vcpkg: Path | None, dps_checkout: Path | None) -> dict[str, str]:
+    """What the C++ build is told: where its libraries are, and the calculator.
+
+    **The calculator is named or refused, never found.** CMake would pick up a
+    neighbouring checkout by itself, which is right for a developer and would
+    here ship a program linking code whose source nobody bundled.
+    """
+    defines: dict[str, str] = {}
+    if vcpkg is not None:
+        toolchain = vcpkg / "scripts" / "buildsystems" / "vcpkg.cmake"
+        if not toolchain.is_file():
+            raise SystemExit(f"no vcpkg at {vcpkg}: {toolchain} is missing")
+        defines |= {"CMAKE_TOOLCHAIN_FILE": toolchain.as_posix(), **STATIC}
+    if dps_checkout is None:
+        defines["CHUNKSIM_WITH_DPS"] = "OFF"
+    else:
+        defines["OSRS_DPS_DIR"] = dps_checkout.resolve().as_posix()
+    return defines
+
+
+def run_build(checkout: Path, *arguments: str) -> Path:
+    """`python -m build` over `checkout`, returning the directory it wrote to.
 
     `build` is a module in some environments and only a `pyproject-build`
     script in others - it is commonly installed with pipx, which puts the
     command on PATH and the module in a venv this interpreter cannot see.
-
-    **`compile_ext` builds the mypyc extensions**, which is what makes the
-    shipped installer 22% faster a roll than the same source interpreted - see
-    `setup.py` for what is compiled and what deliberately is not. Two things
-    about it are not free:
-
-    - **Isolation has to go off.** A build backend in its own venv has no
-      `mypy`, and adding one to `[build-system] requires` would make *every*
-      build - including the pure one - fetch a type checker.
-    - **The wheel stops being `py3-none-any`.** It becomes specific to this
-      interpreter and this platform, which is exactly right for a payload
-      built beside the interpreter it ships with, and exactly wrong for
-      anything else. Nothing else here asks for it.
     """
-    out = checkout / "dist"
-    before = set(out.glob("*")) if out.is_dir() else set()
-    env = dict(os.environ)
-    isolation: list[str] = []
-    if compile_ext:
-        env["CHUNKSIM_COMPILE"] = "1"
-        isolation = ["--no-isolation"]
-    attempts: list[list[str]] = [
-        [sys.executable, "-m", "build", *isolation, "--outdir", str(out), str(checkout)]
-    ]
+    out = BUILD / "dists" / checkout.name
+    if out.exists():
+        shutil.rmtree(out)
+    attempts = [[sys.executable, "-m", "build"]]
     script = shutil.which("pyproject-build")
     if script:
-        attempts.append([script, *isolation, "--outdir", str(out), str(checkout)])
+        attempts.append([script])
     failure = ""
     for command in attempts:
-        result = subprocess.run(command, capture_output=True, text=True, env=env)
+        result = subprocess.run(
+            [*command, *arguments, "--outdir", str(out), str(checkout)], capture_output=True, text=True
+        )
         if result.returncode == 0:
-            break
-        failure = (result.stderr or result.stdout or "").strip()[-800:]
-    else:
-        extra = (
-            "\n\nCompiling needs a C toolchain (MSVC Build Tools on Windows) and "
-            "`mypy` on this interpreter, and builds without isolation so it can "
-            "see them. Pass /nocompile to build without it.\n" + failure
-            if compile_ext
-            else ""
-        )
-        raise SystemExit(
-            f"could not build {checkout.name}: install `build` "
-            f"({sys.executable} -m pip install build){extra}"
-        )
-    wheels = sorted(out.glob("*.whl"), key=lambda p: p.stat().st_mtime)
-    sdists = sorted(out.glob("*.tar.gz"), key=lambda p: p.stat().st_mtime)
-    if not wheels or not sdists:
-        raise SystemExit(f"{checkout.name} built no wheel/sdist pair in {out}")
-    del before
-    return wheels[-1], sdists[-1]
+            return out
+        failure = (result.stderr or result.stdout or "").strip()[-2000:]
+    raise SystemExit(
+        f"could not build {checkout.name}. It needs the `build` package "
+        f"({sys.executable} -m pip install build), a C++23 compiler, and vcpkg for its libraries "
+        f"(--vcpkg, or VCPKG_ROOT).\n\n{failure}"
+    )
+
+
+def only(directory: Path, pattern: str) -> Path:
+    """The one file a build left under `pattern`."""
+    found = list(directory.glob(pattern))
+    if len(found) != 1:
+        raise SystemExit(f"expected one {pattern} in {directory}, found {len(found)}")
+    return found[0]
+
+
+def build_dists(checkout: Path, defines: dict[str, str]) -> tuple[Path, Path]:
+    """Build a wheel and an sdist from `checkout`, returning both.
+
+    **One invocation, so the two correspond**: `build` makes the sdist first and
+    the wheel out of that. A source archive that does not match the binary
+    beside it is worse than none: it is an offer of source that does not build
+    what was shipped.
+    """
+    out = run_build(checkout, *(f"-Ccmake.define.{name}={value}" for name, value in defines.items()))
+    return only(out, "*.whl"), only(out, "*.tar.gz")
 
 
 def unpack_into(wheel: Path, app: Path) -> None:
-    """Copy a wheel's package and metadata beside the interpreter."""
+    """Copy a wheel's package and metadata beside the interpreter.
+
+    Its programs go to the payload's root instead, which is what the installer
+    puts on `PATH`; the native one finds `app/` from there.
+    """
     staged = BUILD / "unpacked" / wheel.stem
     if staged.exists():
         shutil.rmtree(staged)
     with zipfile.ZipFile(wheel) as bundle:
         bundle.extractall(staged)
     for entry in staged.iterdir():
+        if entry.name.endswith(".data"):
+            for program in (entry / "scripts").iterdir():
+                shutil.copy2(program, PAYLOAD / program.name)
+            continue
         destination = app / entry.name
         if destination.exists():
             shutil.rmtree(destination)
@@ -252,9 +271,6 @@ def application(wheel: Path) -> Path:
     return app
 
 
-
-
-
 def bundle_source(sources: dict[str, Path]) -> Path:
     """Put the corresponding source in the payload, with a note saying so.
 
@@ -290,65 +306,49 @@ def bundle_source(sources: dict[str, Path]) -> Path:
 
 
 def launchers() -> None:
-    """Two entry points, and they are not alike.
+    """The GUI's entry point; `chunksim.exe` is its own.
 
-    The console script is a `.cmd` on `PATH`, because that is what a terminal
-    wants and it costs no build tooling. The GUI is started through
-    `pythonw.exe`, which has no console at all - a window opening behind a
-    black rectangle is the tell of a Python program pretending to be an app.
+    It starts through `pythonw.exe`, which has no console at all - a window
+    opening behind a black rectangle is the tell of a Python program pretending
+    to be an app.
     """
-    (PAYLOAD / "chunksim.cmd").write_text(
-        '@echo off\r\n"%~dp0python\\python.exe" -m chunksim %*\r\n', encoding="utf-8"
-    )
     (PAYLOAD / "chunksim-gui.cmd").write_text(
         '@echo off\r\nstart "" "%~dp0python\\pythonw.exe" -m chunksim.gui %*\r\n', encoding="utf-8"
     )
 
 
-def verify_payload(*, with_dps: bool, compiled: bool = True) -> list[str]:
+def verify_payload(*, with_dps: bool) -> list[str]:
     """What must be true of the tree, checked rather than assumed."""
     problems: list[str] = []
+    package = PAYLOAD / "app" / "chunksim"
     required = [
         PAYLOAD / "python" / "python.exe",
         PAYLOAD / "python" / "pythonw.exe",
-        PAYLOAD / "app" / "chunksim" / "__init__.py",
-        # The two `__file__`-relative resources. A wheel that lost either still
-        # imports, so only a check like this notices.
-        PAYLOAD / "app" / "chunksim" / "gui" / "resources" / "app.js",
-        PAYLOAD / "app" / "chunksim" / "heuristics" / "overrides.json",
-        PAYLOAD / "chunksim.cmd",
+        PAYLOAD / "chunksim.exe",
+        package / "__init__.py",
+        # The data either program reads. A wheel that lost some still starts,
+        # so only a check like this notices.
+        package / "gui" / "resources" / "app.js",
+        package / "heuristics" / "overrides.json",
+        package / "heuristics" / "wiki_rates.json",
         PAYLOAD / "chunksim-gui.cmd",
         PAYLOAD / "LICENSE",
         PAYLOAD / "chunksim.ico",
     ]
     problems += [f"missing {path.relative_to(PAYLOAD)}" for path in required if not path.exists()]
-    if not any((PAYLOAD / "python").glob("_zstd*.pyd")):
-        problems.append("no _zstd in the interpreter: derived caches fall back to plain pickle")
+    if not list(package.glob("_engine*.pyd")):
+        problems.append("no _engine in app/chunksim: the GUI would not start")
     if not sorted((PAYLOAD / "app").glob("chunksim-*.dist-info")):
         problems.append("no .dist-info: the watermark and the update check go quiet")
-    if compiled and not list((PAYLOAD / "app" / "chunksim").rglob("*.pyd")):
-        # **A build failure, not a note**, for the reason the source archives
-        # below are one: an installer that is quietly 22% slower than it should
-        # be is precisely the "subtly wrong" this build is arranged to make
-        # impossible. Compiling is silent when it fails to *apply* - the `.py`
-        # beside the missing extension imports perfectly well - so only a check
-        # like this notices. `/nocompile` says you meant it.
+    # **The licence half of the build, checked like the code half.** The source
+    # is not documentation here; it is the thing that makes shipping this binary
+    # allowed at all.
+    archives = list((PAYLOAD / SOURCE_DIR_NAME).glob("*.tar.gz"))
+    if len(archives) < 1 + with_dps:
         problems.append(
-            "no compiled extensions in app/chunksim: the payload would ship "
-            "interpreted (~22% slower a roll). Pass /nocompile if that is intended"
+            f"{len(archives)} source archive(s) in {SOURCE_DIR_NAME}/: GPL-3.0 wants the "
+            "corresponding source for everything shipped, and osrs-dps has no public repo"
         )
-    if with_dps:
-        if not (PAYLOAD / "app" / "osrs_dps" / "data" / "monsters.json").is_file():
-            problems.append("osrs_dps is missing its monster data: DPS pricing would refuse")
-        # **The licence half of the build, checked like the code half.** The
-        # source is not documentation here; it is the thing that makes shipping
-        # this binary allowed at all.
-        archives = list((PAYLOAD / SOURCE_DIR_NAME).glob("*.tar.gz"))
-        if len(archives) < 2:
-            problems.append(
-                f"{len(archives)} source archive(s) in {SOURCE_DIR_NAME}/: GPL-3.0 wants the "
-                "corresponding source for everything shipped, and osrs-dps has no public repo"
-            )
     return problems
 
 
@@ -364,11 +364,8 @@ def main(argv: list[str] | None = None) -> int:
         help="build without DPS pricing; estimates fall back to the scraped wiki rates",
     )
     parser.add_argument(
-        "--no-compile", action="store_true",
-        help=(
-            "ship interpreted rather than mypyc-compiled: ~22%% slower a roll, "
-            "and the way to say you meant it when the build host has no C toolchain"
-        ),
+        "--vcpkg", type=Path, default=Path(os.environ["VCPKG_ROOT"]) if os.environ.get("VCPKG_ROOT") else None,
+        help="the vcpkg to take libcurl, PCRE2 and zstd from (default: VCPKG_ROOT)",
     )
     args = parser.parse_args(argv)
 
@@ -377,27 +374,21 @@ def main(argv: list[str] | None = None) -> int:
     python_dir = interpreter(args.python_version)
     print(f"  path file: {point_path_file(python_dir).name}")
 
-    # **chunksim's own wheel compiles; osrs-dps's does not.** The measurement
-    # behind `setup.py`'s module list is this project's, and compiling a second
-    # package on the strength of it would be a guess - the DPS calculator's hot
-    # loop is its own question, asked separately.
-    wheel, sdist = build_dists(PROJECT, compile_ext=not args.no_compile)
-    sources = {"chunksim": sdist}
-    app = application(wheel)
-    print(f"  app: {wheel.name}")
-
     with_dps = not args.without_dps
-    if with_dps and not (args.dps_checkout / "pyproject.toml").is_file():
+    if with_dps and not (args.dps_checkout / "cpp" / "CMakeLists.txt").is_file():
         # A missing sibling checkout is a build without DPS pricing, not a
         # failed build - but silently is exactly how that would ship wrong, so
         # it is said twice and the summary repeats it.
         print(f"  WARNING: no osrs-dps checkout at {args.dps_checkout} - building without it")
         with_dps = False
+    wheel, sdist = build_dists(PROJECT, engine_defines(args.vcpkg, args.dps_checkout if with_dps else None))
+    sources = {"chunksim": sdist}
+    application(wheel)
+    print(f"  app: {wheel.name}")
     if with_dps:
-        dps_wheel, dps_sdist = build_dists(args.dps_checkout)
-        unpack_into(dps_wheel, app)
-        sources["osrs-dps"] = dps_sdist
-        print(f"  dps: {dps_wheel.name}")
+        # Linked into the engine, so only its source has anywhere to go.
+        sources["osrs-dps"] = only(run_build(args.dps_checkout, "--sdist"), "*.tar.gz")
+        print(f"  dps: {sources['osrs-dps'].name}")
 
     print(f"  source: {bundle_source(sources)}")
     launchers()
@@ -408,10 +399,10 @@ def main(argv: list[str] | None = None) -> int:
     # payload and would put this under a `packaging/` subdirectory nothing
     # else there needs. `chunksim.iss`'s `SetupIconFile` and every `[Icons]`
     # entry point at `{app}\chunksim.ico`, so it has to sit beside
-    # `chunksim.cmd`, not just in the checkout the `.iss` is compiled from.
+    # `chunksim.exe`, not just in the checkout the `.iss` is compiled from.
     shutil.copy2(PROJECT / "packaging" / "chunksim.ico", PAYLOAD / "chunksim.ico")
 
-    problems = verify_payload(with_dps=with_dps, compiled=not args.no_compile)
+    problems = verify_payload(with_dps=with_dps)
     for problem in problems:
         print(f"  ! {problem}", file=sys.stderr)
     total = sum(p.stat().st_size for p in PAYLOAD.rglob("*") if p.is_file())

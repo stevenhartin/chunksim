@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=61"]
-build-backend = "setuptools.build_meta"
+requires = ["scikit-build-core>=0.11", "nanobind>=2.4"]
+build-backend = "scikit_build_core.build"
 
 [project]
 name = "chunksim"
@@ -12,32 +12,41 @@ requires-python = ">=3.14"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest", "nanobind"]
-# The DPS calculator that `dps_bridge.py` prices kills with. Optional because
-# `chunksim estimate` falls back to the scraped wiki rates without it, and
-# because nothing else in the project may assume it is installed. It used to be
-# a licence boundary as well - osrs-dps is GPL-3.0 where this was MIT - and
-# that half went away when this project became GPL-3.0-or-later to match. Not
-# on PyPI yet; install it from a checkout with `pip install -e ../osrs-dps`.
-dps = ["osrs-dps"]
+dev = ["pytest", "nanobind", "scikit-build-core"]
 
 [project.scripts]
-chunksim = "chunksim.cli:main"
+# `chunksim` itself is not here: it is a native program, which `CMakeLists.txt`
+# installs beside this one.
 chunksim-gui = "chunksim.gui:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
-
-# The GUI's html/js/css, and the hand-written heuristic corrections. Both are
-# ours and both have to travel with the code: an install without the
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+build-dir = "build/{wheel_tag}"
+cmake.build-type = "Release"
+wheel.packages = ["src/chunksim"]
+# **What ships is the GUI, the engine and the data.** The C++ sources are in the
+# binary already, and the Python under these names is the reference the C++ is
+# held to by the tests: nothing installed imports it.
+#
+# Everything else in the package travels, which is what carries the GUI's
+# html/js/css and the hand-written heuristic corrections: an install without the
 # corrections prices every estimate differently from the checkout they were
 # measured on, and says nothing about why. The map tiles are deliberately *not*
 # here, and are not fetched either: they are the OSRS wiki's cartography,
 # CC BY-NC-SA 3.0 against this project's GPL-3.0, so the browser loads them from
 # the wiki directly and nothing this project ships or caches carries one.
-# cache/assets/ holds section masks and skill icons, not artwork.
-[tool.setuptools.package-data]
-chunksim = ["gui/resources/*", "heuristics/*.json"]
+wheel.exclude = [
+    "chunksim/binding/**",
+    "chunksim/cli/**",
+    "chunksim/cli2/**",
+    "chunksim/costing/**",
+    "chunksim/derive/**",
+    "chunksim/engine/**",
+    "chunksim/model/**",
+    "chunksim/remote/**",
+    "chunksim/runs/**",
+    "chunksim/store/**",
+]
 
 [tool.pytest.ini_options]
 # The opt-in oracles. `conftest.pytest_collection_modifyitems` turns these into

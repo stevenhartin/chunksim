@@ -99,6 +99,7 @@ inline void bind_remote(nb::module_& m) {
   r.attr("DEFAULT_TIMEOUT") = api::kDefaultTimeout;
   r.attr("WIKI_API_URL") = api::kWikiApiUrl;
   r.attr("RELEASES_URL") = api::kReleasesUrl;
+  r.attr("INSTALLER_ASSET_SUFFIX") = api::kInstallerSuffix;
   r.attr("MAP_TILE_VERSION_URL") = api::kTileVersionUrl;
   r.attr("CHUNKINFO_URL") = api::kChunkinfoUrl;
   r.attr("TASKS_MAP_URL") = api::kTasksMapUrl;

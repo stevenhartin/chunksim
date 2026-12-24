@@ -1,0 +1,8 @@
+{
+  "name": "chunksim",
+  "dependencies": [
+    { "name": "curl", "default-features": false, "features": ["ssl"] },
+    "pcre2",
+    "zstd"
+  ]
+}

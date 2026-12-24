@@ -225,7 +225,7 @@ chunk that merely opens a cheaper route to something you already needed has adde
 is real, and it is not something that roll did. For the same reason the bars do not add up to the
 figure on the Estimate tab; they are what each roll cost, not a breakdown of what is left.
 
-If you have the `dps` extra, *Reprice with gear* recomputes those hours from the gear the map
+If your build has the combat calculator, *Reprice with gear* recomputes those hours from the gear the map
 actually reaches rather than the wiki's assumed setup. That is real work — nearly all of it is
 simulating fights — so it runs across every core, keeps whatever the previous roll already worked out
 (a chunk roll only ever *adds*, and 94% of kill rates come out identical), and is stored afterwards.
@@ -384,10 +384,12 @@ trusting a number.
 
 ## Requirements
 
-- Python 3.14 or later
+- Python 3.14 or later, for the GUI and to install with
 - `pip`
+- To install from source: a C++23 compiler (GCC 14, Clang 18 or MSVC 2022, or later), zstd, libcurl and
+  PCRE2 with their headers. CMake and Ninja are fetched if you have none.
 
-No other runtime dependencies.
+`chunksim` itself is a native program; there are no Python runtime dependencies.
 
 ## Installation (for development)
 
@@ -397,33 +399,33 @@ cd chunksim
 pip install -e ".[dev]"
 ```
 
-This is an editable install: it links the `chunksim` console script to your checkout and pulls in the
-`dev` extra (`pytest`), so edits take effect immediately without reinstalling.
+This builds the C++ and leaves an editable install: `chunksim` is the program just built, and
+`chunksim-gui` reads its Python from your checkout. A Python edit, and equally an edit to the GUI's
+`app.js` or `style.css`, is live immediately; after a C++ edit, run `make engine`. The watermark reads
+`editable install` so you can tell at a glance which kind you are running. The trade is that the
+checkout becomes load-bearing — move or delete it and `chunksim-gui` breaks.
 
-To get `chunksim` and `chunksim-gui` on your `PATH` outside the checkout while still tracking it, install
-them the same way with pipx — once, not per change:
+If a checkout of [`osrs-dps`](https://github.com/stevenhartin/osrs-dps) sits beside this one, its combat
+calculator is linked in and kills are priced from your map's own gear; without it they are priced from the
+wiki's rates.
+
+To get both commands on your `PATH` outside the checkout, install a copy with pipx:
 
 ```sh
-pipx install --force --editable .
+pipx install --force .
 ```
-
-Everything then follows the source: a Python edit, and equally an edit to the GUI's `app.js` or
-`style.css`, since the server reads those from the checkout too. Nothing needs rebuilding, and the
-watermark reads `editable install` so you can tell at a glance which kind you are running. The
-trade is that the checkout becomes load-bearing — move or delete it and both commands break.
 
 Before committing:
 
 ```sh
-make check           # compile the extensions, then mypy, then the whole suite
+make check           # build the C++, then mypy, then the whole suite
 ```
 
 Or the pieces:
 
 ```sh
-make compile         # build the mypyc extensions in place (~4.8s when unchanged)
-make test            # the suite, against those extensions
-make interpreted     # drop them and run pure Python instead
+make engine          # build the C++: the program and the GUI's binding
+make test            # the suite, after a build
 mypy                 # strict type checking; run from the repo root
 .venv/bin/pytest     # whole test suite
 ```
@@ -432,11 +434,9 @@ mypy                 # strict type checking; run from the repo root
 `.venv/bin/python` for stubs, so it needs the repo root and an existing virtualenv, while `pytest`
 comes from the `dev` extra and so isn't on `PATH` at all.
 
-**The development loop runs compiled**, which is what the Windows installer ships and about 18%
-faster per simulated roll (26% with the optional DPS calculator built the same way). A compiled
-module is a `.so` that shadows the `.py` beside it *silently*, so the test suite refuses to start
-while any extension is older than its source, and tells you to `make compile`. Running one test file
-with a bare `.venv/bin/pytest` stays safe for that reason.
+The GUI's extension is built from many sources, and one that is behind them answers *silently* with the
+old code, so the test suite refuses to start while it is older than any of them, and tells you to
+`make engine`. Running one test file with a bare `.venv/bin/pytest` stays safe for that reason.
 
 Tests that check against a real ~10MB chunkinfo export are opt-in and skipped by default. They compare
 against source-chunk's own recorded answers, which makes them the suite's real correctness signal —
@@ -451,11 +451,11 @@ That is the whole setup once `chunksim chunkinfo` and `chunksim fetch` have run 
 cached file as it is written, or a raw export if you have one. Without the variables the same tests
 skip, so a fresh clone stays green.
 
-The library is six subpackages under `src/chunksim/`: `model/` (what upstream's data is),
-`remote/` (the only outbound calls), `store/` (the only disk), `derive/` (the pure layer),
-`costing/` (derivation to hours) and `runs/` (a base state plus a sequence of rolls), with `cli/`
-and `gui/` as the two apps on top. Tests are flat in `tests/` and named for what they cover, so
-`tests/test_cli_estimate.py` goes with `cli/estimate.py`.
+The library is `src/chunksim/engine/`, in six parts: `model/` (what upstream's data is), `remote/` (the
+only outbound calls), `store/` (the only disk), `derive/` (the pure layer), `costing/` (derivation to
+hours) and `runs/` (a base state plus a sequence of rolls), with `cli2/` and `gui/` as the two apps on
+top. The Python packages of the same names are the reference it was ported from: they ship in nothing,
+and the tests hold the C++ to them. Tests are flat in `tests/` and named for what they cover.
 
 See `CLAUDE.md` for the module-by-module architecture and the testing conventions in full.
 
@@ -475,16 +475,18 @@ pip install git+https://github.com/stevenhartin/chunksim.git
 
 ```sh
 pip install build
-python -m build             # writes dist/chunksim-<version>-py3-none-any.whl
+python -m build             # writes dist/chunksim-<version>-cp314-cp314-<platform>.whl
 ```
 
 Copy the resulting `.whl` to the target machine and install it there:
 
 ```sh
-pip install chunksim-<version>-py3-none-any.whl
+pip install chunksim-<version>-cp314-cp314-<platform>.whl
 ```
 
-Either way, the target machine only needs Python 3.14+ — there's nothing else to provision.
+A wheel holds a native program, so it installs on the same platform and Python version it was built
+on. The target needs Python 3.14 and the zstd, libcurl and PCRE2 *libraries*, which most Linux
+distributions already have; option A needs the whole build toolchain above.
 
 ## Usage (once `chunksim` is installed)
 
@@ -994,7 +996,7 @@ maps are your own work and nothing can recompute them.
    redo the work, `chunksim derived` to see what's stored, and `chunksim derived clean` to drop entries you
    haven't used in a fortnight (`--all` for the lot). Deleting them only ever costs recomputation.
 
-   The same cache holds the other slow thing, if you have the `dps` extra: recomputing every kill
+   The same cache holds the other slow thing, if your build has the combat calculator: recomputing every kill
    rate from your map's own gear takes about two thirds of a second, and dwarfs the estimate it
    feeds — so that gets stored too, and `chunksim estimate` drops from 1.7s to 0.2s on a repeat. It is
    keyed on the rates, your `src/chunksim/heuristics/overrides.json` *and* the calculator's own source, so
@@ -1062,8 +1064,8 @@ levels, what it already holds - so nothing is cached across batches.
    That costs about 10% on a batch (16×50 goes from 48s to 53s) and roughly doubles its peak memory,
    which is the price of the real estimate rather than of the timeline; what it buys is the last
    bar's total being `chunksim estimate`'s number for that map to the penny. The GUI's **Reprice** button is left for
-   the cases where a stored series has stopped describing the world: the wiki rates moved, the `dps`
-   extra arrived since, or the run was made under an older pricing model.
+   the cases where a stored series has stopped describing the world: the wiki rates moved, the combat
+   calculator arrived since, or the run was made under an older pricing model.
 
 Run `chunksim <command> --help` for the full option list of any command, or `chunksim --help` for the list of
 commands.
@@ -1083,7 +1085,7 @@ says what it always said. Turn the check off entirely with `update_check` in set
 
 GNU GPL v3.0 or later — see [LICENSE](LICENSE).
 
-It was MIT until the optional [`osrs-dps`](https://github.com/stevenhartin/osrs-dps) extra needed to
+It was MIT until the optional [`osrs-dps`](https://github.com/stevenhartin/osrs-dps) calculator needed to
 ship in the same distribution. That library is GPL-3.0, so a combined work has to be, and matching it
 was the simpler half of the choice. Versions released before the change stay MIT; nothing takes that
 back.

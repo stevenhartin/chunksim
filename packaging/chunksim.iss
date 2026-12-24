@@ -69,6 +69,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 Name: "addtopath"; Description: "Add &chunksim to PATH (for the command line)"; GroupDescription: "Command line:"
 
+[InstallDelete]
+; Up to 1.0.0 the command line was Python, started by chunksim.cmd. An upgrade
+; only adds and replaces, so what it no longer ships has to be named.
+Type: files; Name: "{app}\chunksim.cmd"
+Type: filesandordirs; Name: "{app}\app"
+
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -84,7 +90,7 @@ Name: "{group}\{#AppName} on GitHub"; Filename: "{#AppURL}"; IconFilename: "{app
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m chunksim.gui"; WorkingDir: "{app}"; Tasks: desktopicon; IconFilename: "{app}\chunksim.ico"
 
 [Registry]
-; PATH gets the install root, where chunksim.cmd is - not the python directory,
+; PATH gets the install root, where chunksim.exe is - not the python directory,
 ; which would put a bare `python.exe` on PATH ahead of the user's own.
 Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Control\Session Manager\Environment"; \
     ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; \

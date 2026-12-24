@@ -24,7 +24,7 @@ from pathlib import Path
 from chunksim.store import cache
 
 ROOT = Path(__file__).resolve().parent.parent
-ENGINES = {"python": [sys.executable, "-m", "chunksim"], "c++": [str(ROOT / "build/engine/chunksim")]}
+ENGINES = {"python": [sys.executable, "-m", "chunksim.cli"], "c++": [str(ROOT / "build/engine/chunksim")]}
 
 COMMANDS = ("fetch", "show", "chunkinfo", "heuristics", "recipes", "gather-tables", "estimate", "training", "sections",
             "sources", "tasks", "unlock", "diff", "neighbours", "simulate", "maps", "derived", "search")

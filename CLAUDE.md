@@ -14,22 +14,24 @@ can live in one belongs there instead of here.
 chunksim is a CLI that reads state from the source-chunk web app, caches it locally, and runs
 offline operations on that cache. source-chunk is upstream and read-only from here.
 
-**Two apps, one distribution.** `chunksim` is the CLI; `chunksim-gui` is a local server plus a browser
-front-end that draws the world map. The library both use is eight subpackages, and there is
-deliberately **no `core/` and no second distribution** — three pyprojects would buy independent
-versioning nobody needs, and a subpackage can be lifted out on the day someone wants to reuse it.
+**Two apps, one distribution.** `chunksim` is a native C++ program; `chunksim-gui` is a local Python
+server plus a browser front-end that draws the world map, and calls the same C++ through a binding.
 
 ```
 src/chunksim/
-  model/    what upstream's data *is*, before anything is derived from it
-  remote/   the only outbound network calls
-  store/    the only disk
-  derive/   the pure layer: the derivation chain and everything that walks it
-  costing/  derivation -> hours, and the optional seam to osrs-dps
-  runs/     what a *run* is: a base state, a sequence of rolls, its replay
-  cli/      one module per subcommand family, parser beside handler
-  gui/      the server, split by what each route costs
+  engine/   the C++ library: model/ remote/ store/ derive/ costing/ runs/
+  cli2/     the `chunksim` program: one file per subcommand family over `argparse`, `common`, `render`
+  binding/  nanobind, built as `chunksim._engine`; what the GUI and the tests import
+  gui/      the server, split by what each route costs. Python, and it stays Python
+  model/ remote/ store/ derive/ costing/ runs/ cli/    the Python *reference* - see below
 ```
+
+**The seven Python subpackages ship in nothing and answer no user.** They are what the C++ was ported
+from and what the tests and `tools/shadow*.py` still hold it to, bit for bit; `wheel.exclude` leaves them
+out and `tests/test_packaging.py` fails if the GUI imports one. **A change of behaviour therefore lands
+twice**, C++ first because that is what runs, and a disagreement between the two is a bug in one of them.
+Everything below describes both: a module has the same name, the same rule and the same rationale in
+each, as a `.py` docstring on one side and a header comment on the other.
 
 `heuristics/` sits beside them and is the ninth directory, but it is **data, not a subpackage**: the
 checked-in wiki blobs and `overrides.json`, no `__init__.py`, shipped by `package-data` rather than
@@ -38,7 +40,7 @@ checked-in wiki blobs and `overrides.json`, no `__init__.py`, shipped by `packag
 Each directory's `__init__.py` carries the rule that holds across it **and one entry per module
 saying what that module owns** — and no code: no re-exports, which would rebuild the god-module this
 layout replaced and put "which tests do I run" back to "all of them". **Two `__init__` files break
-that, both because `[project.scripts]` names them**: `cli/__init__.py` re-exports `main` from
+that**: `cli/__init__.py` re-exports `main` from
 `cli/app.py`, and `gui/__init__.py` is the bigger exception — `chunksim-gui` is `chunksim.gui:main`,
 so the whole `chunksim-gui` entry point lives there (`build_parser`, `main`, and `allowed_hosts`,
 which is pure and split out so `--host` can be tested without binding a socket). A change to
@@ -280,11 +282,11 @@ anywhere in the directory; this file names only the eight.
 
 | Subpackage | What it is, and the rule it carries |
 |---|---|
-| `model/` | Upstream's data as typed, tolerant accessors, the Firebase wire codec, and the two exact vocabularies — drop-rate strings and the XP curve. **Imports from no other subpackage**, so it is the one to read first and then stop thinking about. `pickling.py` is the odd one out: it is what lets a *compiled* frozen dataclass survive a pickle, which `cache/derived/` and the process pool both need. |
+| `model/` | Upstream's data as typed, tolerant accessors, the Firebase wire codec, and the two exact vocabularies — drop-rate strings and the XP curve. **Imports from no other subpackage**, so it is the one to read first and then stop thinking about. |
 | `remote/` | Every outbound call, and every wikitext parser reading what comes back. **`api.py` is the only module in the project that opens an outbound connection** — one directory to grep for `urlopen` rather than an honour system. |
 | `store/` | Every disk touch: `cache/`'s layout and envelope, the content-keyed derived cache, and this install's own metadata. Holds the one **upward** edge in the layering, because a store of results has to know their shape. |
 | `derive/` | The derivation chain and everything that walks or diffs it. **No module-level mutable state** — `--jobs N` runs them in worker processes, and a cache here breaks that as runs that disagree. |
-| `costing/` | Derivation -> hours: the rate layers, the item walk, and the per-skill models. **`dps_bridge.py` is the only module that may import `osrs_dps`**, and the extra must stay optional. |
+| `costing/` | Derivation -> hours: the rate layers, the item walk, and the per-skill models. **`dps_bridge.py` is the only module that may import `osrs_dps`**, and it must stay optional. |
 | `runs/` | What a run is: a base state, its rolls, its replay. **A run is self-contained** — stepping one needs no base map, no export and no `derive`. There are **two kinds of run and they price differently**: a roll simulation on the state it ends in, a grind on each roll's own — `timeline.stamp`'s `basis` is what keeps a stored series from being read, or repriced, as the other. A grind is also **resumable**, so `batch._schedule` can break a straggler up and give it the workers a drained pool is wasting; that makes "`--jobs` never changes a result" a live risk rather than a given, and `grind.Frontier` carries the RNG *position* so a split run cannot diverge from an unsplit one. A grind batch can also **price most rolls from a table learned from its own first runs** (`runs/surrogate.py`, `--surrogate FRACTION`): a chunk's cost is a property of the base map, so the table is per batch and never offline, and a roll is guessed only where every sample of that chunk lands on one side of the stopping limit - the stopping *decision* stays the exact path's. Guessed rolls are flagged `provisional_added` and never teach the table. |
 | `cli/` | One module per subcommand family: each exposes `add_arguments`, which calls `subcommands.add_parser` and sits beside its own `_cmd_*` handler, so a flag change edits one file. Carries code in its `__init__` — as `gui/` does, and for the same reason: `[project.scripts]`. |
 | `gui/` | The local server and the browser front end, split by **what each route costs**: `routes_view.py` answers without parsing the export and `routes_derived.py` may not. `resources/` is the front end itself. |
@@ -317,20 +319,17 @@ rationale lives.
 
 ## Toolchain
 
-Python 3.14.7, mypy, pip (no uv). Run `make check` before each commit — it compiles, typechecks and
+Python 3.14.7, mypy, pip (no uv). Run `make check` before each commit — it builds, typechecks and
 runs the suite, in that order, so what is tested is what ships.
 
 **Zero *required* runtime dependencies, deliberately** — `pyproject.toml` has an empty
-`dependencies`, so a new module gets the stdlib and nothing else. `store/derived_cache.py` is the
-shape that keeps to: it wanted zstd and got it from 3.14's stdlib (PEP 784) rather than PyPI, and
-still degrades to plain pickle on a CPython built without `_zstd`.
+`dependencies`, so a new Python module gets the stdlib and nothing else. The C++ links zstd, libcurl and
+PCRE2 (lookbehind is used, so not RE2) and a new one is a decision.
 
-There are two extras and they are not alike. `dev` is `pytest`. **`dps` is
-[`osrs-dps`](https://github.com/stevenhartin/osrs-dps), and it must stay optional** — it is a package
-a user installs deliberately, never vendored in, and `costing/dps_bridge.py` is the only module that
-may import it, behind a `try`/`except ImportError` that sets `DPS_AVAILABLE`. Importing `dps_bridge`
-is always safe; calling into it without the extra raises `DpsUnavailableError`, and its tests skip
-rather than fail. Both projects are GPL-3.0-or-later, so they may ship as one work. A change to
+**[`osrs-dps`](https://github.com/stevenhartin/osrs-dps), the combat calculator, must stay optional.** It is
+never vendored in, and `costing/dps_bridge` is the only module that may use it, on both sides: in C++ behind
+`CHUNKSIM_DPS`, in the reference behind a `try`/`except ImportError`. A build without it answers from the
+scrape rather than failing. Both projects are GPL-3.0-or-later, so they may ship as one work. A change to
 `osrs-dps` that moves a number is a change to `chunksim estimate`'s answers, so run both suites.
 
 `mypy` and `pytest` are invoked differently on purpose: **mypy is the *system* install** (there is no
@@ -342,7 +341,7 @@ found".
 ## Commands
 
 ```
-pip install -e ".[dev]"     # editable install into .venv; provides the `chunksim` script
+pip install -e ".[dev]"     # editable install into .venv; builds the C++
 chunksim fetch --map ID         # GET live state -> cache/maps/fetched/<map>.json
 chunksim show  [--map ID]       # summarise the cached copy; no network
 chunksim chunkinfo              # GET upstream's chunk/challenge reference data (~10MB)
@@ -368,10 +367,9 @@ chunksim search   QUERY [--type T ...] [--limit N]
 python -m chunksim ...    # same CLI without the console script
 chunksim-gui [--map ID] [--compare ID] [--port N] [--host H] [--allow-host H] [--keep-alive]
          [--no-browser] [--tab] [--timeout S]
-make check                   # the commit gate: compile, mypy, whole suite
-make compile                 # build the mypyc extensions in place (~4.8s incremental)
+make check                   # the commit gate: build, mypy, whole suite
+make engine                  # build the C++: the program and the GUI's binding
 make test | oracles | slow   # the suite, the opt-in oracles, and the slow ones
-make interpreted             # drop the extensions and run pure Python
 mypy                         # strict, over src/ and tests/; run from the repo root
 .venv/bin/pytest             # whole suite (refuses while an extension is stale)
 ```
@@ -467,122 +465,52 @@ wiki gets `api.WIKI_USER_AGENT` and requires it**: an anonymous request there is
 403 (measured). One principle — send what the endpoint needs to serve the request and nothing more
 about who is asking. The header names the project and its repo, never the user.
 
-### The C++ engine, while the port is under way
+### The C++ engine, and what holds it to the reference
 
-Everything but `gui/` is being ported to C++: `src/chunksim/engine/` (the library, module names as in
-the Python), `binding/` (nanobind, built as `chunksim._engine`) and `cli2/` (the whole command line, built
-as `build/engine/chunksim`). **`chunksim-gui` runs on the C++ and `chunksim` on the Python**: `gui/` imports
-`_engine` and none of the Python it replaced, while `chunksim` on `PATH` is still `cli/` - so a change to a
-ported module has to land in both, and `tests/test_engine_*.py` is what notices when it did not. The bar is identical
-answers, last bit and iteration order included: `tools/shadow.py` (sources and challenges),
-`tools/shadow_derive.py` (all of `derive/`), `tools/shadow_walk.py` (the item walk) and
-`tools/shadow_costing.py` (`costing/`, from the gathering tables to a whole estimate and the training
-reports), `tools/shadow_runs.py` (`runs/` and `store/`, seeded batches at several `--jobs`) and
-`tools/shadow_remote.py` (every scraped blob, from saved responses) run both implementations over real and
-randomised maps, and `tools/shadow_cli.py` gives both programs the same 473 command lines and compares
-output, exit codes and files byte for byte. The `dps` extra is a C++ library of
-its own, in that project's `cpp/`: CMake links a checkout beside this one where it finds one
-(`OSRS_DPS_DIR` names another), and without it the engine prices fights from the scrape.
-`make engine` builds it and `make compile` depends on that, so CMake, Ninja, a C++23 compiler, zstd, libcurl,
-PCRE2 and
-`pip install -e ".[dev]"`'s nanobind are needed to run `make check`.
+**The bar is identical answers, last bit and iteration order included**, and a dict's order decides ties
+here, so that is not a nicety. Six tools run both implementations over real and randomised worlds:
+`tools/shadow.py` (sources and challenges), `shadow_derive.py` (all of `derive/`), `shadow_walk.py` (the
+item walk), `shadow_costing.py` (`costing/`, from the gathering tables to a whole estimate and the training
+reports), `shadow_runs.py` (`runs/` and `store/`, seeded batches at several `--jobs`) and
+`shadow_remote.py` (every scraped blob, from saved responses). `shadow_cli.py` gives both programs the same
+473 command lines and compares output, exit codes and files byte for byte. `tests/test_engine_*.py` is the
+quick version, in the ordinary suite.
+
+- **Floating point is compiled to be Python's**: no `-ffast-math`, `-ffp-contract=off`, and
+  `model/pycompat.hpp` carries what the language does differently - compensated `sum`, half-even `round`,
+  `repr`, MT19937 with Python's own seeding.
+- **Threads replaced the process pool**, sharing one read-only export, so "no module-level mutable state"
+  is now a data race rather than a disagreement when it is broken. `--jobs` still never changes a result.
+- **`cache/derived/` entries are `.bin.zst`.** The Python reference's `.pkl.zst` beside them are ignored.
+- **The combat calculator is linked at build time.** `osrs-dps` has a C++ library in its `cpp/`; CMake links
+  a checkout beside this one where it finds one (`OSRS_DPS_DIR` names another, `CHUNKSIM_WITH_DPS=OFF`
+  refuses), and a build without it prices fights from the scrape. The Python package of the same name is
+  only what the reference's `dps_bridge.py` imports.
 
 ### Installing, and the one rebuild loop left
 
 ```
-pipx install --force --editable .                    # once, not per change
-pip install -e ../osrs-dps                           # the optional dps extra, into .venv
-(cd ../osrs-dps && pyproject-build) && pipx inject --force chunksim ../osrs-dps/dist/osrs_dps-*.whl
+pip install -e ".[dev]"       # into .venv, once: builds the C++ and links the GUI to the checkout
+make engine                   # after a C++ edit; also what `make check` does first
+pipx install --force .        # a copy on PATH
 ```
 
-**`chunksim` on `PATH` is an editable install, so there is nothing to rebuild** — a Python edit is live
-immediately, and so is a `gui/resources/` edit, since `RESOURCE_DIR` is `__file__`-relative and
-resolves into the checkout. Editing the front end is edit → reload the tab. **The cost is that the
-checkout is load-bearing**: move or delete it and both commands break. And one failure mode moves
-rather than disappearing — a new subdirectory without an `__init__.py` imports fine here and is
-silently absent from any wheel built later, which is what `tests/test_packaging.py` catches.
+**The build needs a C++23 compiler, zstd, libcurl and PCRE2**; `scikit-build-core` fetches CMake and Ninja
+where the machine has none. A Python or `gui/resources/` edit is live immediately, since `RESOURCE_DIR` is
+`__file__`-relative and resolves into the checkout. **A C++ edit is live after `make engine`**, which
+rebuilds the extension in the source tree and copies the program over `.venv/bin/chunksim`.
 
-**The `dps` extra is installed two different ways, one per venv**, and both are needed: `.venv` is
-what `pytest`/`mypy` see, pipx's own venv is what the `chunksim` on `PATH` sees. An injected package
-survives `pipx install --force` (both measured), but `inject` *copies* a wheel — so a change to
-`osrs-dps` needs a rebuild and a re-inject, and `--force` is required because the version does not
-move between builds, which makes a plain `inject` a silent no-op.
+**`tests/conftest.py` refuses to collect while the engine is older than any of its sources**, naming the
+files. An extension behind its sources imports and answers with the old code, so without that guard a green
+suite would mean nothing after a C++ edit; it is what makes a bare `.venv/bin/pytest` on one file safe.
 
-### The optional compiled build
+**An installed program finds its data beside its own metadata**: `store/build_info.cpp` looks for
+`chunksim-*.dist-info` relative to the binary, in a venv's layout or the Windows payload's, and
+`heuristics/` is in the package next to it. The extension asks the loader where it came from instead, because
+the process it runs in is Python. `python -m chunksim` finds the program and hands over to it.
 
-`setup.py` exists for one thing: `CHUNKSIM_COMPILE=1` builds six hot modules with **mypyc**, and
-nothing else turns it on.
-
-```
-CHUNKSIM_COMPILE=1 python3 -m pip wheel --no-build-isolation --no-deps -w dist .
-```
-
-`--no-build-isolation` and the *system* `python3` are both required, and for the reason this project
-already installs mypy system-wide: an isolated build backend has no mypy, and mypyc reads
-`[tool.mypy]`'s `python_executable = ".venv/bin/python"`, so it must run from the checkout root where
-that relative path resolves. A plain build stays `py3-none-any`; a compiled one is
-`cp314-cp314-linux_x86_64`.
-
-**Measured: 2.98s → 2.44s a roll of a grind simulation, 18%** — and 2.21s (26%) with `osrs-dps`
-compiled as well, which the Windows build does and the development loop now does too. Three things about it are not negotiable and are
-pinned by `tests/test_packaging.py`:
-
-- **`costing/estimate.py` must never be compiled.** It is **3.8x slower** that way — 10.26s a roll
-  against 2.71s — and on its own accounted for the whole of a 3.5x regression the first time all
-  four candidates were compiled together. The item walk is a fixpoint over tuple-keyed dicts of
-  small frozen objects, and CPython 3.14's specialising interpreter beats mypyc at that shape. It is
-  the hottest module by call count, which makes it the obvious thing to add and the wrong one.
-- **A compiled `@dataclass(frozen=True)` cannot be unpickled** by the default machinery — it has no
-  `__dict__`, so pickle restores state with `setattr` and the frozen guard raises, on the *load*.
-  Here that meant `derived_cache.decode` returning `None` for everything it had just written, with
-  nothing else complaining. `model/pickling.py` is the fix and the explanation; any class added to a
-  compiled module that crosses a pickle needs its `__reduce__`.
-- **A `.so` shadows the `.py` beside it, silently** — an edited source that has not been rebuilt
-  still imports and still answers, with the old code. That is why it stays off for a plain
-  `pip install`, and why the compiled development loop is only safe with the guard below.
-
-`derive/pipeline.py` is excluded for an unrelated reason worth keeping apart: three tests
-monkeypatch `_MAX_AREA_PASSES`, and a compiled module's attributes are read-only.
-
-**The development loop compiles, and `make` is the whole interface to it.** `make compile` builds
-the extensions in place; `make test`, `make check`, `make oracles` and `make slow` all depend on it,
-so what runs is what the Windows installer ships. **`make interpreted` drops the extensions and runs
-pure Python** — reach for it when a failure could be mypyc's rather than yours, because the `.py` is
-canonical and a disagreement is a compiler bug, not an answer.
-
-**`tests/conftest.py` refuses to collect while any extension is older than its source**, naming the
-files and the fix. That guard is what makes leaving compilation on safe: without it a green suite
-would mean nothing after any edit to the six compiled modules, since the stale `.so` answers
-happily. A bare `.venv/bin/pytest` is still the way to run one file — the guard is what protects it.
-**`make compile` stamps the built extensions afterwards**, because mypyc rebuilds on source
-*content*: a source whose mtime moved without its bytes changing is correctly skipped, and would
-otherwise sit permanently newer than the extension that already matches it, with the guard refusing
-to run and another `make compile` unable to clear it.
-
-**`osrs-dps` compiles separately and the numbers assume it has.** It carries its own
-`OSRS_DPS_COMPILE=1` and its own module list; `make` here cannot reach into another checkout, so
-that build is run by hand (`cd ../osrs-dps && OSRS_DPS_COMPILE=1 python3 setup.py build_ext
---inplace`) and is worth another 8 points on a roll.
-
-**The Windows installer ships compiled**, which is where this actually reaches a user.
-`packaging/build.bat` runs the whole build *on a Windows machine*, so the wheels are built there and
-compile there — `build_windows.py` sets `CHUNKSIM_COMPILE=1` for this project's wheel and
-`OSRS_DPS_COMPILE=1` for the calculator's, each project deciding its own module list. **Together
-they take a roll of a grind simulation from 2.70s to 1.75s**; `osrs-dps`'s own docs carry what its
-half costs, which is one ULP on `dps` and a reason to prefer it. `build.bat` checks for
-`mypy` and `setuptools` up front rather than letting a missing toolchain surface as a compiler error
-three minutes into the payload, and `/nocompile` is how a build host without a C toolchain says it
-meant to ship interpreted.
-
-**`verify_payload` treats a payload with no `.pyd` as a build failure**, for the reason it already
-treats a missing GPL source archive as one: compiling fails *silently* when it fails to apply — the
-`.py` beside the missing extension imports and answers correctly, just slower — so nothing but that
-check notices the installer being shipped is not the one that was measured.
-
-`pyproject-build` is **not part of the development loop.** Three reasons left to build a wheel:
-shipping to another machine, proving the packaged `gui/resources` shipped
-(`python -m zipfile -l dist/*.whl | grep resources`), and checking `packages.find` still discovers
-every subpackage — the third of which `tests/test_packaging.py` covers in milliseconds.
+`pyproject-build` is **not part of the development loop**; `tests/test_packaging.py` covers what a wheel
+would lose in milliseconds. `python -m zipfile -l dist/*.whl` is the end-to-end version, before a release.
 
 ## Packaging for Windows
 
@@ -594,10 +522,9 @@ packaging\build.bat                                    # asks for a version, the
 packaging\build.bat /version 0.2.0                     # bump without asking
 packaging\build.bat /keep                              # build what is there, no bump
 packaging\build.bat /nodps                             # without the DPS calculator
-packaging\build.bat /nocompile                         # ship interpreted, not mypyc-compiled
 packaging\build.bat /payload                           # stop before Inno Setup
 
-pyproject-build && python packaging/build_windows.py   # the same, by hand
+python packaging/build_windows.py --vcpkg PATH         # the same, by hand
 iscc packaging/chunksim.iss                            # -> packaging/build/chunksim-<v>-setup.exe
 ```
 
@@ -613,16 +540,19 @@ two steps were run under `wine cmd`; the rest needs a real Windows box. **`%Prog
 read outside every parenthesised block on purpose** — the brackets in its *value* close an `if` block
 early, which is how a batch file that reads correctly fails only on the machines that have it set.
 
-**Embeddable CPython, not a freeze**, and the reason is this project's own shape: zero runtime
-dependencies means there is no graph to resolve, while `gui.RESOURCE_DIR` and
-`cache.PACKAGED_OVERRIDES` are `__file__`-relative and `build_info` reads `importlib.metadata` — all
-three of which a one-file freeze breaks or has to be told about. The wheel must exist first: its
-`.dist-info` is copied beside the package, and without it the watermark and the update check both go
-quiet. The interpreter is verified against the SHA-256 in python.org's **SPDX SBOM**.
+**It needs MSVC and vcpkg** (`VCPKG_ROOT`; `vcpkg.json` names the three libraries), and `build.bat` checks
+for both up front. Everything is linked statically, so no DLL ships and none can be missing.
 
-**The Windows build bundles `osrs-dps`, so recipients are entitled to the corresponding source for
-both.** chunksim is public; `osrs-dps` is not, so the payload carries `source/`: an sdist for each,
-built in the same invocation as the wheels so the two correspond. `verify_payload` treats a missing
+**`chunksim.exe` stands alone in the install root; the interpreter is there for the GUI.** Embeddable
+CPython, not a freeze: `gui.RESOURCE_DIR` is `__file__`-relative and `build_info` reads
+`importlib.metadata`, both of which a one-file freeze breaks. The wheel's `.dist-info` is copied beside the
+package, and without it the watermark and the update check both go quiet. The interpreter is verified
+against the SHA-256 in python.org's **SPDX SBOM**.
+
+**The Windows build links `osrs-dps`, so recipients are entitled to the corresponding source for
+both.** chunksim is public; `osrs-dps` is not, so the payload carries `source/`: an sdist for each, and the
+wheel is built out of the first. `engine_defines` names the calculator or refuses it, because CMake would
+otherwise link a neighbouring checkout nobody bundled the source of. `verify_payload` treats a missing
 archive as a build failure — the licence half is checked like the code half. `--without-dps` (or
 `/nodps`) builds without it.
 
@@ -631,9 +561,8 @@ archive as a build failure — the licence half is checked like the code half. `
 `AppVersion` must match `pyproject.toml` or an update installs itself forever; and `AppId` is a fixed
 GUID, which is what makes a new version an upgrade rather than a second Add/Remove entry.
 
-**`wine` runs the payload**, which is how this was verified without a Windows machine. It is also what
-found `dps_bridge` raising `NameError` on import without the optional extra, which every test
-environment had hidden. Compiling the `.iss` still needs Inno Setup.
+**The native Windows build has not been run yet.** The packaging steps were exercised on Linux; MSVC
+compiling the engine, and the installer over it, need a real Windows box.
 
 ## Tests
 
@@ -676,7 +605,8 @@ CHUNKSIM_CHUNKINFO=cache/reference/chunkinfo.json CHUNKSIM_MAP_CACHE=1 .venv/bin
 CHUNKSIM_CHUNKINFO=… CHUNKSIM_MAP_CACHE=1 CHUNKSIM_SLOW_ORACLES=1 .venv/bin/pytest            # + the slow ones
 ```
 
-`make oracles` and `make slow` are those two lines with the extensions rebuilt first.
+`make oracles` and `make slow` are those two lines with the engine rebuilt first. **They run the
+reference**; the shadow tools are what carries their verdict across to the C++.
 
 Run those before trusting a change to `sections`/`sources`/`challenges`/`bis`/`active_tasks`/
 `other_tasks`, and **treat a failure as a bug in this code rather than a stale oracle.** Do not report
@@ -701,11 +631,7 @@ a green `.venv/bin/pytest` as a change being verified.
   developer's real cache — not a failing test but a passing one computed against the wrong map.
   `conftest.cached_map` patches both. Pass `cache.py`'s `root` a `tmp_path`, and any test calling
   `cache.read_chunkinfo()` without an explicit `override` must take the `no_ambient_chunkinfo` fixture.
-- **A stale extension refuses to run.** `conftest.pytest_configure` compares each `*.so` against the
-  `.py` it shadows and raises rather than collecting, because a compiled module that is behind its
-  source imports and answers silently — a green suite that means nothing. `make compile` clears it;
-  `make clean` goes back to interpreted. This is what makes a bare `.venv/bin/pytest` on one file
-  safe to keep recommending.
+- **A stale engine refuses to run.** See *Installing* above; `make engine` clears it.
 - **`conftest.py` holds what more than one file needs and nothing else** — the markers, `project`,
   `cached_map`, `simulatable`, `derived_entries`, `no_ambient_chunkinfo`, and the **session-scoped**
   `real_export`/`real_state`/`real_derived`, which share one `pipeline.derive` across the oracles and

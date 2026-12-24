@@ -605,7 +605,7 @@ def _timeline_payload(map_id: str, ctx: Context) -> dict[str, Any]:
         # and **a per-step series is never repriceable**, whatever is
         # installed: `price_steps` can only produce the other basis, so the
         # offer would be to replace a real answer with a different quantity.
-        # Without this, installing the `dps` extra after a grind batch would
+        # Without this, gaining the combat calculator after a grind batch would
         # light the button up over numbers it must not touch.
         "can_enrich": (
             _engine.DPS_AVAILABLE

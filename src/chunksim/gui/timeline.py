@@ -251,7 +251,7 @@ def matches(stored: Any, current: Mapping[str, Any]) -> bool:
     run priced itself with the estimator alone and `dps_bridge.enrich` was an
     upgrade you asked for. It no longer is - a run prices itself through
     `inputs.priced_heuristics` like everything else - so the flag now records
-    only whether the `dps` extra was *installed* when the numbers were made.
+    only whether the build *had* a combat calculator when the numbers were made.
 
     That is a claim about quality, not about age, which is exactly why it must
     stay out of the comparison. Including it would make a perfectly current

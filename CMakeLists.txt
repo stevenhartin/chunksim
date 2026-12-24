@@ -1,4 +1,5 @@
-# The C++ engine and its Python binding. `make compile` is the way in.
+# The C++ engine, the `chunksim` program over it, and the Python binding the GUI
+# uses. `make engine` is the way in from a checkout, and `pip install` from anywhere.
 cmake_minimum_required(VERSION 3.28)
 project(chunksim LANGUAGES CXX)
 
@@ -27,12 +28,18 @@ endif()
 file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS src/chunksim/engine/*.cpp)
 add_library(chunksim_engine STATIC ${ENGINE_SOURCES})
 target_include_directories(chunksim_engine PUBLIC src/chunksim/engine)
+if(WIN32)
+  target_compile_definitions(chunksim_engine PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
 find_package(zstd CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 find_package(CURL REQUIRED)
 # Not every distribution ships PCRE2's own CMake package, so it is found by name.
 find_path(PCRE2_INCLUDE pcre2.h REQUIRED)
 find_library(PCRE2_LIBRARY NAMES pcre2-8 pcre2-8-static REQUIRED)
+if(VCPKG_TARGET_TRIPLET MATCHES "static")
+  target_compile_definitions(chunksim_engine PRIVATE PCRE2_STATIC)
+endif()
 target_link_libraries(chunksim_engine PRIVATE $<IF:$<TARGET_EXISTS:zstd::libzstd_shared>,zstd::libzstd_shared,zstd::libzstd_static> CURL::libcurl ${PCRE2_LIBRARY} PUBLIC Threads::Threads)
 target_include_directories(chunksim_engine PRIVATE ${PCRE2_INCLUDE})
 target_compile_definitions(chunksim_engine PRIVATE CHUNKSIM_PACKAGE_DIR="${CMAKE_SOURCE_DIR}/src/chunksim")
@@ -82,4 +89,19 @@ find_package(nanobind CONFIG REQUIRED)
 nanobind_add_module(_engine NB_STATIC NOMINSIZE src/chunksim/binding/module.cpp)
 target_include_directories(_engine PRIVATE src/chunksim)
 target_link_libraries(_engine PRIVATE chunksim_engine)
-set_target_properties(_engine PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/src/chunksim)
+if(MSVC)
+  target_compile_options(_engine PRIVATE /bigobj)
+endif()
+
+# A wheel carries both. **Anything built from a checkout puts the binding into the
+# source tree instead**, an editable install included: there it has to be the one
+# file `make engine` rewrites, or the GUI would go on importing the copy made on
+# the day it was installed.
+if(SKBUILD_STATE STREQUAL "wheel")
+  install(TARGETS _engine LIBRARY DESTINATION chunksim)
+else()
+  set_target_properties(_engine PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/src/chunksim)
+endif()
+if(SKBUILD)
+  install(TARGETS chunksim RUNTIME DESTINATION ${SKBUILD_SCRIPTS_DIR})
+endif()

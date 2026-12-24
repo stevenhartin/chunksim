@@ -32,7 +32,6 @@ constexpr std::string_view kWikiUserAgent = "chunksim/0.1 (+https://github.com/s
 // The installer asset a Windows build publishes, by convention. Matched
 // case-insensitively against each asset's name; anything else in the release
 // (source archives, other platforms) is ignored rather than offered.
-constexpr std::string_view kInstallerSuffix = "-setup.exe";
 // gh-pages is upstream's default branch and where the live site is served
 // from; `main` 404s.
 const std::string kUpstream = "https://raw.githubusercontent.com/source-chunk/chunk-picker-v2/gh-pages/";

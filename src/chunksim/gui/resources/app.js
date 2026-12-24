@@ -4954,7 +4954,7 @@ el["estimate-why"].addEventListener("click", () => {
   out += "</dl>";
   out += tmpl`<p class="sub">Every hour here comes from <code>cache/wiki_rates.json</code>,
     <code>heuristics/overrides.json</code> or a default — the export carries no durations at all.
-    ${payload.dps ? "With the DPS extra installed, kill rates are recomputed from this map's own BiS gear and beat the scrape; hand overrides still win." : ""}</p>`;
+    ${payload.dps ? "Kill rates are recomputed from this map's own BiS gear and beat the scrape; hand overrides still win." : ""}</p>`;
 
   /* Every reachable master, not just the one the estimate spent, because
    * "which master" is a decision and coverage is what makes it one: a rate
@@ -6402,7 +6402,7 @@ el.live.addEventListener("click", () => {
  *   only reason there is a button at all - plus ~8ms an `estimate` per step,
  *   so a run stores its own bars as it finishes and every viewing after is a
  *   file read. The button is now for *re*pricing: the wiki rates moved, the
- *   `dps` extra arrived since, or the run predates the current pricing model.
+ *   combat calculator arrived since, or the run predates the current pricing model.
  *
  * **The bars and the Estimate tab are the same arithmetic**, which they were
  * not: a run used to price itself with the scraped rates alone and read three
@@ -6568,7 +6568,7 @@ function renderTimeline() {
     const on = tlSeries === key;
     const provenance = !payload.has_hours ? "Not computed yet"
       : payload.enriched ? "Priced from this map's own gear"
-      : "Wiki rates — the dps extra would price each kill from your gear";
+      : "Wiki rates — repricing would cost each kill from your gear";
     const tip = key === "hours"
       ? tmpl`<b>Hours added</b><span class="sub">What this roll newly put in front of you, assuming everything before it is done.</span><span class="hint">${provenance}</span>`
       : tmpl`<b>Tasks added</b><span class="sub">Challenges this roll made valid.</span>`;
@@ -6606,14 +6606,14 @@ function renderTimeline() {
    * A run prices its own rolls on the same basis the Estimate tab uses, so
    * `has_hours` is true and `enriched` matches the extra the moment a
    * simulation finishes - and this button is gone. It appears for a run made
-   * before the current pricing model, one made on a machine without the `dps`
+   * before the current pricing model, one made by a build without the `dps`
    * extra that now has it, or one whose reference data has since moved. Which
    * of those it is decides the wording. */
   const upgrade = payload.has_hours && payload.can_enrich;
   el["tl-hours"].hidden = payload.has_hours && !payload.can_enrich;
   el["tl-hours"].lastChild.textContent = upgrade ? "Reprice with gear" : "Compute hours";
   el["tl-hours"].dataset.tip = upgrade
-    ? tmpl`<b>Reprice from your gear</b><span class="sub">These hours came from the wiki's rates. The <code>dps</code> extra can cost each kill from the BiS gear this map actually reaches.</span><span class="hint">Spread across every core, then stored</span>`
+    ? tmpl`<b>Reprice from your gear</b><span class="sub">These hours came from the wiki's rates. The combat calculator can cost each kill from the BiS gear this map actually reaches.</span><span class="hint">Spread across every core, then stored</span>`
     : tmpl`<b>Cost every step</b><span class="sub">Prices the world after each roll, then stores the answer beside the run.</span><span class="hint">Slow once, instant after</span>`;
 
   el["tl-graph"].innerHTML = tlBars(steps, tlSeries, state.step);

@@ -1,5 +1,10 @@
-// `chunksim._engine`: the C++ engine, for the GUI and for Python callers while
-// the port is under way.
+// `chunksim._engine`: the C++ engine, for the GUI and for the tests that hold it to
+// the Python reference.
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/array.h>
 #include <nanobind/stl/optional.h>
@@ -9,6 +14,7 @@
 #include <nanobind/stl/vector.h>
 
 #include <chrono>
+#include <filesystem>
 
 #include "binding/convert.hpp"
 #include "model/json.hpp"
@@ -106,7 +112,30 @@ nb::tuple calc(const ChunkInfo& info, nb::handle chunk_ids, nb::handle reachable
 
 }  // namespace
 
+namespace {
+
+// Where this extension was loaded from, which is the package directory. The
+// process is Python, so nothing about the running program says it.
+std::filesystem::path package_directory() {
+#ifdef _WIN32
+  HMODULE self = nullptr;
+  GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                     reinterpret_cast<LPCWSTR>(&package_directory), &self);
+  std::wstring name(32768, L'\0');
+  name.resize(GetModuleFileNameW(self, name.data(), static_cast<DWORD>(name.size())));
+  return std::filesystem::path(name).parent_path();
+#else
+  Dl_info found{};
+  if (dladdr(reinterpret_cast<const void*>(&package_directory), &found) == 0 || found.dli_fname == nullptr) return {};
+  return std::filesystem::path(found.dli_fname).parent_path();
+#endif
+}
+
+}  // namespace
+
 NB_MODULE(_engine, m) {
+  if (const auto shipped = package_directory() / "heuristics"; std::filesystem::is_regular_file(shipped / "wiki_rates.json"))
+    cache::set_packaged_heuristics(shipped);
   nb::exception<json::Error>(m, "JsonError", PyExc_ValueError);
   m.def("format_age", [](const std::optional<std::string>& stamp) { return format_age(stamp.value_or("")); }, "stamp"_a.none());
   m.def("json_loads", [](const std::string& text) {

@@ -47,6 +47,8 @@ struct FetchError : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+// What a release calls its Windows installer, and `chunksim.iss` names it so.
+inline constexpr std::string_view kInstallerSuffix = "-setup.exe";
 inline constexpr double kDefaultTimeout = 30.0;
 inline constexpr const char* kChunkinfoUrl =
     "https://raw.githubusercontent.com/source-chunk/chunk-picker-v2/gh-pages/chunkpicker-chunkinfo-export.json";
