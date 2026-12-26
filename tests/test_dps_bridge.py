@@ -378,12 +378,9 @@ class TestTzhaarKillSeconds:
     monster data throughout, same reason as `TestRaidModels`."""
 
     def test_prices_every_target_in_both_rosters(self) -> None:
-        """**One real exception, not a bug in this lookup.** `Jal-MejJak`
-        (Zuk's own healer) is level-100 defence with no defensive bonuses at
-        all - real-game knowledge says melee genuinely struggles against it
-        - so bare melee gear failing to land a hit is the fixture's own
-        limitation, not this function's. `_chunk_info`/`LEVELS` carries no
-        ranged or magic loadout for it to fall back to."""
+        """**Two real exceptions, not a bug in this lookup.** `TzKal-Zuk` and
+        `Jal-MejJak`, his healer, are immune to melee, and the picks here carry
+        no ranged or magic loadout to fall back to."""
         from engine.costing import tzhaar
 
         index = dps_bridge.load_monster_index()
@@ -392,9 +389,10 @@ class TestTzhaarKillSeconds:
         )
         for variant in (tzhaar.FIGHT_CAVES, tzhaar.INFERNO):
             for target in tzhaar.roster(variant):
-                if target == "Jal-MejJak":
-                    continue
                 seconds = lookup(target)
+                if target in ("TzKal-Zuk#Normal", "Jal-MejJak"):
+                    assert seconds is None, target
+                    continue
                 assert seconds is not None and seconds > 0, target
 
     def test_has_no_price_for_an_unknown_monster(self) -> None:
@@ -823,6 +821,30 @@ def test_boosts_reach_the_loadout_levels() -> None:
     # Attack is deliberately never boosted - the export has no table for it,
     # so a caller supplying one must not quietly change the answer.
     assert loadouts["Melee"].levels.attack == 75
+
+
+def test_the_spell_tier_is_told_the_unboosted_level() -> None:
+    loadouts = dps_bridge.build_loadouts(
+        _chunk_info(),
+        {"Magic-weapon": "Master wand"},
+        {"Magic": 90},
+        dps_bridge.Kit(boosts={"Magic": 9}, spell="Fire Surge"),
+    )
+    assert loadouts["Magic"].levels.magic == 99
+    assert loadouts["Magic"].base_magic == 90
+
+
+def test_an_item_the_wiki_has_renamed_still_fights() -> None:
+    """The export says `Scythe of vitur`, the library only `Scythe of Vitur`.
+
+    It refuses the old spelling, and a refused loadout is skipped, so without
+    the translation this map would price no melee at all."""
+    info = ChunkInfo({"equipment": {"Scythe of vitur": {**_equipment()["Abyssal whip"], "slot": "2h"}}})
+    loadouts = dps_bridge.build_loadouts(info, {"Melee-weapon": "Scythe of vitur"}, LEVELS)
+
+    assert loadouts["Melee"].weapon_name == "Scythe of Vitur"
+    assert "Scythe of Vitur" in loadouts["Melee"].worn
+    assert loadouts["Melee"].bonuses.melee_strength == 82
 
 
 def test_prayers_speed_up_the_kill() -> None:

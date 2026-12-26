@@ -200,7 +200,7 @@ const Names kGroupBosses{"Nex", "Corporeal Beast", "The Nightmare", "Verzik Vitu
 // softest phase under-reports the whole kill.
 //
 // Nothing in the data marks the difference: the library's `Target.phase` is
-// unpopulated for all 2,844 entries and the four `Abyssal Sire` phases carry
+// unpopulated for all 2,907 entries and the four `Abyssal Sire` phases carry
 // identical hitpoints and defence, so the version *string* is the only
 // signal there is. On the real export this catches 13 of 284 ambiguous names
 // - a small share, but every one of them is a boss, which is where an
@@ -503,15 +503,21 @@ std::optional<Loadout> build_loadout(const ChunkInfo& info, const OMap<Sym>& pic
                     .magic = level_of(levels, "Magic") + kit.boost("Magic"),
                     .hitpoints = level_of(levels, "Hitpoints", 10),
                     .prayer = level_of(levels, "Prayer")};
+  // A boost sharpens a spell but does not raise the tier it casts at.
+  loadout.base_magic = level_of(levels, "Magic");
   loadout.stance = ranged ? "Rapid" : magic ? "Accurate" : "Aggressive";
   // A melee substyle is not a key the prayers are held under, so it fights
   // without one. Kept: it is what the Python does.
   if (const auto* names = kit.prayers.find(style_name(style)))
     for (const Sym name : *names) loadout.prayers.insert(str(name));
   if (magic) loadout.spell = kit.spell;
-  for (const auto& [_, name] : worn) loadout.worn.insert(str(name));
+  // **The export's item names lag the wiki's**, and the library refuses an old
+  // spelling rather than quietly dropping its effect - which here reads as a
+  // style that cannot fight. Translated on the way in and nowhere else: the
+  // export is keyed by its own spelling.
+  for (const auto& [_, name] : worn) loadout.worn.insert(osrs_dps::current_item_name(str(name)));
   if (weapon_name != kNoSym) {
-    loadout.weapon_name = str(weapon_name);
+    loadout.weapon_name = osrs_dps::current_item_name(str(weapon_name));
     if (kWildernessWeapons.contains(weapon_name)) loadout.weapon_version = "Charged";
   }
   return loadout;
