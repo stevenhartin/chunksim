@@ -743,7 +743,14 @@ Kills kills_by_style(const Armoury& armoury, std::string_view name, const Candid
                      const fightscripts::Styles& styles = {}) {
   Kills best;
   const Loadouts& armed = armoury.armed(how.on_slayer_task, how.wilderness);
-  if (armed.empty()) return best;
+  std::vector<const Loadout*> chosen;
+  std::vector<Style> in_style;  // the style each of them is for
+  for (const auto& [style, loadout] : armed) {
+    if (styles && !std::ranges::contains(*styles, style)) continue;
+    chosen.push_back(&loadout);
+    in_style.push_back(style);
+  }
+  if (chosen.empty()) return best;
   for (const Target* target : candidates) {
     Target scaled;
     const Target* met = target;
@@ -757,14 +764,13 @@ Kills kills_by_style(const Armoury& armoury, std::string_view name, const Candid
       }
       met = &scaled;
     }
-    for (const auto& [style, loadout] : armed) {
-      if (styles && !std::ranges::contains(*styles, style)) continue;
-      osrs_dps::DpsResult result;
-      try {
-        result = osrs_dps::dps(loadout, *met);
-      } catch (const osrs_dps::Unsupported&) {
-        continue;
-      }
+    // Every style at once, because the calculator is quicker at several than at each.
+    const auto results = osrs_dps::dps_each(chosen, *met);
+    for (std::size_t i = 0; i < chosen.size(); ++i) {
+      if (!results[i]) continue;  // a fight it does not model
+      const osrs_dps::DpsResult& result = *results[i];
+      const Style style = in_style[i];
+      const Loadout& loadout = *chosen[i];
       if (result.dps <= 0 || result.expected_ttk <= 0) continue;
       const KillEstimate found{.monster = target->name(),
                                .style = style,
